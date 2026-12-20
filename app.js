@@ -311,7 +311,7 @@
   function renderWeather() {
     const w = state.weather;
     if (!w) return;
-    $('tempValue').textContent = Math.round(w.temperature_2m);
+    $('tempValue').textContent = `${Math.round(w.temperature_2m)}°C`;
     $('feelsLikeValue').textContent = `Sensación: ${Math.round(w.apparent_temperature)}°C`;
     const [emoji, desc] = weatherCodeInfo(w.weather_code);
     $('weatherEmoji').textContent = emoji;
@@ -354,7 +354,7 @@
     const crosswind = Math.round(speed * Math.sin(rad)); // + = derecha, - = izquierda
 
     const arrow = $('windArrowGroup');
-    arrow.setAttribute('transform', `translate(100,100) rotate(${rel.toFixed(1)})`);
+    arrow.setAttribute('transform', `translate(60,60) rotate(${rel.toFixed(1)})`);
     arrow.setAttribute('opacity', '1');
 
     const badge = $('windTypeBadge');
@@ -411,7 +411,7 @@
     // SVG Arc (max 200 km/h)
     const maxArcSpeed = 200;
     const ratio = Math.min(1, state.speedKmh / maxArcSpeed);
-    const totalLen = 375;
+    const totalLen = 320;
     const arcEl = $('speedArcFill');
     arcEl.style.strokeDashoffset = String(totalLen * (1 - ratio));
     arcEl.style.stroke =
