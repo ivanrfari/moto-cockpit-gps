@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#07090d" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>MotoCockpit GPS — Dashboard de Moto</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="theme-night">
+  <!-- TOP STATUS BAR -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="brand-badge">🏍️ MOTO COCKPIT</span>
+      <span id="gpsStatus" class="pill pill-warn" title="Estado GPS">GPS: Buscando…</span>
+      <span id="clockDisplay" class="clock-display">--:--</span>
+    </div>
+
+    <div class="topbar-center">
+      <div id="batteryDisplay" class="pill pill-neutral" title="Batería del celular">🔋 --%</div>
+      <div id="wakeLockBadge" class="pill pill-neutral" title="Pantalla siempre encendida">☀️ Pantalla</div>
+    </div>
+
+    <div class="topbar-right">
+      <button id="btnDemoMode" class="btn-icon" title="Modo Simulación (para probar sin moverse)">🧪 Demo</button>
+      <button id="btnTheme" class="btn-icon" title="Cambiar modo Día / Noche">🌙</button>
+      <button id="btnFullscreen" class="btn-icon" title="Pantalla completa">⛶</button>
+      <button id="btnSos" class="btn-icon btn-sos" title="Compartir ubicación de emergencia">SOS</button>
+      <button id="btnSettings" class="btn-icon" title="Configuración y API Key">⚙️</button>
+    </div>
+  </header>
+
+  <!-- MAIN COCKPIT GRID -->
+  <main class="cockpit-grid">
+    <!-- LEFT / TOP-LEFT: GOOGLE MAPS NAVIGATION PANEL -->
+    <section class="panel map-panel" aria-label="Navegación GPS">
+      <!-- Turn-by-turn / Search Overlay -->
+      <div class="map-top-bar">
+        <div id="autocompleteContainer" class="search-box-wrap">
+          <input id="fallbackSearchInput" type="text" class="search-input" placeholder="Buscar destino (ej. Ruta 40, Estación)..." />
+          <button id="btnSearchFallback" class="btn-go" title="Ir">Ir</button>
+        </div>
+        <div class="quick-poi-row">
+          <button class="poi-chip" data-poi="gas_station">⛽ Nafta</button>
+          <button class="poi-chip" data-poi="cafe">☕ Café</button>
+          <button class="poi-chip" data-poi="motorcycle_repair">🔧 Taller</button>
+          <button class="poi-chip" data-poi="restaurant">🍔 Comida</button>
+        </div>
+      </div>
+
+      <!-- Active Route Banner -->
+      <div id="routeBanner" class="route-banner hidden">
+        <div class="route-maneuver">
+          <span id="routeInstruction" class="route-instruction">Calculando ruta en moto…</span>
+          <span id="routeMeta" class="route-meta">-- km · -- min</span>
+        </div>
+        <button id="btnClearRoute" class="btn-clear-route" title="Cancelar ruta">✕</button>
+      </div>
+
+      <!-- Google Map Container -->
+      <div id="mapContainer" class="map-container">
+        <div id="mapPlaceholder" class="map-placeholder">
+          <div class="placeholder-card">
+            <h3>🗺️ Google Maps Listo para Moto</h3>
+            <p>Ingresá tu <strong>Google Maps API Key</strong> (o Demo Key gratuita) en ⚙️ Configuración para activar el mapa y navegación <code>TWO_WHEELER</code>.</p>
+            <button id="btnOpenKeyModal" class="btn-primary">Configurar API Key</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Map Floating Controls -->
+      <div class="map-controls">
+        <button id="btnRecenter" class="map-fab active" title="Seguir moto">🎯</button>
+        <button id="btnTraffic" class="map-fab" title="Capa de tráfico">🚦</button>
+        <button id="btnMapType" class="map-fab" title="Satélite / Mapa">🛰️</button>
+      </div>
+    </section>
+
+    <!-- RIGHT / TELEMETRY & INSTRUMENTS -->
+    <section class="telemetry-column">
+      <!-- ROW 1: SPEEDOMETER + HEADING + ALTITUDE -->
+      <div class="panel speed-panel">
+        <div class="speed-gauge-wrap">
+          <svg class="speed-arc" viewBox="0 0 220 140" aria-hidden="true">
+            <path class="arc-bg" d="M 25 125 A 85 85 0 1 1 195 125" />
+            <path id="speedArcFill" class="arc-fill" d="M 25 125 A 85 85 0 1 1 195 125" />
+          </svg>
+          <div class="speed-readout">
+            <span id="speedValue" class="speed-num">0</span>
+            <span id="speedUnit" class="speed-unit">km/h</span>
+          </div>
+          <div class="speed-substats">
+            <span>MÁX <strong id="maxSpeedValue">0</strong></span>
+            <span>PROM <strong id="avgSpeedValue">0</strong></span>
+          </div>
+        </div>
+
+        <div class="nav-metrics">
+          <!-- Cardinal Heading -->
+          <div class="metric-box compass-box">
+            <span class="metric-label">RUMBO</span>
+            <div class="compass-row">
+              <span id="cardinalDir" class="cardinal-big">N</span>
+              <span id="headingDeg" class="deg-small">0°</span>
+            </div>
+            <div class="compass-mini-dial">
+              <div id="compassNeedle" class="compass-needle">▲</div>
+            </div>
+          </div>
+
+          <!-- Altitude SNM -->
+          <div class="metric-box">
+            <span class="metric-label">ALTURA SNM</span>
+            <div class="metric-val-row">
+              <span id="altitudeValue" class="metric-big">--</span>
+              <span class="metric-unit">m</span>
+            </div>
+            <span id="altitudeSource" class="metric-sub">Esperando GPS</span>
+          </div>
+
+          <!-- Lean Angle (Inclinómetro) -->
+          <div class="metric-box" id="leanBox">
+            <span class="metric-label">INCLINACIÓN</span>
+            <div class="metric-val-row">
+              <span id="leanValue" class="metric-big">0°</span>
+              <button id="btnCalibrateLean" class="btn-mini" title="Calibrar 0° en posición actual">0°</button>
+            </div>
+            <span id="leanMax" class="metric-sub">Máx: 0° / 0°</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ROW 2: WIND VECTOR DIAGRAM + AMBIENT WEATHER -->
+      <div class="panel weather-panel">
+        <div class="wind-diagram-wrap">
+          <div class="panel-header-mini">
+            <span>VIENTO RELATIVO A TU MARCHA</span>
+            <span id="windTypeBadge" class="wind-badge">SIN DATOS</span>
+          </div>
+          <svg id="windSvg" class="wind-svg" viewBox="0 0 200 200" aria-label="Gráfico de dirección del viento respecto a la moto">
+            <!-- Outer compass ring -->
+            <circle cx="100" cy="100" r="88" class="wind-ring" />
+            <circle cx="100" cy="100" r="56" class="wind-ring-inner" />
+            <!-- Crosshairs -->
+            <line x1="100" y1="12" x2="100" y2="188" class="wind-axis" />
+            <line x1="12" y1="100" x2="188" y2="100" class="wind-axis" />
+            <text x="100" y="24" text-anchor="middle" class="wind-label-dir">FRENTE</text>
+            <text x="100" y="186" text-anchor="middle" class="wind-label-dir">ATRÁS</text>
+            <text x="20" y="103" text-anchor="middle" class="wind-label-dir">IZQ</text>
+            <text x="180" y="103" text-anchor="middle" class="wind-label-dir">DER</text>
+
+            <!-- Top-down Motorcycle Silhouette pointing UP -->
+            <g class="moto-silhouette" transform="translate(100,100)">
+              <!-- Tires -->
+              <rect x="-5" y="-38" width="10" height="18" rx="3" class="moto-tire" />
+              <rect x="-6" y="20" width="12" height="18" rx="3" class="moto-tire" />
+              <!-- Handlebars -->
+              <rect x="-22" y="-22" width="44" height="5" rx="2.5" class="moto-bar" />
+              <!-- Mirrors -->
+              <circle cx="-23" cy="-24" r="3" class="moto-bar" />
+              <circle cx="23" cy="-24" r="3" class="moto-bar" />
+              <!-- Tank & Seat -->
+              <path d="M -9 -18 L 9 -18 L 11 4 L 7 24 L -7 24 L -11 4 Z" class="moto-body" />
+              <!-- Headlight beam -->
+              <polygon points="-4,-38 4,-38 10,-52 -10,-52" class="moto-beam" />
+            </g>
+
+            <!-- Dynamic Wind Vector Group (rotated to relative wind angle) -->
+            <g id="windArrowGroup" transform="translate(100,100) rotate(0)" opacity="0.2">
+              <!-- Arrow coming FROM the edge TOWARDS the motorcycle -->
+              <line x1="0" y1="-84" x2="0" y2="-36" class="wind-vector-line" />
+              <polygon points="0,-30 -8,-44 8,-44" class="wind-vector-head" />
+              <circle cx="0" cy="-84" r="5" class="wind-vector-tail" />
+            </g>
+          </svg>
+        </div>
+
+        <div class="weather-stats">
+          <div class="weather-temp-row">
+            <div>
+              <span class="metric-label">TEMP. AMBIENTE</span>
+              <div class="temp-big"><span id="tempValue">--</span>°C</div>
+              <span id="feelsLikeValue" class="metric-sub">Sensación: --°C</span>
+            </div>
+            <div class="weather-icon-box">
+              <span id="weatherEmoji" class="weather-emoji">🌤️</span>
+              <span id="weatherDesc" class="metric-sub">Cargando…</span>
+            </div>
+          </div>
+
+          <div class="wind-details-grid">
+            <div class="wind-stat">
+              <span class="metric-label">VIENTO</span>
+              <strong id="windSpeedValue">-- km/h</strong>
+            </div>
+            <div class="wind-stat">
+              <span class="metric-label">RÁFAGAS</span>
+              <strong id="windGustValue">-- km/h</strong>
+            </div>
+            <div class="wind-stat">
+              <span class="metric-label">VIENE DE</span>
+              <strong id="windFromDir">--</strong>
+            </div>
+            <div class="wind-stat">
+              <span class="metric-label">COMPONENTE</span>
+              <strong id="windComponentText">--</strong>
+            </div>
+          </div>
+          <div id="weatherAlertBanner" class="weather-alert hidden"></div>
+        </div>
+      </div>
+
+      <!-- ROW 3: TRIPS & MUSIC CONTROLLER -->
+      <div class="bottom-split">
+        <!-- TRIPS PANEL -->
+        <div class="panel trips-panel">
+          <div class="panel-header-mini">
+            <span>TRIPS &amp; ODÓMETRO</span>
+            <span class="odo-readout">ODO: <strong id="odoValue">0.0</strong> km</span>
+          </div>
+          <div class="trips-grid">
+            <div class="trip-card">
+              <div class="trip-head">
+                <span class="trip-title">TRIP A</span>
+                <button id="btnResetTripA" class="btn-reset" title="Reiniciar Trip A">↺</button>
+              </div>
+              <div class="trip-dist"><span id="tripADist">0.0</span> <small>km</small></div>
+              <div class="trip-meta">
+                <span id="tripATime">00:00</span> · <span id="tripAAvg">0 km/h</span>
+              </div>
+            </div>
+            <div class="trip-card">
+              <div class="trip-head">
+                <span class="trip-title">TRIP B</span>
+                <button id="btnResetTripB" class="btn-reset" title="Reiniciar Trip B">↺</button>
+              </div>
+              <div class="trip-dist"><span id="tripBDist">0.0</span> <small>km</small></div>
+              <div class="trip-meta">
+                <span id="tripBTime">00:00</span> · <span id="tripBAvg">0 km/h</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- MUSIC CONTROLLER PANEL -->
+        <div class="panel music-panel">
+          <div class="panel-header-mini">
+            <span>🎵 CONTROL DE MÚSICA</span>
+            <div class="music-header-actions">
+              <label for="audioFileInput" class="btn-mini-label" title="Cargar MP3/audio del celular">📁 Cargar</label>
+              <input id="audioFileInput" type="file" accept="audio/*" multiple hidden />
+              <button id="btnOpenSpotify" class="btn-mini" title="Abrir app de música externa">Spotify</button>
+            </div>
+          </div>
+          <div class="music-track-info">
+            <span id="trackTitle" class="track-title">Cargá audios o usá la radio de prueba</span>
+            <span id="trackTime" class="track-time">0:00 / 0:00</span>
+          </div>
+          <div class="music-progress-bar">
+            <div id="musicProgressFill" class="music-progress-fill"></div>
+          </div>
+          <div class="music-controls">
+            <button id="btnPrevTrack" class="btn-media" aria-label="Anterior">⏮</button>
+            <button id="btnPlayPause" class="btn-media btn-media-play" aria-label="Reproducir o pausar">▶</button>
+            <button id="btnNextTrack" class="btn-media" aria-label="Siguiente">⏭</button>
+            <button id="btnVolDown" class="btn-media btn-vol" aria-label="Bajar volumen">🔉</button>
+            <button id="btnVolUp" class="btn-media btn-vol" aria-label="Subir volumen">🔊</button>
+          </div>
+          <audio id="audioPlayer" preload="metadata"></audio>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- SETTINGS & API KEY MODAL -->
+  <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="settingsTitle">⚙️ Configuración MotoCockpit</h2>
+        <button id="btnCloseSettings" class="btn-icon">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="apiKeyInput">Google Maps API Key (o Maps Demo Key)</label>
+          <input id="apiKeyInput" type="password" class="form-input" placeholder="AIzaSy..." />
+          <small class="help-text">
+            Se guarda solo en tu celular (<code>localStorage</code>). Podés obtener una
+            <a href="https://mapsplatform.google.com/maps-demo-key?utm_campaign=gmp_git_agentskills_v1" target="_blank" rel="noopener">Maps Demo Key gratuita acá</a>
+            o desde Google Cloud Console.
+          </small>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="speedUnitSelect">Unidad de Velocidad</label>
+            <select id="speedUnitSelect" class="form-input">
+              <option value="kmh">km/h y km</option>
+              <option value="mph">mph y mi</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="speedLimitInput">Alerta Velocidad Máx</label>
+            <input id="speedLimitInput" type="number" class="form-input" value="110" min="30" max="300" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="odoInput">Odómetro Total Inicial (km)</label>
+          <input id="odoInput" type="number" class="form-input" step="0.1" min="0" value="0" />
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="btnSaveSettings" class="btn-primary">Guardar y Aplicar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
