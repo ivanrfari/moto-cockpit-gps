@@ -383,10 +383,7 @@
     if (state.mapTypeSatellite) {
       return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
     }
-    if (state.theme === 'day') {
-      return 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-    }
-    return 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+    return 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
   }
 
   function initMap() {
@@ -399,15 +396,8 @@
 
     state.tileLayer = L.tileLayer(getTileUrl(), {
       maxZoom: 19,
-      attribution: '&copy; OpenStreetMap &copy; CARTO'
+      attribution: '&copy; OpenStreetMap'
     }).addTo(state.map);
-
-    state.tileLayer.on('tileerror', () => {
-      if (!state.tileLayer._fallbackUsed) {
-        state.tileLayer._fallbackUsed = true;
-        state.tileLayer.setUrl('https://tile.openstreetmap.org/{z}/{x}/{y}.png');
-      }
-    });
 
     setTimeout(() => state.map && state.map.invalidateSize(), 300);
     window.addEventListener('resize', () => state.map && state.map.invalidateSize());
@@ -709,6 +699,7 @@
     $('btnMapType').addEventListener('click', () => {
       state.mapTypeSatellite = !state.mapTypeSatellite;
       $('btnMapType').classList.toggle('active', state.mapTypeSatellite);
+      $('mapContainer').classList.toggle('sat-mode', state.mapTypeSatellite);
       refreshMapTiles();
     });
 
