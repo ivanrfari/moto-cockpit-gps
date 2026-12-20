@@ -1,0 +1,10 @@
+{
+  "name": "MotoCockpit GPS",
+  "short_name": "MotoGPS",
+  "description": "Dashboard GPS para motocicleta con Google Maps, velocímetro, trips, viento relativo, altitud y control de música.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#07090d",
+  "theme_color": "#00e5ff"
+}
