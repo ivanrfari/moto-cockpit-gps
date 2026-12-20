@@ -126,6 +126,9 @@ body {
 }
 
 .map-container { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
+body.theme-night #mapContainer:not(.sat-mode) .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%);
+}
 .leaflet-container { background: #070a0f; font-family: var(--font-ui); }
 .leaflet-control-attribution { font-size: 9px !important; background: rgba(5,7,11,0.6) !important; color: #7f8da6 !important; }
 .leaflet-control-attribution a { color: #00e5ff !important; }
