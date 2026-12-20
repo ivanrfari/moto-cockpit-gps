@@ -11,6 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body class="theme-night">
@@ -37,16 +38,19 @@
     <section class="hud-map-wrap" aria-label="Mapa GPS">
       <div class="map-floating-search">
         <div id="autocompleteContainer" class="search-pill">
-          <input id="fallbackSearchInput" type="text" class="search-input" placeholder="Destino en moto..." />
-          <button id="btnSearchFallback" class="btn-go">Ir</button>
+          <input id="searchInput" type="search" class="search-input" placeholder="Buscar destino (ej. Córdoba, Ruta 40)..." enterkeyhint="search" />
+          <button id="btnSearch" class="btn-go">Ir</button>
         </div>
         <div class="poi-strip">
-          <button class="poi-btn" data-poi="gas_station" title="Nafta">⛽</button>
+          <button class="poi-btn" data-poi="gasolinera" title="Nafta">⛽</button>
           <button class="poi-btn" data-poi="cafe" title="Café">☕</button>
-          <button class="poi-btn" data-poi="motorcycle_repair" title="Taller">🔧</button>
-          <button class="poi-btn" data-poi="restaurant" title="Comida">🍔</button>
+          <button class="poi-btn" data-poi="taller moto" title="Taller">🔧</button>
+          <button class="poi-btn" data-poi="restaurante" title="Comida">🍔</button>
         </div>
       </div>
+
+      <!-- Search Results Dropdown -->
+      <div id="searchResults" class="search-results hidden"></div>
 
       <div id="routeBanner" class="route-banner hidden">
         <div class="route-maneuver">
@@ -56,16 +60,11 @@
         <button id="btnClearRoute" class="btn-clear-route">✕</button>
       </div>
 
-      <div id="mapContainer" class="map-container">
-        <div id="mapPlaceholder" class="map-placeholder">
-          <button id="btnOpenKeyModal" class="btn-setup-map">🗺️ Configurar Google Maps Key</button>
-        </div>
-      </div>
+      <div id="mapContainer" class="map-container"></div>
 
       <div class="map-fabs">
         <button id="btnRecenter" class="map-fab active" title="Seguir moto">🎯</button>
-        <button id="btnTraffic" class="map-fab" title="Tráfico">🚦</button>
-        <button id="btnMapType" class="map-fab" title="Satélite">🛰️</button>
+        <button id="btnMapType" class="map-fab" title="Satélite / Mapa">🛰️</button>
       </div>
     </section>
 
@@ -119,7 +118,7 @@
         <!-- Wind Relative Radar + Temp -->
         <div class="card card-wind">
           <div class="wind-top-meta">
-            <span id="tempValue" class="temp-num">--°</span>
+            <span id="tempValue" class="temp-num">--°C</span>
             <span id="weatherEmoji" class="w-emoji">🌤️</span>
           </div>
           <svg id="windSvg" class="wind-svg" viewBox="0 0 120 120" aria-label="Viento relativo">
@@ -204,14 +203,6 @@
         <button id="btnCloseSettings" class="hud-btn">✕</button>
       </div>
       <div class="modal-body">
-        <div class="form-group">
-          <label for="apiKeyInput">Google Maps API Key (o Maps Demo Key)</label>
-          <input id="apiKeyInput" type="password" class="form-input" placeholder="AIzaSy..." />
-          <small class="help-text">
-            Se guarda solo en tu celular.
-            <a href="https://mapsplatform.google.com/maps-demo-key?utm_campaign=gmp_git_agentskills_v1" target="_blank" rel="noopener">Obtener Demo Key gratuita</a>
-          </small>
-        </div>
         <div class="form-row">
           <div class="form-group">
             <label for="speedUnitSelect">Unidad</label>
@@ -235,6 +226,7 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="./app.js"></script>
 </body>
 </html>
