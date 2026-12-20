@@ -117,14 +117,15 @@ body {
 /* MAP */
 .hud-map-wrap {
   position: relative;
+  height: 100%;
+  min-height: 220px;
   border-radius: 12px;
   overflow: hidden;
   border: 1px solid var(--border);
   background: var(--card);
-  min-height: 0;
 }
 
-.map-container { width: 100%; height: 100%; z-index: 1; }
+.map-container { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
 .leaflet-container { background: #070a0f; font-family: var(--font-ui); }
 .leaflet-control-attribution { font-size: 9px !important; background: rgba(5,7,11,0.6) !important; color: #7f8da6 !important; }
 .leaflet-control-attribution a { color: #00e5ff !important; }
@@ -489,7 +490,7 @@ body.theme-day .poi-btn { background: rgba(255,255,255,0.94); }
 @media (max-width: 820px) and (orientation: portrait) {
   .hud-main {
     grid-template-columns: 1fr;
-    grid-template-rows: 1fr auto;
+    grid-template-rows: minmax(220px, 1fr) auto;
   }
   .speed-num { font-size: 2rem; }
   .wind-svg { width: 76px; height: 76px; }
