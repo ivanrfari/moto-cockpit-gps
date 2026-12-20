@@ -402,6 +402,16 @@
       attribution: '&copy; OpenStreetMap &copy; CARTO'
     }).addTo(state.map);
 
+    state.tileLayer.on('tileerror', () => {
+      if (!state.tileLayer._fallbackUsed) {
+        state.tileLayer._fallbackUsed = true;
+        state.tileLayer.setUrl('https://tile.openstreetmap.org/{z}/{x}/{y}.png');
+      }
+    });
+
+    setTimeout(() => state.map && state.map.invalidateSize(), 300);
+    window.addEventListener('resize', () => state.map && state.map.invalidateSize());
+
     const motoIcon = L.divIcon({
       className: 'moto-pin-wrap',
       html: `<div style="width:26px;height:26px;border-radius:50%;background:#00e5ff;border:3px solid #05070b;box-shadow:0 0 12px #00e5ff;display:flex;align-items:center;justify-content:center;font-size:13px;">🏍️</div>`,
