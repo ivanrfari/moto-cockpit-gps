@@ -87,7 +87,8 @@
     const update = () => {
       $('clockDisplay').textContent = new Date().toLocaleTimeString('es-AR', {
         hour: '2-digit',
-        minute: '2-digit'
+        minute: '2-digit',
+        hour12: false
       });
     };
     update();
@@ -375,18 +376,20 @@
         return;
       }
       const script = document.createElement('script');
-      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(state.apiKey)}&v=weekly&language=es&libraries=maps,marker,routes,places&loading=async`;
+      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(state.apiKey)}&v=weekly&language=es&loading=async`;
       script.async = true;
-      script.onload = resolve;
+      script.onload = () => {
+        if (window.google && window.google.maps && window.google.maps.importLibrary) {
+          resolve();
+        } else {
+          reject(new Error('Google Maps no inicializó'));
+        }
+      };
       script.onerror = () => reject(new Error('No se pudo cargar Google Maps'));
       document.head.appendChild(script);
     });
 
     const { Map } = await google.maps.importLibrary('maps');
-    const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
-    const { PlaceAutocompleteElement } = await google.maps.importLibrary('places');
-
-    $('mapPlaceholder').classList.add('hidden');
     const startCenter = state.lat && state.lng ? { lat: state.lat, lng: state.lng } : { lat: -34.6037, lng: -58.3816 };
 
     state.map = new Map($('mapContainer'), {
@@ -399,34 +402,45 @@
       colorScheme: state.theme === 'night' ? 'DARK' : 'LIGHT'
     });
 
-    const motoPin = document.createElement('div');
-    motoPin.innerHTML = `<div style="width:18px;height:18px;border-radius:50%;background:#00e5ff;border:3px solid #000;box-shadow:0 0 14px #00e5ff;"></div>`;
-    state.motoMarker = new AdvancedMarkerElement({
-      map: state.map,
-      position: startCenter,
-      content: motoPin,
-      title: 'Mi Moto'
-    });
-
+    $('mapPlaceholder').classList.add('hidden');
     state.trafficLayer = new google.maps.TrafficLayer();
 
-    const wrap = $('autocompleteContainer');
-    wrap.innerHTML = '';
-    const autocomplete = new PlaceAutocompleteElement({ includedRegionCodes: [] });
-    autocomplete.placeholder = 'Buscar destino en moto...';
-    wrap.appendChild(autocomplete);
+    try {
+      const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
+      const motoPin = document.createElement('div');
+      motoPin.innerHTML = `<div style="width:18px;height:18px;border-radius:50%;background:#00e5ff;border:3px solid #000;box-shadow:0 0 14px #00e5ff;"></div>`;
+      state.motoMarker = new AdvancedMarkerElement({
+        map: state.map,
+        position: startCenter,
+        content: motoPin,
+        title: 'Mi Moto'
+      });
+    } catch (err) {
+      console.warn('Marker error:', err);
+    }
 
-    autocomplete.addEventListener('gmp-select', async ({ placePrediction }) => {
-      try {
-        const place = placePrediction.toPlace();
-        await place.fetchFields({ fields: ['displayName', 'location', 'formattedAddress'] });
-        if (place.location) {
-          computeMotoRoute(place.location, place.displayName || place.formattedAddress || 'Destino');
+    try {
+      const { PlaceAutocompleteElement } = await google.maps.importLibrary('places');
+      const wrap = $('autocompleteContainer');
+      wrap.innerHTML = '';
+      const autocomplete = new PlaceAutocompleteElement({ includedRegionCodes: [] });
+      autocomplete.placeholder = 'Buscar destino en moto...';
+      wrap.appendChild(autocomplete);
+
+      autocomplete.addEventListener('gmp-select', async ({ placePrediction }) => {
+        try {
+          const place = placePrediction.toPlace();
+          await place.fetchFields({ fields: ['displayName', 'location', 'formattedAddress'] });
+          if (place.location) {
+            computeMotoRoute(place.location, place.displayName || place.formattedAddress || 'Destino');
+          }
+        } catch (_) {
+          showToast('Error al seleccionar destino');
         }
-      } catch (_) {
-        showToast('Error al seleccionar destino');
-      }
-    });
+      });
+    } catch (err) {
+      console.warn('Places autocomplete error:', err);
+    }
 
     state.mapsLoaded = true;
     showToast('Google Maps conectado');
