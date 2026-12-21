@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=6" />
+  <link rel="stylesheet" href="./styles.css?v=7" />
 </head>
 <body class="theme-night">
   <!-- SLIM TOP TFT STATUS BAR -->
@@ -69,13 +69,14 @@
         <button id="btnClearRoute" class="btn-clear-route" title="Cancelar ruta">✕</button>
       </div>
 
-      <div id="mapContainer" class="map-container">
-        <div id="mapPlaceholder" class="map-placeholder">
-          <div class="setup-glass">
-            <div class="setup-title">Google Maps · Modo Moto</div>
-            <p class="setup-desc">Ingresá tu <strong>Google Maps API Key</strong> (o Demo Key gratuita) para activar navegación <code>TWO_WHEELER</code>, tráfico y búsqueda de estaciones.</p>
-            <button id="btnOpenKeyModal" class="btn-primary">Configurar API Key</button>
-          </div>
+      <div id="mapContainer" class="map-container"></div>
+
+      <!-- Placeholder as sibling so Google Maps never conflicts with it -->
+      <div id="mapPlaceholder" class="map-placeholder">
+        <div class="setup-glass">
+          <div class="setup-title">Google Maps · Modo Moto</div>
+          <p class="setup-desc">Ingresá tu <strong>Google Maps API Key</strong> (o Demo Key gratuita) para activar navegación <code>TWO_WHEELER</code>, tráfico y búsqueda de estaciones.</p>
+          <button id="btnOpenKeyModal" class="btn-primary">Configurar API Key</button>
         </div>
       </div>
 
@@ -98,20 +99,22 @@
       <div class="cluster-grid">
         <!-- Speedometer -->
         <div class="tft-card card-speed">
-          <svg class="speed-arc" viewBox="0 0 180 110" aria-hidden="true">
-            <defs>
-              <linearGradient id="speedGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="#00e5ff" />
-                <stop offset="75%" stop-color="#00e676" />
-                <stop offset="100%" stop-color="#ff3d57" />
-              </linearGradient>
-            </defs>
-            <path class="arc-bg" d="M 18 96 A 72 72 0 1 1 162 96" />
-            <path id="speedArcFill" class="arc-fill" d="M 18 96 A 72 72 0 1 1 162 96" />
-          </svg>
-          <div class="speed-center">
-            <span id="speedValue" class="speed-num">0</span>
-            <span id="speedUnit" class="speed-unit">km/h</span>
+          <div class="speed-gauge-box">
+            <svg class="speed-arc" viewBox="0 0 180 108" aria-hidden="true">
+              <defs>
+                <linearGradient id="speedGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#00e5ff" />
+                  <stop offset="75%" stop-color="#00e676" />
+                  <stop offset="100%" stop-color="#ff3d57" />
+                </linearGradient>
+              </defs>
+              <path class="arc-bg" d="M 18 96 A 72 72 0 1 1 162 96" />
+              <path id="speedArcFill" class="arc-fill" d="M 18 96 A 72 72 0 1 1 162 96" />
+            </svg>
+            <div class="speed-center">
+              <span id="speedValue" class="speed-num">0</span>
+              <span id="speedUnit" class="speed-unit">km/h</span>
+            </div>
           </div>
           <div class="speed-foot">
             <span>MÁX <b id="maxSpeedValue">0</b></span>
@@ -130,13 +133,13 @@
             </div>
           </div>
           <div class="nav-metric">
-            <span class="lbl">ALTURA SNM</span>
+            <span class="lbl">ALTURA</span>
             <div class="nav-val">
               <b id="altitudeValue">--</b><span class="sub-val">m</span>
             </div>
           </div>
           <div class="nav-metric">
-            <span class="lbl">INCLINACIÓN</span>
+            <span class="lbl">INCLIN.</span>
             <div class="nav-val">
               <b id="leanValue">0°</b>
               <button id="btnCalibrateLean" class="btn-cal" title="Calibrar 0°">0°</button>
@@ -176,20 +179,26 @@
       <!-- TRIPS BAR -->
       <div class="tft-card card-trips">
         <div class="trip-cell">
-          <span class="lbl">TRIP A</span>
-          <div class="trip-nums"><b id="tripADist">0.0</b><small>km</small> <span id="tripATime" class="sub-val">00:00</span></div>
+          <div class="trip-info">
+            <span class="lbl">TRIP A</span>
+            <div class="trip-nums"><b id="tripADist">0.0</b><small>km</small> <span id="tripATime" class="sub-val">00:00</span></div>
+          </div>
           <button id="btnResetTripA" class="btn-cal" title="Reiniciar Trip A">↺</button>
         </div>
         <div class="v-div"></div>
         <div class="trip-cell">
-          <span class="lbl">TRIP B</span>
-          <div class="trip-nums"><b id="tripBDist">0.0</b><small>km</small> <span id="tripBTime" class="sub-val">00:00</span></div>
+          <div class="trip-info">
+            <span class="lbl">TRIP B</span>
+            <div class="trip-nums"><b id="tripBDist">0.0</b><small>km</small> <span id="tripBTime" class="sub-val">00:00</span></div>
+          </div>
           <button id="btnResetTripB" class="btn-cal" title="Reiniciar Trip B">↺</button>
         </div>
         <div class="v-div"></div>
         <div class="trip-cell odo-cell">
-          <span class="lbl">ODO</span>
-          <div class="trip-nums"><b id="odoValue">0.0</b><small>km</small></div>
+          <div class="trip-info">
+            <span class="lbl">ODO</span>
+            <div class="trip-nums"><b id="odoValue">0.0</b><small>km</small></div>
+          </div>
         </div>
       </div>
 
@@ -266,6 +275,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="./app.js?v=6"></script>
+  <script src="./app.js?v=7"></script>
 </body>
 </html>
