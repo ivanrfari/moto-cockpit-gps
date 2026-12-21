@@ -3,80 +3,111 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#05070b" />
+  <meta name="theme-color" content="#000000" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>MotoCockpit GPS</title>
+  <title>MotoCockpit TFT — GPS</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./styles.css?v=5" />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=6" />
 </head>
 <body class="theme-night">
-  <!-- SLIM TOP HUD BAR -->
-  <header class="hud-topbar">
-    <div class="hud-top-left">
-      <span id="gpsStatus" class="status-dot warn" title="Estado GPS">GPS</span>
-      <span id="clockDisplay" class="hud-clock">--:--</span>
-      <span id="batteryDisplay" class="hud-chip">🔋--%</span>
-      <span id="wakeLockBadge" class="hud-chip hidden">☀️</span>
+  <!-- SLIM TOP TFT STATUS BAR -->
+  <header class="tft-topbar">
+    <div class="tft-top-left">
+      <span id="gpsStatus" class="gps-pill warn">
+        <span class="pulse-dot"></span>
+        <span class="gps-text">GPS</span>
+      </span>
+      <span id="clockDisplay" class="tft-clock">--:--</span>
+      <span id="batteryDisplay" class="tft-meta-chip">--%</span>
+      <span id="wakeLockBadge" class="tft-meta-chip active hidden" title="Pantalla activa">LOCK</span>
     </div>
-    <div class="hud-top-right">
-      <button id="btnDemoMode" class="hud-btn" title="Modo Simulación">🧪</button>
-      <button id="btnTheme" class="hud-btn" title="Día / Noche">🌙</button>
-      <button id="btnFullscreen" class="hud-btn" title="Pantalla completa">⛶</button>
-      <button id="btnSos" class="hud-btn hud-btn-sos" title="Enviar ubicación SOS">SOS</button>
-      <button id="btnSettings" class="hud-btn" title="Configuración">⚙️</button>
+
+    <div class="tft-top-right">
+      <button id="btnDemoMode" class="icon-btn" title="Modo Simulación">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        <span>DEMO</span>
+      </button>
+      <button id="btnTheme" class="icon-btn" title="Día / Noche">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+      <button id="btnFullscreen" class="icon-btn" title="Pantalla completa">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+      </button>
+      <button id="btnSos" class="icon-btn sos-btn" title="Compartir ubicación SOS">SOS</button>
+      <button id="btnSettings" class="icon-btn" title="Configuración">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
     </div>
   </header>
 
-  <!-- SINGLE-SCREEN COCKPIT (ZERO SCROLL) -->
-  <main class="hud-main">
-    <!-- MAP SECTION -->
-    <section class="hud-map-wrap" aria-label="Mapa GPS">
-      <div class="map-floating-search">
-        <div id="autocompleteContainer" class="search-pill">
-          <input id="searchInput" type="search" class="search-input" placeholder="Buscar destino (ej. Córdoba, Ruta 40)..." enterkeyhint="search" />
-          <button id="btnSearch" class="btn-go">Ir</button>
+  <!-- SINGLE-SCREEN TFT COCKPIT -->
+  <main class="tft-main">
+    <!-- GOOGLE MAPS PANEL -->
+    <section class="tft-map-wrap" aria-label="Navegación Google Maps">
+      <div class="map-overlay-top">
+        <div id="autocompleteContainer" class="glass-search">
+          <input id="fallbackSearchInput" type="text" class="search-input" placeholder="Buscar destino en moto..." />
+          <button id="btnSearchFallback" class="btn-go">Ir</button>
         </div>
-        <div class="poi-strip">
-          <button class="poi-btn" data-poi="gasolinera" title="Nafta">⛽</button>
-          <button class="poi-btn" data-poi="cafe" title="Café">☕</button>
-          <button class="poi-btn" data-poi="taller moto" title="Taller">🔧</button>
-          <button class="poi-btn" data-poi="restaurante" title="Comida">🍔</button>
+        <div class="poi-row">
+          <button class="poi-chip" data-poi="gas_station">Nafta</button>
+          <button class="poi-chip" data-poi="cafe">Café</button>
+          <button class="poi-chip" data-poi="car_repair">Taller</button>
+          <button class="poi-chip" data-poi="restaurant">Comida</button>
         </div>
       </div>
-
-      <!-- Search Results Dropdown -->
-      <div id="searchResults" class="search-results hidden"></div>
 
       <div id="routeBanner" class="route-banner hidden">
-        <div class="route-maneuver">
-          <span id="routeInstruction" class="route-instruction">Calculando…</span>
-          <span id="routeMeta" class="route-meta">-- km · -- min</span>
+        <div class="route-info">
+          <span id="routeInstruction" class="route-step">Calculando ruta…</span>
+          <span id="routeMeta" class="route-eta">-- km · -- min</span>
         </div>
-        <button id="btnClearRoute" class="btn-clear-route">✕</button>
+        <button id="btnClearRoute" class="btn-clear-route" title="Cancelar ruta">✕</button>
       </div>
 
-      <div id="mapContainer" class="map-container"></div>
+      <div id="mapContainer" class="map-container">
+        <div id="mapPlaceholder" class="map-placeholder">
+          <div class="setup-glass">
+            <div class="setup-title">Google Maps · Modo Moto</div>
+            <p class="setup-desc">Ingresá tu <strong>Google Maps API Key</strong> (o Demo Key gratuita) para activar navegación <code>TWO_WHEELER</code>, tráfico y búsqueda de estaciones.</p>
+            <button id="btnOpenKeyModal" class="btn-primary">Configurar API Key</button>
+          </div>
+        </div>
+      </div>
 
       <div class="map-fabs">
-        <button id="btnRecenter" class="map-fab active" title="Seguir moto">🎯</button>
-        <button id="btnMapType" class="map-fab" title="Satélite / Mapa">🛰️</button>
+        <button id="btnRecenter" class="map-fab active" title="Seguir moto">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="8"/></svg>
+        </button>
+        <button id="btnTraffic" class="map-fab" title="Capa de tráfico">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="3"/><circle cx="12" cy="7" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="17" r="1.5"/></svg>
+        </button>
+        <button id="btnMapType" class="map-fab" title="Satélite / Mapa">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+        </button>
       </div>
     </section>
 
-    <!-- TELEMETRY CLUSTER (FITS 100% ON ONE SCREEN) -->
-    <section class="hud-cluster" aria-label="Instrumentos de moto">
-      <!-- ROW 1: SPEED + COMPASS/ALT/LEAN + WIND/TEMP -->
-      <div class="cluster-top">
+    <!-- TELEMETRY CLUSTER -->
+    <section class="tft-cluster" aria-label="Instrumentos">
+      <!-- TOP CLUSTER: SPEED | NAV | WIND -->
+      <div class="cluster-grid">
         <!-- Speedometer -->
-        <div class="card card-speed">
-          <svg class="speed-arc" viewBox="0 0 180 105" aria-hidden="true">
-            <path class="arc-bg" d="M 18 95 A 72 72 0 1 1 162 95" />
-            <path id="speedArcFill" class="arc-fill" d="M 18 95 A 72 72 0 1 1 162 95" />
+        <div class="tft-card card-speed">
+          <svg class="speed-arc" viewBox="0 0 180 110" aria-hidden="true">
+            <defs>
+              <linearGradient id="speedGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#00e5ff" />
+                <stop offset="75%" stop-color="#00e676" />
+                <stop offset="100%" stop-color="#ff3d57" />
+              </linearGradient>
+            </defs>
+            <path class="arc-bg" d="M 18 96 A 72 72 0 1 1 162 96" />
+            <path id="speedArcFill" class="arc-fill" d="M 18 96 A 72 72 0 1 1 162 96" />
           </svg>
           <div class="speed-center">
             <span id="speedValue" class="speed-num">0</span>
@@ -89,42 +120,41 @@
         </div>
 
         <!-- Heading, Altitude, Lean -->
-        <div class="card card-nav">
-          <div class="nav-row">
+        <div class="tft-card card-nav">
+          <div class="nav-metric">
             <span class="lbl">RUMBO</span>
-            <div class="val-inline">
+            <div class="nav-val">
               <b id="cardinalDir" class="accent-txt">N</b>
-              <span id="headingDeg" class="muted-txt">0°</span>
+              <span id="headingDeg" class="sub-val">0°</span>
               <span id="compassNeedle" class="needle">▲</span>
             </div>
           </div>
-          <div class="nav-row">
-            <span class="lbl">ALTURA</span>
-            <div class="val-inline">
-              <b id="altitudeValue">--</b><span class="muted-txt">m</span>
+          <div class="nav-metric">
+            <span class="lbl">ALTURA SNM</span>
+            <div class="nav-val">
+              <b id="altitudeValue">--</b><span class="sub-val">m</span>
             </div>
           </div>
-          <div class="nav-row">
-            <span class="lbl">INCLIN.</span>
-            <div class="val-inline">
+          <div class="nav-metric">
+            <span class="lbl">INCLINACIÓN</span>
+            <div class="nav-val">
               <b id="leanValue">0°</b>
-              <button id="btnCalibrateLean" class="btn-tiny" title="Calibrar 0°">0°</button>
+              <button id="btnCalibrateLean" class="btn-cal" title="Calibrar 0°">0°</button>
             </div>
           </div>
-          <span id="altitudeSource" class="hidden"></span>
-          <span id="leanMax" class="hidden"></span>
         </div>
 
-        <!-- Wind Relative Radar + Temp -->
-        <div class="card card-wind">
-          <div class="wind-top-meta">
+        <!-- Relative Wind & Ambient Temp -->
+        <div class="tft-card card-wind">
+          <div class="wind-head">
             <span id="tempValue" class="temp-num">--°C</span>
-            <span id="weatherEmoji" class="w-emoji">🌤️</span>
+            <span id="weatherDesc" class="weather-mini">--</span>
           </div>
           <svg id="windSvg" class="wind-svg" viewBox="0 0 120 120" aria-label="Viento relativo">
-            <circle cx="60" cy="60" r="54" class="wind-ring" />
-            <line x1="60" y1="6" x2="60" y2="114" class="wind-axis" />
-            <line x1="6" y1="60" x2="114" y2="60" class="wind-axis" />
+            <circle cx="60" cy="60" r="53" class="wind-ring" />
+            <circle cx="60" cy="60" r="34" class="wind-ring-inner" />
+            <line x1="60" y1="7" x2="60" y2="113" class="wind-axis" />
+            <line x1="7" y1="60" x2="113" y2="60" class="wind-axis" />
             <g transform="translate(60,60)">
               <rect x="-3" y="-22" width="6" height="10" rx="2" class="moto-tire" />
               <rect x="-3.5" y="12" width="7" height="10" rx="2" class="moto-tire" />
@@ -132,63 +162,65 @@
               <path d="M -5 -10 L 5 -10 L 6 2 L 4 14 L -4 14 L -6 2 Z" class="moto-body" />
             </g>
             <g id="windArrowGroup" transform="translate(60,60) rotate(0)" opacity="0.25">
-              <line x1="0" y1="-52" x2="0" y2="-23" class="wind-vector-line" />
-              <polygon points="0,-19 -5,-28 5,-28" class="wind-vector-head" />
+              <line x1="0" y1="-51" x2="0" y2="-23" class="wind-vector-line" />
+              <polygon points="0,-18 -5,-28 5,-28" class="wind-vector-head" />
             </g>
           </svg>
-          <div class="wind-bottom-meta">
+          <div class="wind-foot">
             <span id="windTypeBadge" class="wind-badge">--</span>
             <span id="windSpeedValue" class="wind-spd">-- km/h</span>
           </div>
-          <span id="feelsLikeValue" class="hidden"></span>
-          <span id="weatherDesc" class="hidden"></span>
-          <span id="windGustValue" class="hidden"></span>
-          <span id="windFromDir" class="hidden"></span>
-          <span id="windComponentText" class="hidden"></span>
-          <div id="weatherAlertBanner" class="hidden"></div>
         </div>
       </div>
 
-      <!-- ROW 2: COMPACT TRIPS STRIP -->
-      <div class="card card-trips">
-        <div class="trip-item">
+      <!-- TRIPS BAR -->
+      <div class="tft-card card-trips">
+        <div class="trip-cell">
           <span class="lbl">TRIP A</span>
-          <b id="tripADist">0.0</b><small>km</small>
-          <span id="tripATime" class="muted-txt">00:00</span>
-          <button id="btnResetTripA" class="btn-tiny" title="Reiniciar Trip A">↺</button>
+          <div class="trip-nums"><b id="tripADist">0.0</b><small>km</small> <span id="tripATime" class="sub-val">00:00</span></div>
+          <button id="btnResetTripA" class="btn-cal" title="Reiniciar Trip A">↺</button>
         </div>
-        <div class="trip-sep"></div>
-        <div class="trip-item">
+        <div class="v-div"></div>
+        <div class="trip-cell">
           <span class="lbl">TRIP B</span>
-          <b id="tripBDist">0.0</b><small>km</small>
-          <span id="tripBTime" class="muted-txt">00:00</span>
-          <button id="btnResetTripB" class="btn-tiny" title="Reiniciar Trip B">↺</button>
+          <div class="trip-nums"><b id="tripBDist">0.0</b><small>km</small> <span id="tripBTime" class="sub-val">00:00</span></div>
+          <button id="btnResetTripB" class="btn-cal" title="Reiniciar Trip B">↺</button>
         </div>
-        <div class="trip-sep"></div>
-        <div class="trip-item odo-item">
+        <div class="v-div"></div>
+        <div class="trip-cell odo-cell">
           <span class="lbl">ODO</span>
-          <b id="odoValue">0.0</b><small>km</small>
+          <div class="trip-nums"><b id="odoValue">0.0</b><small>km</small></div>
         </div>
-        <span id="tripAAvg" class="hidden"></span>
-        <span id="tripBAvg" class="hidden"></span>
       </div>
 
-      <!-- ROW 3: COMPACT MUSIC BAR -->
-      <div class="card card-music">
-        <div class="music-info">
-          <span id="trackTitle" class="track-title">🎵 Sin pista</span>
-          <span id="trackTime" class="track-time">0:00</span>
-          <div class="music-progress-bar"><div id="musicProgressFill" class="music-progress-fill"></div></div>
+      <!-- MUSIC BAR -->
+      <div class="tft-card card-music">
+        <div class="music-meta">
+          <span id="trackTitle" class="track-title">Sin pista cargada</span>
+          <div class="music-progress-wrap">
+            <div class="music-progress-bar"><div id="musicProgressFill" class="music-progress-fill"></div></div>
+            <span id="trackTime" class="track-time">0:00</span>
+          </div>
         </div>
-        <div class="music-btns">
-          <label for="audioFileInput" class="m-btn" title="Cargar audio">📁</label>
+        <div class="music-controls">
+          <label for="audioFileInput" class="m-btn" title="Cargar MP3">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          </label>
           <input id="audioFileInput" type="file" accept="audio/*" multiple hidden />
-          <button id="btnPrevTrack" class="m-btn">⏮</button>
-          <button id="btnPlayPause" class="m-btn m-play">▶</button>
-          <button id="btnNextTrack" class="m-btn">⏭</button>
-          <button id="btnVolDown" class="m-btn">🔉</button>
-          <button id="btnVolUp" class="m-btn">🔊</button>
-          <button id="btnOpenSpotify" class="m-btn" title="Spotify">🎧</button>
+          <button id="btnPrevTrack" class="m-btn" aria-label="Anterior">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+          </button>
+          <button id="btnPlayPause" class="m-btn m-play" aria-label="Reproducir">
+            <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          </button>
+          <button id="btnNextTrack" class="m-btn" aria-label="Siguiente">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+          </button>
+          <button id="btnVolDown" class="m-btn" aria-label="Bajar volumen">−</button>
+          <button id="btnVolUp" class="m-btn" aria-label="Subir volumen">+</button>
+          <button id="btnOpenSpotify" class="m-btn" title="Abrir Spotify">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          </button>
         </div>
         <audio id="audioPlayer" preload="metadata"></audio>
       </div>
@@ -199,10 +231,18 @@
   <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-head">
-        <h2>⚙️ Configuración</h2>
-        <button id="btnCloseSettings" class="hud-btn">✕</button>
+        <h2>Configuración MotoCockpit</h2>
+        <button id="btnCloseSettings" class="icon-btn">✕</button>
       </div>
       <div class="modal-body">
+        <div class="form-group">
+          <label for="apiKeyInput">Google Maps API Key (o Maps Demo Key)</label>
+          <input id="apiKeyInput" type="password" class="form-input" placeholder="AIzaSy..." />
+          <small class="help-text">
+            Se guarda solo en tu celular.
+            <a href="https://mapsplatform.google.com/maps-demo-key?utm_campaign=gmp_git_agentskills_v1" target="_blank" rel="noopener">Generar Maps Demo Key gratuita</a>
+          </small>
+        </div>
         <div class="form-row">
           <div class="form-group">
             <label for="speedUnitSelect">Unidad</label>
@@ -212,7 +252,7 @@
             </select>
           </div>
           <div class="form-group">
-            <label for="speedLimitInput">Alerta Máx</label>
+            <label for="speedLimitInput">Alerta Velocidad</label>
             <input id="speedLimitInput" type="number" class="form-input" value="110" min="30" max="300" />
           </div>
         </div>
@@ -221,12 +261,11 @@
           <input id="odoInput" type="number" class="form-input" step="0.1" min="0" value="0" />
         </div>
       </div>
-      <button id="btnSaveSettings" class="btn-primary">Guardar</button>
+      <button id="btnSaveSettings" class="btn-primary">Guardar y Aplicar</button>
     </div>
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="./app.js?v=5"></script>
+  <script src="./app.js?v=6"></script>
 </body>
 </html>
