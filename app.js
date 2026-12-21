@@ -1,5 +1,5 @@
 // MotoCockpit TFT — Dashboard GPS para motocicleta con Google Maps Platform
-// Usa importLibrary, AdvancedMarkerElement, PinElement, Route.computeRoutes (TWO_WHEELER) y PlaceAutocompleteElement
+// Usa el cargador oficial de Google Maps JS API (importLibrary), AdvancedMarkerElement, Route.computeRoutes (TWO_WHEELER) y PlaceAutocompleteElement.
 
 (() => {
   'use strict';
@@ -51,6 +51,7 @@
     poiMarkers: [],
     destMarker: null,
     mapsLoaded: false,
+    mapsBootstrapped: false,
 
     playlist: [],
     trackIndex: 0,
@@ -79,8 +80,17 @@
     el.textContent = msg;
     el.classList.remove('hidden');
     clearTimeout(showToast._t);
-    showToast._t = setTimeout(() => el.classList.add('hidden'), 3000);
+    showToast._t = setTimeout(() => el.classList.add('hidden'), 3500);
   }
+
+  // Official Google Maps auth failure hook
+  window.gm_authFailure = () => {
+    state.mapsLoaded = false;
+    $('mapPlaceholder').classList.remove('hidden');
+    $('mapErrorText').innerHTML =
+      '<strong>Google Maps rechazó la API Key.</strong> Verificá que la clave sea válida, tenga <em>Maps JavaScript API</em> habilitada o usá una Maps Demo Key.';
+    showToast('Error de autenticación en Google Maps API Key');
+  };
 
   // ---------------- CLOCK & BATTERY & WAKE LOCK ----------------
   function startClock() {
@@ -146,7 +156,7 @@
 
     const gpsPill = $('gpsStatus');
     gpsPill.querySelector('.gps-text').textContent = `GPS ±${Math.round(accuracy || 10)}m`;
-    gpsPill.className = 'gps-pill ' + ((accuracy || 10) <= 25 ? 'pill-ok' : 'pill-warn');
+    gpsPill.className = 'gps-badge ' + ((accuracy || 10) <= 25 ? 'pill-ok' : 'pill-warn');
 
     let dtSec = 0;
     let deltaKm = 0;
@@ -201,7 +211,7 @@
   function startGeolocation() {
     if (!('geolocation' in navigator)) {
       $('gpsStatus').querySelector('.gps-text').textContent = 'Sin GPS';
-      $('gpsStatus').className = 'gps-pill pill-danger';
+      $('gpsStatus').className = 'gps-badge pill-danger';
       return;
     }
     navigator.geolocation.watchPosition(
@@ -211,7 +221,7 @@
       () => {
         if (!state.demoMode) {
           $('gpsStatus').querySelector('.gps-text').textContent = 'Sin GPS';
-          $('gpsStatus').className = 'gps-pill pill-danger';
+          $('gpsStatus').className = 'gps-badge pill-danger';
         }
       },
       { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
@@ -350,7 +360,7 @@
     $('avgSpeedValue').textContent = Math.round(avgKmh * factor);
 
     const ratio = Math.min(1, state.speedKmh / 200);
-    $('speedArcFill').style.strokeDashoffset = String(320 * (1 - ratio));
+    $('speedArcFill').style.strokeDashoffset = String(345 * (1 - ratio));
 
     if (state.altitudeM !== null) {
       $('altitudeValue').textContent = state.altitudeM;
@@ -359,35 +369,49 @@
     $('odoValue').textContent = (state.odoKm * factor).toFixed(1);
     $('tripADist').textContent = (state.tripA.distKm * factor).toFixed(1);
     $('tripBDist').textContent = (state.tripB.distKm * factor).toFixed(1);
-    document.querySelectorAll('.card-trips small').forEach((el) => (el.textContent = unitDist));
+    document.querySelectorAll('.strip-4 small').forEach((el, idx) => {
+      if (idx > 0) el.textContent = unitDist;
+    });
     $('tripATime').textContent = formatDuration(state.tripA.movingSec);
     $('tripBTime').textContent = formatDuration(state.tripB.movingSec);
 
     renderCompassAndWind();
   }
 
-  // ---------------- GOOGLE MAPS PLATFORM ----------------
+  // ---------------- OFFICIAL GOOGLE MAPS JS BOOTSTRAP ----------------
+  function bootstrapGoogleMaps(apiKey) {
+    if (state.mapsBootstrapped) return;
+    state.mapsBootstrapped = true;
+    // Official Google Maps Dynamic Library Import bootstrap
+    ((g) => {
+      var h, a, k, p = 'The Google Maps JavaScript API', c = 'google', l = 'importLibrary', q = '__ib__', m = document, b = window;
+      b = b[c] || (b[c] = {});
+      var d = b.maps || (b.maps = {}), r = new Set(), e = new URLSearchParams(),
+        u = () =>
+          h ||
+          (h = new Promise(async (f, n) => {
+            await (a = m.createElement('script'));
+            e.set('libraries', [...r] + '');
+            for (k in g) e.set(k.replace(/[A-Z]/g, (t) => '_' + t[0].toLowerCase()), g[k]);
+            e.set('callback', c + '.maps.' + q);
+            a.src = `https://maps.${c}apis.com/maps/api/js?` + e;
+            d[q] = f;
+            a.onerror = () => (h = n(Error(p + ' no pudo cargar.')));
+            a.nonce = m.querySelector('script[nonce]')?.nonce || '';
+            m.head.append(a);
+          }));
+      d[l] ? console.warn(p + ' only loads once.') : (d[l] = (f, ...n) => r.add(f) && u().then(() => d[l](f, ...n)));
+    })({
+      key: apiKey,
+      v: 'weekly',
+      language: 'es'
+    });
+  }
+
   async function loadGoogleMaps() {
     if (!state.apiKey || state.mapsLoaded) return;
 
-    await new Promise((resolve, reject) => {
-      if (window.google && window.google.maps && window.google.maps.importLibrary) {
-        resolve();
-        return;
-      }
-      const script = document.createElement('script');
-      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(state.apiKey)}&v=weekly&language=es&loading=async`;
-      script.async = true;
-      script.onload = () => {
-        if (window.google && window.google.maps && window.google.maps.importLibrary) {
-          resolve();
-        } else {
-          reject(new Error('Google Maps no inicializó'));
-        }
-      };
-      script.onerror = () => reject(new Error('No se pudo cargar Google Maps'));
-      document.head.appendChild(script);
-    });
+    bootstrapGoogleMaps(state.apiKey);
 
     const { Map } = await google.maps.importLibrary('maps');
     const startCenter = state.lat && state.lng ? { lat: state.lat, lng: state.lng } : { lat: -34.6037, lng: -58.3816 };
@@ -443,7 +467,7 @@
     }
 
     state.mapsLoaded = true;
-    showToast('Google Maps conectado');
+    showToast('Google Maps conectado ✓');
   }
 
   function updateMapPosition() {
@@ -727,7 +751,7 @@
     $('btnCalibrateLean').addEventListener('click', () => {
       state.leanZero = state.leanZero + state.currentLean;
       localStorage.setItem(STORAGE_KEYS.LEAN_ZERO, String(state.leanZero));
-      showToast('Inclinómetro calibrado');
+      showToast('Inclinómetro calibrado a 0°');
     });
 
     $('btnResetTripA').addEventListener('click', () => {
@@ -794,15 +818,26 @@
       saveTrips();
       renderTelemetry();
 
-      if (newKey !== state.apiKey) {
+      const keyChanged = newKey !== state.apiKey;
+      if (keyChanged) {
         state.apiKey = newKey;
         localStorage.setItem(STORAGE_KEYS.API_KEY, newKey);
-        if (newKey && !state.mapsLoaded) {
-          loadGoogleMaps().catch((err) => showToast(err.message));
+        if (state.mapsBootstrapped) {
+          // Reload cleanly if replacing an existing key
+          window.location.reload();
+          return;
         }
       }
+
       $('settingsModal').classList.add('hidden');
-      showToast('Configuración guardada');
+      if (state.apiKey && !state.mapsLoaded) {
+        loadGoogleMaps().catch((err) => {
+          console.error(err);
+          showToast(err.message || 'Error al cargar Google Maps');
+        });
+      } else {
+        showToast('Configuración guardada');
+      }
     });
   }
 
@@ -816,7 +851,10 @@
     renderTelemetry();
 
     if (state.apiKey) {
-      loadGoogleMaps().catch(() => showToast('Revisá tu API Key de Google Maps'));
+      loadGoogleMaps().catch((err) => {
+        console.error(err);
+        showToast(err.message || 'Error al cargar Google Maps');
+      });
     }
   });
 })();
