@@ -51,31 +51,33 @@ body { display: flex; flex-direction: column; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 10px;
+  padding: 0 8px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+  gap: 6px;
 }
 
-.tft-top-left, .tft-top-right { display: flex; align-items: center; gap: 8px; }
+.tft-top-left, .tft-top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
 
 .gps-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 0.72rem;
+  gap: 4px;
+  font-size: 0.68rem;
   font-weight: 700;
-  padding: 3px 8px;
+  padding: 2px 7px;
   border-radius: 999px;
   background: var(--surface-2);
   border: 1px solid var(--border);
+  white-space: nowrap;
 }
 .pulse-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .gps-pill.pill-ok { color: var(--ok); border-color: rgba(16,185,129,0.4); }
 .gps-pill.warn, .gps-pill.pill-warn { color: var(--warn); border-color: rgba(245,158,11,0.4); }
 .gps-pill.pill-danger { color: var(--danger); border-color: rgba(239,68,68,0.4); }
 
-.tft-clock { font-family: var(--font-display); font-weight: 700; font-size: 0.95rem; letter-spacing: 0.03em; }
-.tft-meta-chip { font-size: 0.72rem; font-weight: 600; color: var(--muted); }
+.tft-clock { font-family: var(--font-display); font-weight: 700; font-size: 0.9rem; letter-spacing: 0.02em; white-space: nowrap; }
+.tft-meta-chip { font-size: 0.7rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .tft-meta-chip.active { color: var(--ok); }
 
 .icon-btn {
@@ -122,6 +124,9 @@ body { display: flex; flex-direction: column; }
 .map-container { position: absolute; inset: 0; width: 100%; height: 100%; }
 
 .map-placeholder {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
   width: 100%;
   height: 100%;
   display: flex;
@@ -247,23 +252,29 @@ body.theme-day .poi-chip { background: rgba(255,255,255,0.9); }
 
 /* SPEEDOMETER */
 .card-speed {
-  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: space-between;
+}
+.speed-gauge-box {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
   justify-content: center;
 }
-.speed-arc { width: 100%; max-width: 158px; overflow: visible; }
+.speed-arc { width: 100%; max-width: 132px; overflow: visible; }
 .arc-bg { fill: none; stroke: var(--surface-2); stroke-width: 11; stroke-linecap: round; }
 .arc-fill {
   fill: none; stroke: url(#speedGrad); stroke-width: 11; stroke-linecap: round;
   stroke-dasharray: 320; stroke-dashoffset: 320; transition: stroke-dashoffset 0.2s ease-out;
 }
-.speed-center { position: absolute; top: 45%; transform: translateY(-35%); text-align: center; }
-.speed-num { font-family: var(--font-display); font-size: 2.5rem; font-weight: 700; line-height: 1; display: block; }
-.speed-unit { font-size: 0.7rem; color: var(--muted); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
-.speed-foot { display: flex; gap: 12px; font-size: 0.68rem; color: var(--muted); }
-.speed-foot b { color: var(--text); font-family: var(--font-display); font-size: 0.78rem; }
+.speed-center { position: absolute; top: 52%; left: 50%; transform: translate(-50%, -45%); text-align: center; }
+.speed-num { font-family: var(--font-display); font-size: 2rem; font-weight: 700; line-height: 0.95; display: block; }
+.speed-unit { font-size: 0.62rem; color: var(--muted); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; display: block; margin-top: 2px; }
+.speed-foot { display: flex; gap: 10px; font-size: 0.65rem; color: var(--muted); white-space: nowrap; }
+.speed-foot b { color: var(--text); font-family: var(--font-display); font-size: 0.74rem; }
 
 /* NAV METRICS */
 .card-nav { display: flex; flex-direction: column; justify-content: space-between; }
@@ -284,11 +295,11 @@ body.theme-day .poi-chip { background: rgba(255,255,255,0.9); }
 
 /* WIND RADAR */
 .card-wind { display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
-.wind-head { width: 100%; display: flex; justify-content: space-between; align-items: baseline; }
-.temp-num { font-family: var(--font-display); font-size: 1.15rem; font-weight: 700; }
-.weather-mini { font-size: 0.68rem; color: var(--muted); }
+.wind-head { width: 100%; display: flex; justify-content: space-between; align-items: baseline; gap: 4px; }
+.temp-num { font-family: var(--font-display); font-size: 1.05rem; font-weight: 700; white-space: nowrap; }
+.weather-mini { font-size: 0.64rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.wind-svg { width: 88px; height: 88px; }
+.wind-svg { width: 78px; height: 78px; }
 .wind-ring { fill: var(--surface-2); stroke: var(--border); stroke-width: 1.5; }
 .wind-ring-inner { fill: none; stroke: var(--border); stroke-dasharray: 3 3; stroke-width: 1; }
 .wind-axis { stroke: var(--border); stroke-width: 1; }
@@ -298,19 +309,20 @@ body.theme-day .poi-chip { background: rgba(255,255,255,0.9); }
 .wind-vector-line { stroke: var(--warn); stroke-width: 3.5; stroke-linecap: round; }
 .wind-vector-head { fill: var(--warn); }
 
-.wind-foot { width: 100%; display: flex; justify-content: space-between; align-items: center; }
-.wind-badge { font-size: 0.6rem; font-weight: 700; padding: 2px 6px; border-radius: 999px; background: var(--surface-2); }
+.wind-foot { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+.wind-badge { font-size: 0.58rem; font-weight: 700; padding: 2px 5px; border-radius: 999px; background: var(--surface-2); white-space: nowrap; }
 .wind-badge.headwind { background: rgba(239,68,68,0.2); color: var(--danger); }
 .wind-badge.tailwind { background: rgba(16,185,129,0.2); color: var(--ok); }
 .wind-badge.crosswind { background: rgba(245,158,11,0.2); color: var(--warn); }
-.wind-spd { font-family: var(--font-display); font-size: 0.78rem; font-weight: 700; }
+.wind-spd { font-family: var(--font-display); font-size: 0.72rem; font-weight: 700; white-space: nowrap; }
 
 /* TRIPS BAR */
-.card-trips { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 12px; }
-.trip-cell { display: flex; align-items: center; gap: 6px; }
-.trip-nums { font-family: var(--font-display); font-size: 0.95rem; }
-.trip-nums small { font-size: 0.68rem; color: var(--muted); }
-.v-div { width: 1px; height: 22px; background: var(--border); }
+.card-trips { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 10px; }
+.trip-cell { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex: 1; min-width: 0; }
+.trip-info { display: flex; flex-direction: column; min-width: 0; }
+.trip-nums { font-family: var(--font-display); font-size: 0.88rem; white-space: nowrap; }
+.trip-nums small { font-size: 0.65rem; color: var(--muted); }
+.v-div { width: 1px; height: 24px; background: var(--border); flex-shrink: 0; }
 
 /* MUSIC BAR */
 .card-music { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 12px; }
