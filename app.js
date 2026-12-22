@@ -40,6 +40,7 @@
     lastPosTime: null,
     followMoto: true,
     nav3DMode: false,
+    windOverlayEnabled: true,
     voiceEnabled: true,
     demoMode: false,
     demoTimer: null,
@@ -421,6 +422,124 @@
 
     badge.textContent = label;
     badge.className = `wind-badge ${cls}`;
+
+    updateMapWindChip();
+  }
+
+  // ---------------- ANIMATED WIND STREAMLINES OVERLAY ON MAP ----------------
+  const windParticles = [];
+  let windAnimFrame = null;
+
+  function getWindBlowingToCanvasDeg() {
+    if (!state.weather) return 0;
+    // wind_direction_10m = direction wind blows FROM (0=N, 90=E).
+    // Wind blows TOWARD (wind_direction_10m + 180).
+    // If map is rotated to headingDeg (3D heading-up mode), subtract map heading so streamlines align with the map!
+    const mapHeading = state.nav3DMode ? state.headingDeg : 0;
+    return ((state.weather.wind_direction_10m + 180 - mapHeading) % 360 + 360) % 360;
+  }
+
+  function updateMapWindChip() {
+    const chip = $('mapWindChip');
+    if (!state.weather || !state.windOverlayEnabled || state.activeRoute) {
+      chip.classList.add('hidden');
+      return;
+    }
+    chip.classList.remove('hidden');
+    const spd = Math.round(state.weather.wind_speed_10m);
+    const toDeg = getWindBlowingToCanvasDeg();
+    // Arrow glyph '↑' rotated by toDeg points in direction wind is blowing
+    $('mapWindArrow').textContent = '↑';
+    $('mapWindArrow').style.transform = `rotate(${toDeg.toFixed(0)}deg)`;
+    $('mapWindArrow').style.color = spd >= 40 ? 'var(--danger)' : spd >= 20 ? 'var(--warn)' : 'var(--accent)';
+    $('mapWindText').textContent = `${spd} km/h · desde ${degToCardinal(state.weather.wind_direction_10m)}`;
+  }
+
+  function initWindMapCanvas() {
+    const canvas = $('windMapCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    for (let i = 0; i < 42; i++) {
+      windParticles.push({
+        x: Math.random(),
+        y: Math.random(),
+        age: Math.random() * 60,
+        maxAge: 45 + Math.random() * 45
+      });
+    }
+
+    const draw = () => {
+      windAnimFrame = requestAnimationFrame(draw);
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      ctx.clearRect(0, 0, w, h);
+
+      if (!state.windOverlayEnabled || !state.weather || w < 10 || h < 10) return;
+
+      const spdKmh = Math.max(2, state.weather.wind_speed_10m || 0);
+      const toDeg = getWindBlowingToCanvasDeg();
+      // Canvas angle: 0° = up (-y), 90° = right (+x)
+      const rad = ((toDeg - 90) * Math.PI) / 180;
+      const stepPx = Math.min(5.2, 0.8 + spdKmh * 0.085);
+      const lenPx = Math.min(36, 12 + spdKmh * 0.45);
+      const vx = Math.cos(rad) * stepPx;
+      const vy = Math.sin(rad) * stepPx;
+
+      const colorBase =
+        spdKmh >= 40 ? '239, 68, 68' : spdKmh >= 20 ? '245, 158, 11' : '0, 229, 255';
+
+      ctx.lineWidth = spdKmh >= 35 ? 2.2 : 1.6;
+      ctx.lineCap = 'round';
+
+      for (const p of windParticles) {
+        p.x += vx / w;
+        p.y += vy / h;
+        p.age += 1;
+
+        if (p.age > p.maxAge || p.x < -0.05 || p.x > 1.05 || p.y < -0.05 || p.y > 1.05) {
+          p.x = Math.random();
+          p.y = Math.random();
+          p.age = 0;
+        }
+
+        const life = Math.sin((p.age / p.maxAge) * Math.PI);
+        const alpha = Math.min(0.8, (0.28 + spdKmh * 0.01) * life);
+        const px = p.x * w;
+        const py = p.y * h;
+        const tx = px - Math.cos(rad) * lenPx;
+        const ty = py - Math.sin(rad) * lenPx;
+
+        const grad = ctx.createLinearGradient(tx, ty, px, py);
+        grad.addColorStop(0, `rgba(${colorBase}, 0)`);
+        grad.addColorStop(1, `rgba(${colorBase}, ${alpha.toFixed(2)})`);
+        ctx.strokeStyle = grad;
+
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+
+        // Small directional tip on stronger wind
+        if (spdKmh >= 12) {
+          ctx.fillStyle = `rgba(${colorBase}, ${(alpha * 0.95).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(px, py, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    };
+
+    if (!windAnimFrame) draw();
   }
 
   // ---------------- TELEMETRY RENDER ----------------
@@ -968,7 +1087,16 @@
       showToast('Trip B reiniciado');
     });
 
-    $('btnNav3D').addEventListener('click', () => setNav3DMode(!state.nav3DMode));
+    $('btnNav3D').addEventListener('click', () => {
+      setNav3DMode(!state.nav3DMode);
+      updateMapWindChip();
+    });
+    $('btnWindOverlay').addEventListener('click', () => {
+      state.windOverlayEnabled = !state.windOverlayEnabled;
+      $('btnWindOverlay').classList.toggle('active', state.windOverlayEnabled);
+      updateMapWindChip();
+      showToast(state.windOverlayEnabled ? 'Capa de viento en mapa activada' : 'Capa de viento oculta');
+    });
     $('btnStartNav').addEventListener('click', () => setNav3DMode(true));
 
     $('btnOpenNativeMaps').addEventListener('click', () => {
@@ -1062,6 +1190,7 @@
     initBattery();
     bindEvents();
     initMusic();
+    initWindMapCanvas();
     initDeviceOrientation();
     startGeolocation();
     renderTelemetry();
