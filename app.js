@@ -1,5 +1,7 @@
-// MotoCockpit TFT — Dashboard GPS para motocicleta con Google Maps Platform
-// Usa el cargador oficial de Google Maps JS API (importLibrary), AdvancedMarkerElement, Route.computeRoutes (TWO_WHEELER) y PlaceAutocompleteElement.
+// MotoCockpit TFT v9 — Landscape-First Motorcycle Cockpit
+// - Google Maps Platform (Vector 3D Navigation Mode: tilt 60° + heading-up + Turn-by-Turn + Spanish Voice)
+// - Orientation-compensated Compass (GPS + DeviceOrientationAbsolute/webkitCompassHeading + screen.orientation.angle)
+// - Orientation-compensated Lean Angle & Relative Wind Vector Radar
 
 (() => {
   'use strict';
@@ -26,22 +28,28 @@
     leanZero: Number(localStorage.getItem(STORAGE_KEYS.LEAN_ZERO) || 0),
     currentLean: 0,
 
+    // Motion & Sensors
     lat: null,
     lng: null,
     speedKmh: 0,
     maxSpeedKmh: 0,
     headingDeg: 0,
+    headingSource: 'GPS',
     altitudeM: null,
     lastPos: null,
     lastPosTime: null,
     followMoto: true,
+    nav3DMode: false,
+    voiceEnabled: true,
     demoMode: false,
     demoTimer: null,
 
+    // Weather
     weather: null,
     lastWeatherFetch: 0,
     lastElevFetch: 0,
 
+    // Google Maps & Active Route
     map: null,
     motoMarker: null,
     trafficLayer: null,
@@ -53,6 +61,9 @@
     mapsLoaded: false,
     mapsBootstrapped: false,
 
+    activeRoute: null, // { steps, stepIndex, destLatLng, destLabel, totalMeters, totalMs, lastSpokenStep }
+
+    // Music
     playlist: [],
     trackIndex: 0,
     isPlaying: false,
@@ -80,7 +91,29 @@
     el.textContent = msg;
     el.classList.remove('hidden');
     clearTimeout(showToast._t);
-    showToast._t = setTimeout(() => el.classList.add('hidden'), 3500);
+    showToast._t = setTimeout(() => el.classList.add('hidden'), 3200);
+  }
+
+  // Screen orientation angle in degrees (0 = portrait, 90 = landscape-primary, 270/-90 = landscape-secondary)
+  function getScreenAngle() {
+    if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
+      return window.screen.orientation.angle;
+    }
+    if (typeof window.orientation === 'number') {
+      return (window.orientation + 360) % 360;
+    }
+    return 0;
+  }
+
+  function speakSpanish(text) {
+    if (!state.voiceEnabled || !('speechSynthesis' in window) || !text) return;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'es-ES';
+      u.rate = 1.05;
+      window.speechSynthesis.speak(u);
+    } catch (_) {}
   }
 
   // Official Google Maps auth failure hook
@@ -88,7 +121,7 @@
     state.mapsLoaded = false;
     $('mapPlaceholder').classList.remove('hidden');
     $('mapErrorText').innerHTML =
-      '<strong>Google Maps rechazó la API Key.</strong> Verificá que la clave sea válida, tenga <em>Maps JavaScript API</em> habilitada o usá una Maps Demo Key.';
+      '<strong>Google Maps rechazó la API Key.</strong> Verificá que <em>Maps JavaScript API</em> esté activa o usá una Maps Demo Key.';
     showToast('Error de autenticación en Google Maps API Key');
   };
 
@@ -123,8 +156,6 @@
     if (!('wakeLock' in navigator)) return;
     try {
       state.wakeLock = await navigator.wakeLock.request('screen');
-      $('wakeLockBadge').classList.remove('hidden');
-      state.wakeLock.addEventListener('release', () => $('wakeLockBadge').classList.add('hidden'));
     } catch (_) {}
   }
 
@@ -139,6 +170,15 @@
         Math.cos((lat2 * Math.PI) / 180) *
         Math.sin(dLon / 2) ** 2;
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function bearingDeg(lat1, lon1, lat2, lon2) {
+    const f1 = (lat1 * Math.PI) / 180;
+    const f2 = (lat2 * Math.PI) / 180;
+    const dl = ((lon2 - lon1) * Math.PI) / 180;
+    const y = Math.sin(dl) * Math.cos(f2);
+    const x = Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl);
+    return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
   }
 
   function degToCardinal(deg) {
@@ -156,7 +196,7 @@
 
     const gpsPill = $('gpsStatus');
     gpsPill.querySelector('.gps-text').textContent = `GPS ±${Math.round(accuracy || 10)}m`;
-    gpsPill.className = 'gps-badge ' + ((accuracy || 10) <= 25 ? 'pill-ok' : 'pill-warn');
+    gpsPill.className = 'gps-pill ' + ((accuracy || 10) <= 25 ? 'pill-ok' : 'pill-warn');
 
     let dtSec = 0;
     let deltaKm = 0;
@@ -186,8 +226,15 @@
       state.tripB.movingSec += dtSec;
     }
 
-    if (typeof heading === 'number' && !Number.isNaN(heading) && kmh >= 3) {
-      state.headingDeg = (heading + 360) % 360;
+    // GPS heading is true geographic bearing (orientation-independent!)
+    if (kmh >= 3) {
+      if (typeof heading === 'number' && !Number.isNaN(heading)) {
+        state.headingDeg = (heading + 360) % 360;
+        state.headingSource = 'GPS';
+      } else if (state.lastPos && deltaKm > 0.006) {
+        state.headingDeg = bearingDeg(state.lastPos.lat, state.lastPos.lng, latitude, longitude);
+        state.headingSource = 'GPS';
+      }
     }
 
     if (typeof altitude === 'number' && !Number.isNaN(altitude)) {
@@ -202,6 +249,7 @@
     saveTrips();
     renderTelemetry();
     updateMapPosition();
+    updateActiveNavigation();
 
     if (now - state.lastWeatherFetch > 180000) {
       fetchWeather(latitude, longitude);
@@ -211,7 +259,7 @@
   function startGeolocation() {
     if (!('geolocation' in navigator)) {
       $('gpsStatus').querySelector('.gps-text').textContent = 'Sin GPS';
-      $('gpsStatus').className = 'gps-badge pill-danger';
+      $('gpsStatus').className = 'gps-pill pill-danger';
       return;
     }
     navigator.geolocation.watchPosition(
@@ -221,41 +269,74 @@
       () => {
         if (!state.demoMode) {
           $('gpsStatus').querySelector('.gps-text').textContent = 'Sin GPS';
-          $('gpsStatus').className = 'gps-badge pill-danger';
+          $('gpsStatus').className = 'gps-pill pill-danger';
         }
       },
       { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
     );
   }
 
-  // ---------------- COMPASS & LEAN ANGLE ----------------
+  // ---------------- ORIENTATION-COMPENSATED COMPASS & LEAN ANGLE ----------------
+  function handleOrientationEvent(ev) {
+    const screenAngle = getScreenAngle(); // 0, 90, 180, 270
+
+    // Compass heading when stopped or moving slowly (< 3 km/h)
+    if (state.speedKmh < 3 && !state.demoMode) {
+      let compass = null;
+      if (typeof ev.webkitCompassHeading === 'number' && !Number.isNaN(ev.webkitCompassHeading)) {
+        // iOS: webkitCompassHeading is relative to top of device in portrait; compensate for landscape
+        compass = (ev.webkitCompassHeading + screenAngle + 360) % 360;
+      } else if (typeof ev.alpha === 'number' && !Number.isNaN(ev.alpha)) {
+        // Android / W3C: alpha is CCW from North; convert to CW compass + screenAngle
+        compass = (360 - ev.alpha + screenAngle + 360) % 360;
+      }
+      if (compass !== null) {
+        state.headingDeg = compass;
+        state.headingSource = 'BRÚJ';
+        renderCompassAndWind();
+        if (state.nav3DMode && state.map) {
+          state.map.setHeading(state.headingDeg);
+        }
+      }
+    }
+
+    // Orientation-compensated Lean Angle (left = negative / 'I', right = positive / 'D')
+    let rawLean = null;
+    if (screenAngle === 90 && typeof ev.beta === 'number') {
+      rawLean = ev.beta;
+    } else if ((screenAngle === 270 || screenAngle === -90) && typeof ev.beta === 'number') {
+      rawLean = -ev.beta;
+    } else if (typeof ev.gamma === 'number') {
+      rawLean = ev.gamma;
+    }
+
+    if (rawLean !== null && !Number.isNaN(rawLean)) {
+      const lean = Math.max(-65, Math.min(65, Math.round(rawLean - state.leanZero)));
+      state.currentLean = lean;
+      $('leanValue').textContent = `${Math.abs(lean)}°${lean < -2 ? 'I' : lean > 2 ? 'D' : ''}`;
+    }
+  }
+
   function initDeviceOrientation() {
-    window.addEventListener(
-      'deviceorientation',
-      (ev) => {
-        if (state.speedKmh < 3 && !state.demoMode) {
-          let heading = null;
-          if (typeof ev.webkitCompassHeading === 'number') {
-            heading = ev.webkitCompassHeading;
-          } else if (typeof ev.alpha === 'number') {
-            heading = 360 - ev.alpha;
-          }
-          if (heading !== null && !Number.isNaN(heading)) {
-            state.headingDeg = (heading + 360) % 360;
-            renderCompassAndWind();
-          }
-        }
-        if (typeof ev.gamma === 'number') {
-          const raw = window.innerWidth > window.innerHeight ? ev.beta : ev.gamma;
-          if (typeof raw === 'number') {
-            const lean = Math.max(-65, Math.min(65, Math.round(raw - state.leanZero)));
-            state.currentLean = lean;
-            $('leanValue').textContent = `${Math.abs(lean)}°${lean < -2 ? 'I' : lean > 2 ? 'D' : ''}`;
-          }
-        }
-      },
-      true
-    );
+    if ('ondeviceorientationabsolute' in window) {
+      window.addEventListener('deviceorientationabsolute', handleOrientationEvent, true);
+    } else {
+      window.addEventListener('deviceorientation', handleOrientationEvent, true);
+    }
+    window.addEventListener('orientationchange', () => {
+      renderCompassAndWind();
+    });
+  }
+
+  async function requestSensorPermission() {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      try {
+        const res = await DeviceOrientationEvent.requestPermission();
+        if (res === 'granted') showToast('Sensores de brújula activados');
+      } catch (_) {}
+    } else {
+      showToast(`Rumbo por ${state.headingSource} (${Math.round(state.headingDeg)}°)`);
+    }
   }
 
   // ---------------- OPEN-METEO WEATHER & ELEVATION ----------------
@@ -299,18 +380,22 @@
     $('tempValue').textContent = `${Math.round(w.temperature_2m)}°C`;
     $('weatherDesc').textContent = weatherLabel(w.weather_code);
     $('windSpeedValue').textContent = `${Math.round(w.wind_speed_10m)} km/h`;
+    $('windFromSub').textContent = `Desde ${degToCardinal(w.wind_direction_10m)} (${Math.round(w.wind_direction_10m)}°)`;
     renderCompassAndWind();
   }
 
   function renderCompassAndWind() {
-    const h = Math.round(state.headingDeg);
+    const h = Math.round(((state.headingDeg % 360) + 360) % 360);
     $('cardinalDir').textContent = degToCardinal(h);
     $('headingDeg').textContent = `${h}°`;
+    $('headingSrc').textContent = state.headingSource;
     $('compassNeedle').style.transform = `rotate(${h}deg)`;
 
     const w = state.weather;
     if (!w) return;
 
+    // Meteorological wind_direction_10m = direction wind blows FROM (0=N, 90=E)
+    // Relative angle to motorcycle nose (0° = straight ahead):
     const rel = ((w.wind_direction_10m - state.headingDeg) % 360 + 360) % 360;
     const arrow = $('windArrowGroup');
     arrow.setAttribute('transform', `translate(60,60) rotate(${rel.toFixed(1)})`);
@@ -378,11 +463,10 @@
     renderCompassAndWind();
   }
 
-  // ---------------- OFFICIAL GOOGLE MAPS JS BOOTSTRAP ----------------
+  // ---------------- OFFICIAL GOOGLE MAPS JS BOOTSTRAP + 3D NAV MODE ----------------
   function bootstrapGoogleMaps(apiKey) {
     if (state.mapsBootstrapped) return;
     state.mapsBootstrapped = true;
-    // Official Google Maps Dynamic Library Import bootstrap
     ((g) => {
       var h, a, k, p = 'The Google Maps JavaScript API', c = 'google', l = 'importLibrary', q = '__ib__', m = document, b = window;
       b = b[c] || (b[c] = {});
@@ -419,6 +503,7 @@
     state.map = new Map($('mapContainer'), {
       center: startCenter,
       zoom: 16,
+      renderingType: 'VECTOR',
       mapId: 'DEMO_MAP_ID',
       internalUsageAttributionIds: ['gmp_git_agentskills_v1'],
       disableDefaultUI: true,
@@ -432,7 +517,13 @@
     try {
       const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
       const motoPin = document.createElement('div');
-      motoPin.innerHTML = `<div style="width:18px;height:18px;border-radius:50%;background:#00e5ff;border:3px solid #000;box-shadow:0 0 14px #00e5ff;"></div>`;
+      motoPin.id = 'motoNavArrow';
+      motoPin.innerHTML = `
+        <div style="width:32px;height:32px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 8px #00e5ff);">
+          <svg viewBox="0 0 32 32" width="30" height="30">
+            <polygon points="16,2 28,28 16,22 4,28" fill="#00e5ff" stroke="#000" stroke-width="2.2" stroke-linejoin="round"/>
+          </svg>
+        </div>`;
       state.motoMarker = new AdvancedMarkerElement({
         map: state.map,
         position: startCenter,
@@ -448,7 +539,7 @@
       const wrap = $('autocompleteContainer');
       wrap.innerHTML = '';
       const autocomplete = new PlaceAutocompleteElement({ includedRegionCodes: [] });
-      autocomplete.placeholder = 'Buscar destino en moto...';
+      autocomplete.placeholder = 'Buscar destino...';
       wrap.appendChild(autocomplete);
 
       autocomplete.addEventListener('gmp-select', async ({ placePrediction }) => {
@@ -470,11 +561,95 @@
     showToast('Google Maps conectado ✓');
   }
 
+  function setNav3DMode(enabled) {
+    state.nav3DMode = enabled;
+    $('btnNav3D').classList.toggle('active', enabled);
+
+    if (!state.map) return;
+
+    if (enabled) {
+      state.followMoto = true;
+      $('btnRecenter').classList.add('active');
+      state.map.setZoom(18);
+      state.map.setTilt(60);
+      state.map.setHeading(state.headingDeg);
+      if (state.lat !== null) state.map.panTo({ lat: state.lat, lng: state.lng });
+      showToast('Modo Navegación 3D (Rumbo arriba)');
+    } else {
+      state.map.setTilt(0);
+      state.map.setHeading(0);
+      state.map.setZoom(15);
+    }
+    updateMotoArrowRotation();
+  }
+
+  function updateMotoArrowRotation() {
+    const pin = document.getElementById('motoNavArrow');
+    if (!pin) return;
+    // In 3D heading-up mode, map rotates to headingDeg so arrow points straight UP (0deg)
+    // In 2D North-up mode, arrow rotates to headingDeg
+    const deg = state.nav3DMode ? 0 : state.headingDeg;
+    pin.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+  }
+
   function updateMapPosition() {
     if (!state.mapsLoaded || !state.map || state.lat === null) return;
     const pos = { lat: state.lat, lng: state.lng };
     if (state.motoMarker) state.motoMarker.position = pos;
-    if (state.followMoto) state.map.panTo(pos);
+    updateMotoArrowRotation();
+    if (state.followMoto) {
+      state.map.panTo(pos);
+      if (state.nav3DMode) {
+        state.map.setHeading(state.headingDeg);
+      }
+    }
+  }
+
+  function maneuverSvg(maneuver) {
+    const m = String(maneuver || '').toUpperCase();
+    if (m.includes('LEFT')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>';
+    }
+    if (m.includes('RIGHT')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>';
+    }
+    if (m.includes('UTURN')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
+    }
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+  }
+
+  function updateActiveNavigation() {
+    const ar = state.activeRoute;
+    if (!ar || !ar.steps.length || state.lat === null) return;
+
+    let step = ar.steps[ar.stepIndex];
+    if (!step) return;
+
+    // Advance step if within 35 meters of step's endLocation
+    const endLoc = step.endLocation;
+    if (endLoc) {
+      const endLat = typeof endLoc.lat === 'function' ? endLoc.lat() : endLoc.lat;
+      const endLng = typeof endLoc.lng === 'function' ? endLoc.lng() : endLoc.lng;
+      const distM = haversineKm(state.lat, state.lng, endLat, endLng) * 1000;
+
+      if (distM < 35 && ar.stepIndex < ar.steps.length - 1) {
+        ar.stepIndex += 1;
+        step = ar.steps[ar.stepIndex];
+      }
+
+      const fmtDist = distM >= 1000 ? `En ${(distM / 1000).toFixed(1)} km` : `En ${Math.max(10, Math.round(distM / 10) * 10)} m`;
+      $('navStepDist').textContent = fmtDist;
+    }
+
+    const instr = step.navigationInstruction?.instructions || `Rumbo a ${ar.destLabel}`;
+    $('navInstruction').textContent = instr;
+    $('navManeuverIcon').innerHTML = maneuverSvg(step.navigationInstruction?.maneuver);
+
+    if (ar.lastSpokenStep !== ar.stepIndex && state.nav3DMode) {
+      ar.lastSpokenStep = ar.stepIndex;
+      speakSpanish(instr);
+    }
   }
 
   async function computeMotoRoute(destinationLatLng, destLabel) {
@@ -489,11 +664,10 @@
       const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
 
       clearRoute();
-      $('routeBanner').classList.remove('hidden');
-      $('routeInstruction').textContent = `Ruta hacia ${destLabel}…`;
-      $('routeMeta').textContent = '--';
+      showToast(`Calculando ruta hacia ${destLabel}…`);
 
       let result;
+      let usedMode = 'MOTO';
       try {
         result = await Route.computeRoutes({
           origin,
@@ -503,6 +677,7 @@
           fields: ['path', 'distanceMeters', 'durationMillis', 'legs']
         });
       } catch (_) {
+        usedMode = 'RUTA';
         result = await Route.computeRoutes({
           origin,
           destination: destinationLatLng,
@@ -515,12 +690,11 @@
       const route = result && result.routes && result.routes[0];
       if (!route) {
         showToast('No se encontró ruta');
-        $('routeBanner').classList.add('hidden');
         return;
       }
 
       state.routePolylines = route.createPolylines({
-        polylineOptions: { strokeColor: '#00e5ff', strokeWeight: 6, strokeOpacity: 0.9 }
+        polylineOptions: { strokeColor: '#00e5ff', strokeWeight: 7, strokeOpacity: 0.92 }
       });
       state.routePolylines.forEach((p) => p.setMap(state.map));
 
@@ -530,17 +704,46 @@
         title: destLabel
       });
 
+      const steps = route.legs?.[0]?.steps || [];
       const km = (route.distanceMeters / 1000).toFixed(1);
-      const mins = Math.round(route.durationMillis / 60000);
-      const firstStep = route.legs?.[0]?.steps?.[0]?.navigationInstruction?.instructions || `Rumbo a ${destLabel}`;
+      const mins = Math.max(1, Math.round(route.durationMillis / 60000));
+      const etaDate = new Date(Date.now() + route.durationMillis);
+      const etaStr = etaDate.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
 
-      $('routeInstruction').textContent = firstStep;
-      $('routeMeta').textContent = `${km} km · ${mins} min`;
-      state.followMoto = false;
-      $('btnRecenter').classList.remove('active');
-    } catch (_) {
+      state.activeRoute = {
+        steps,
+        stepIndex: 0,
+        destLatLng: destinationLatLng,
+        destLabel,
+        totalMeters: route.distanceMeters,
+        totalMs: route.durationMillis,
+        lastSpokenStep: -1
+      };
+
+      $('routeRemTime').textContent = `${mins} min`;
+      $('routeRemDist').textContent = `${km} km`;
+      $('routeModeTag').textContent = usedMode;
+      $('navEtaBadge').textContent = `Llegada ${etaStr}`;
+
+      const firstStep = steps[0];
+      $('navInstruction').textContent = firstStep?.navigationInstruction?.instructions || `Rumbo a ${destLabel}`;
+      $('navStepDist').textContent = firstStep?.distanceMeters
+        ? firstStep.distanceMeters >= 1000
+          ? `En ${(firstStep.distanceMeters / 1000).toFixed(1)} km`
+          : `En ${firstStep.distanceMeters} m`
+        : `${km} km`;
+      $('navManeuverIcon').innerHTML = maneuverSvg(firstStep?.navigationInstruction?.maneuver);
+
+      $('mapSearchOverlay').classList.add('hidden');
+      $('navTurnCard').classList.remove('hidden');
+      $('routeFooter').classList.remove('hidden');
+
+      // Auto-enter 3D Navigation Mode!
+      setNav3DMode(true);
+      updateActiveNavigation();
+    } catch (err) {
+      console.error(err);
       showToast('Error al calcular ruta');
-      $('routeBanner').classList.add('hidden');
     }
   }
 
@@ -551,7 +754,11 @@
       state.destMarker.map = null;
       state.destMarker = null;
     }
-    $('routeBanner').classList.add('hidden');
+    state.activeRoute = null;
+    $('navTurnCard').classList.add('hidden');
+    $('routeFooter').classList.add('hidden');
+    $('mapSearchOverlay').classList.remove('hidden');
+    if (state.nav3DMode) setNav3DMode(false);
   }
 
   async function searchNearbyPOI(type) {
@@ -585,7 +792,7 @@
         marker.addListener('click', () => computeMotoRoute(pl.location, pl.displayName));
         state.poiMarkers.push(marker);
       });
-      showToast(`${places.length} lugares (tocá un pin para ir)`);
+      showToast(`${places.length} lugares (tocá un pin para navegar)`);
     } catch (_) {
       showToast('Error buscando lugares');
     }
@@ -644,14 +851,6 @@
     $('btnPlayPause').addEventListener('click', () => (state.isPlaying ? pauseAudio() : playAudio()));
     $('btnPrevTrack').addEventListener('click', () => loadTrack(state.trackIndex - 1, state.isPlaying));
     $('btnNextTrack').addEventListener('click', () => loadTrack(state.trackIndex + 1, state.isPlaying));
-    $('btnVolDown').addEventListener('click', () => {
-      audio.volume = Math.max(0, audio.volume - 0.15);
-      showToast(`Volumen ${Math.round(audio.volume * 100)}%`);
-    });
-    $('btnVolUp').addEventListener('click', () => {
-      audio.volume = Math.min(1, audio.volume + 0.15);
-      showToast(`Volumen ${Math.round(audio.volume * 100)}%`);
-    });
 
     audio.addEventListener('ended', () => loadTrack(state.trackIndex + 1, true));
     audio.addEventListener('timeupdate', () => {
@@ -689,7 +888,7 @@
 
       state.demoTimer = setInterval(() => {
         tick += 1;
-        const speedMs = (75 + Math.sin(tick * 0.2) * 25) / 3.6;
+        const speedMs = (78 + Math.sin(tick * 0.2) * 24) / 3.6;
         const heading = (tick * 6) % 360;
         simLat += Math.cos((heading * Math.PI) / 180) * 0.00018;
         simLng += Math.sin((heading * Math.PI) / 180) * 0.00018;
@@ -747,6 +946,7 @@
     });
 
     $('btnDemoMode').addEventListener('click', toggleDemoMode);
+    $('btnCompassPerm').addEventListener('click', requestSensorPermission);
 
     $('btnCalibrateLean').addEventListener('click', () => {
       state.leanZero = state.leanZero + state.currentLean;
@@ -766,6 +966,23 @@
       saveTrips();
       renderTelemetry();
       showToast('Trip B reiniciado');
+    });
+
+    $('btnNav3D').addEventListener('click', () => setNav3DMode(!state.nav3DMode));
+    $('btnStartNav').addEventListener('click', () => setNav3DMode(true));
+
+    $('btnOpenNativeMaps').addEventListener('click', () => {
+      if (!state.activeRoute?.destLatLng) return;
+      const d = state.activeRoute.destLatLng;
+      const lat = typeof d.lat === 'function' ? d.lat() : d.lat;
+      const lng = typeof d.lng === 'function' ? d.lng() : d.lng;
+      window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=two-wheeler`, '_blank', 'noopener');
+    });
+
+    $('btnVoiceToggle').addEventListener('click', () => {
+      state.voiceEnabled = !state.voiceEnabled;
+      $('btnVoiceToggle').classList.toggle('active', state.voiceEnabled);
+      showToast(state.voiceEnabled ? 'Voz activada' : 'Voz silenciada');
     });
 
     $('btnRecenter').addEventListener('click', () => {
@@ -823,7 +1040,6 @@
         state.apiKey = newKey;
         localStorage.setItem(STORAGE_KEYS.API_KEY, newKey);
         if (state.mapsBootstrapped) {
-          // Reload cleanly if replacing an existing key
           window.location.reload();
           return;
         }
