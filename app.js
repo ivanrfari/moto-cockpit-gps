@@ -1,8 +1,9 @@
-// MotoCockpit TFT v11 — Landscape-First Superbike Cockpit
-// - Google Maps Platform (3D Navigation Mode, TWO_WHEELER, Voice Guidance)
-// - On-Map Weather & Relative Wind HUD + Animated Wind Streamlines
-// - Orientation-compensated Compass (GPS + Sensors) & Visual Lean Angle Gauge
-// - Full Day / Night Theme Consistency (including Map Controls)
+// MotoCockpit Pro TFT v12 — Peak Motorcycle HMI
+// - Google Maps Platform (3D Navigation Mode, TWO_WHEELER, Voice Guidance, Glove Zoom +/-)
+// - On-Map Weather & Relative Wind HUD + Animated Wind Streamlines + Contextual Hazard Alerts
+// - Fuel Tank Range Estimator (linked to Trip A) + Sunset Daylight Countdown + Riding Wind Chill + Slope %
+// - Auto "En Marcha" Anti-Distraction Mode + Peripheral Speed Halo + 1s Long-Press Trip Reset
+// - Orientation-Compensated Compass & Visual Lean Angle Gauge + Full Day/Night Consistency
 
 (() => {
   'use strict';
@@ -11,6 +12,8 @@
     API_KEY: 'moto_gmaps_key',
     UNIT: 'moto_speed_unit',
     SPEED_LIMIT: 'moto_speed_limit',
+    FUEL_RANGE: 'moto_fuel_range_km',
+    AUTO_RIDE: 'moto_auto_ride',
     ODO: 'moto_odo_km',
     TRIP_A: 'moto_trip_a',
     TRIP_B: 'moto_trip_b',
@@ -22,6 +25,8 @@
     apiKey: localStorage.getItem(STORAGE_KEYS.API_KEY) || '',
     unit: localStorage.getItem(STORAGE_KEYS.UNIT) || 'kmh',
     speedLimit: Number(localStorage.getItem(STORAGE_KEYS.SPEED_LIMIT) || 110),
+    fuelRangeKm: Number(localStorage.getItem(STORAGE_KEYS.FUEL_RANGE) || 260),
+    autoRideMode: localStorage.getItem(STORAGE_KEYS.AUTO_RIDE) !== 'false',
     odoKm: Number(localStorage.getItem(STORAGE_KEYS.ODO) || 0),
     tripA: loadTrip(STORAGE_KEYS.TRIP_A),
     tripB: loadTrip(STORAGE_KEYS.TRIP_B),
@@ -36,8 +41,13 @@
     headingDeg: 0,
     headingSource: 'GPS',
     altitudeM: null,
+    prevAltM: null,
+    gradePct: 0,
     lastPos: null,
     lastPosTime: null,
+    isRidingUI: false,
+    slowSince: 0,
+
     followMoto: true,
     nav3DMode: false,
     windOverlayEnabled: true,
@@ -46,6 +56,7 @@
     demoTimer: null,
 
     weather: null,
+    sunsetIso: null,
     lastWeatherFetch: 0,
     lastElevFetch: 0,
 
@@ -117,7 +128,26 @@
     showToast('Error de autenticación en Google Maps API Key');
   };
 
-  // ---------------- CLOCK & BATTERY & WAKE LOCK ----------------
+  // ---------------- CLOCK, SUNSET COUNTDOWN, BATTERY & WAKE LOCK ----------------
+  function updateSunsetBadge() {
+    const el = $('sunsetDisplay');
+    if (!state.sunsetIso) {
+      el.classList.add('hidden');
+      return;
+    }
+    const diffMin = Math.round((new Date(state.sunsetIso).getTime() - Date.now()) / 60000);
+    el.classList.remove('hidden');
+    if (diffMin > 0 && diffMin <= 720) {
+      const h = Math.floor(diffMin / 60);
+      const m = diffMin % 60;
+      el.textContent = h > 0 ? `☀ ${h}h${String(m).padStart(2, '0')}` : `☀ ${m}m`;
+      el.classList.toggle('soon', diffMin <= 45);
+    } else {
+      el.textContent = '🌙 Noche';
+      el.classList.remove('soon');
+    }
+  }
+
   function startClock() {
     const update = () => {
       $('clockDisplay').textContent = new Date().toLocaleTimeString('es-AR', {
@@ -125,9 +155,10 @@
         minute: '2-digit',
         hour12: false
       });
+      updateSunsetBadge();
     };
     update();
-    setInterval(update, 10000);
+    setInterval(update, 15000);
   }
 
   async function initBattery() {
@@ -151,7 +182,7 @@
     } catch (_) {}
   }
 
-  // ---------------- GEO / SPEED / HEADING / ALTITUDE ----------------
+  // ---------------- GEO / SPEED / HEADING / ALTITUDE / SLOPE ----------------
   function haversineKm(lat1, lon1, lat2, lon2) {
     const R = 6371;
     const dLat = ((lat2 - lat1) * Math.PI) / 180;
@@ -177,6 +208,29 @@
     const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'];
     const idx = Math.round(((deg % 360) + 360) % 360 / 22.5) % 16;
     return dirs[idx];
+  }
+
+  function updateAutoRidingMode(kmh, now) {
+    if (!state.autoRideMode) {
+      if (state.isRidingUI) {
+        state.isRidingUI = false;
+        document.body.classList.remove('riding-mode');
+      }
+      return;
+    }
+    if (kmh >= 15) {
+      state.slowSince = 0;
+      if (!state.isRidingUI) {
+        state.isRidingUI = true;
+        document.body.classList.add('riding-mode');
+      }
+    } else if (kmh < 5) {
+      if (!state.slowSince) state.slowSince = now;
+      if (state.isRidingUI && now - state.slowSince > 4000) {
+        state.isRidingUI = false;
+        document.body.classList.remove('riding-mode');
+      }
+    }
   }
 
   function onPositionUpdate(pos) {
@@ -212,6 +266,7 @@
 
     state.speedKmh = kmh;
     if (kmh > state.maxSpeedKmh) state.maxSpeedKmh = kmh;
+    updateAutoRidingMode(kmh, now);
 
     if (kmh >= 3 && dtSec > 0 && dtSec < 15) {
       state.tripA.movingSec += dtSec;
@@ -229,8 +284,13 @@
     }
 
     if (typeof altitude === 'number' && !Number.isNaN(altitude)) {
-      state.altitudeM = Math.round(altitude);
-      $('altitudeSource').textContent = 'GPS directo';
+      const newAlt = Math.round(altitude);
+      if (state.prevAltM !== null && deltaKm > 0.02) {
+        const rawGrade = ((newAlt - state.prevAltM) / (deltaKm * 1000)) * 100;
+        state.gradePct = Math.max(-25, Math.min(25, Math.round(rawGrade)));
+      }
+      state.prevAltM = newAlt;
+      state.altitudeM = newAlt;
     } else if (now - state.lastElevFetch > 30000) {
       fetchFallbackElevation(latitude, longitude);
     }
@@ -269,6 +329,19 @@
   }
 
   // ---------------- ORIENTATION-COMPENSATED COMPASS & LEAN ANGLE ----------------
+  function renderLeanVisual(lean) {
+    $('leanValue').textContent = `${Math.abs(lean)}°${lean < -2 ? 'I' : lean > 2 ? 'D' : ''}`;
+    const pct = 50 + (lean / 60) * 44;
+    $('leanBarIndicator').style.left = `${pct.toFixed(1)}%`;
+
+    const fill = $('leanBarFill');
+    const absLen = Math.abs(pct - 50);
+    fill.style.left = `${Math.min(50, pct).toFixed(1)}%`;
+    fill.style.width = `${absLen.toFixed(1)}%`;
+    fill.style.background =
+      Math.abs(lean) >= 42 ? 'var(--danger)' : Math.abs(lean) >= 28 ? 'var(--warn)' : 'var(--accent)';
+  }
+
   function handleOrientationEvent(ev) {
     const screenAngle = getScreenAngle();
 
@@ -283,9 +356,7 @@
         state.headingDeg = compass;
         state.headingSource = 'BRÚJ';
         renderCompassAndWind();
-        if (state.nav3DMode && state.map) {
-          state.map.setHeading(state.headingDeg);
-        }
+        if (state.nav3DMode && state.map) state.map.setHeading(state.headingDeg);
       }
     }
 
@@ -301,10 +372,7 @@
     if (rawLean !== null && !Number.isNaN(rawLean)) {
       const lean = Math.max(-60, Math.min(60, Math.round(rawLean - state.leanZero)));
       state.currentLean = lean;
-      $('leanValue').textContent = `${Math.abs(lean)}°${lean < -2 ? 'I' : lean > 2 ? 'D' : ''}`;
-      // Map -60..+60 to 8%..92% on visual lean track
-      const pct = 50 + (lean / 60) * 42;
-      $('leanBarIndicator').style.left = `${pct.toFixed(1)}%`;
+      renderLeanVisual(lean);
     }
   }
 
@@ -328,7 +396,7 @@
     }
   }
 
-  // ---------------- OPEN-METEO WEATHER & ELEVATION ----------------
+  // ---------------- OPEN-METEO WEATHER, SUNSET & CONTEXTUAL HAZARD ALERTS ----------------
   async function fetchFallbackElevation(lat, lng) {
     state.lastElevFetch = Date.now();
     try {
@@ -337,7 +405,6 @@
       if (Array.isArray(data.elevation) && typeof data.elevation[0] === 'number') {
         state.altitudeM = Math.round(data.elevation[0]);
         $('altitudeValue').textContent = state.altitudeM;
-        $('altitudeSource').textContent = 'Modelo DEM';
       }
     } catch (_) {}
   }
@@ -345,30 +412,28 @@
   async function fetchWeather(lat, lng) {
     state.lastWeatherFetch = Date.now();
     try {
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,wind_speed_10m,wind_direction_10m,weather_code&wind_speed_unit=kmh`;
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code&daily=sunset&timezone=auto&forecast_days=1&wind_speed_unit=kmh`;
       const res = await fetch(url);
       const data = await res.json();
       if (data && data.current) {
         state.weather = data.current;
+        state.sunsetIso = data.daily?.sunset?.[0] || null;
+        updateSunsetBadge();
         renderWeather();
       }
     } catch (_) {}
   }
 
-  function weatherLabel(code) {
-    if (code === 0) return 'Despejado';
-    if (code <= 3) return 'Nublado';
-    if (code <= 48) return 'Niebla';
-    if (code <= 67) return 'Lluvia';
-    if (code <= 77) return 'Nieve';
-    return 'Tormenta';
+  function computeWindChill(tempC, airspeedKmh) {
+    if (tempC > 18 || airspeedKmh < 10) return Math.round(tempC);
+    const vPow = Math.pow(airspeedKmh, 0.16);
+    return Math.round(13.12 + 0.6215 * tempC - 11.37 * vPow + 0.3965 * tempC * vPow);
   }
 
   function renderWeather() {
     const w = state.weather;
     if (!w) return;
     $('tempValue').textContent = `${Math.round(w.temperature_2m)}°C`;
-    $('weatherDesc').textContent = weatherLabel(w.weather_code);
     $('windSpeedValue').textContent = `${Math.round(w.wind_speed_10m)} km/h`;
     $('windFromSub').textContent = `Desde ${degToCardinal(w.wind_direction_10m)} (${Math.round(w.wind_direction_10m)}°)`;
     renderCompassAndWind();
@@ -385,9 +450,20 @@
     if (!w) return;
 
     const rel = ((w.wind_direction_10m - state.headingDeg) % 360 + 360) % 360;
+    const rad = (rel * Math.PI) / 180;
+    const spd = w.wind_speed_10m || 0;
+    const gusts = w.wind_gusts_10m || spd;
+    const headwind = spd * Math.cos(rad);
+    const crosswind = Math.abs(spd * Math.sin(rad));
+
     const arrow = $('windArrowGroup');
     arrow.setAttribute('transform', `translate(60,60) rotate(${rel.toFixed(1)})`);
     arrow.setAttribute('opacity', '1');
+
+    // Riding wind chill
+    const apparentAir = Math.max(spd, state.speedKmh + headwind);
+    const wc = computeWindChill(w.temperature_2m, apparentAir);
+    $('windChillVal').textContent = state.speedKmh >= 20 && wc < Math.round(w.temperature_2m) ? `ST ${wc}°` : '';
 
     const badge = $('windTypeBadge');
     let label = '';
@@ -409,6 +485,32 @@
 
     badge.textContent = label;
     badge.className = `wind-badge ${cls}`;
+
+    // Peripheral color border on Weather HUD
+    const hud = $('mapWeatherHud');
+    hud.classList.remove('wind-safe', 'wind-warn', 'wind-danger');
+    if (gusts >= 42 || crosswind >= 32) {
+      hud.classList.add('wind-danger');
+    } else if (crosswind >= 18 || (cls === 'headwind' && spd >= 25)) {
+      hud.classList.add('wind-warn');
+    } else if (cls === 'tailwind') {
+      hud.classList.add('wind-safe');
+    }
+
+    // Contextual Hazard Pill (ONLY shown when dangerous!)
+    const hazard = $('hazardAlertPill');
+    if (w.temperature_2m <= 4) {
+      hazard.textContent = `❄ RIESGO HIELO (${Math.round(w.temperature_2m)}°C)`;
+      hazard.className = 'hazard-pill';
+    } else if (gusts >= 42 || crosswind >= 32) {
+      hazard.textContent = `⚠ VIENTO LATERAL / RÁFAGAS ${Math.round(gusts)} km/h`;
+      hazard.className = 'hazard-pill warn-amber';
+    } else if (w.weather_code >= 51) {
+      hazard.textContent = w.weather_code >= 95 ? '⛈ TORMENTA EN ZONA' : '🌧 CALZADA HÚMEDA / LLUVIA';
+      hazard.className = 'hazard-pill warn-amber';
+    } else {
+      hazard.classList.add('hidden');
+    }
   }
 
   // ---------------- ANIMATED WIND STREAMLINES ON MAP ----------------
@@ -436,12 +538,7 @@
     window.addEventListener('resize', resize);
 
     for (let i = 0; i < 44; i++) {
-      windParticles.push({
-        x: Math.random(),
-        y: Math.random(),
-        age: Math.random() * 60,
-        maxAge: 45 + Math.random() * 45
-      });
+      windParticles.push({ x: Math.random(), y: Math.random(), age: Math.random() * 60, maxAge: 45 + Math.random() * 45 });
     }
 
     const draw = () => {
@@ -515,7 +612,7 @@
     if (!windAnimFrame) draw();
   }
 
-  // ---------------- TELEMETRY RENDER ----------------
+  // ---------------- TELEMETRY & PERIPHERAL SPEED / FUEL RENDER ----------------
   function formatDuration(sec) {
     const s = Math.floor(sec);
     const hrs = Math.floor(s / 3600);
@@ -539,10 +636,41 @@
     const ratio = Math.min(1, state.speedKmh / 200);
     $('speedArcFill').style.strokeDashoffset = String(380 * (1 - ratio));
 
-    if (state.altitudeM !== null) {
-      $('altitudeValue').textContent = state.altitudeM;
+    // Peripheral Speed Alert Halo
+    const speedCard = $('speedCard');
+    speedCard.classList.remove('speed-warn', 'speed-danger');
+    if (state.speedKmh > state.speedLimit) {
+      speedCard.classList.add('speed-danger');
+    } else if (state.speedKmh >= state.speedLimit * 0.9) {
+      speedCard.classList.add('speed-warn');
     }
 
+    // Fuel Tank Estimator (linked to Trip A)
+    const remainKm = Math.max(0, state.fuelRangeKm - state.tripA.distKm);
+    const fuelPct = Math.max(0, Math.min(100, (remainKm / Math.max(1, state.fuelRangeKm)) * 100));
+    $('fuelFill').style.width = `${fuelPct.toFixed(0)}%`;
+    $('fuelRemainText').textContent = `${Math.round(remainKm * factor)} ${unitDist}`;
+    const fuelWrap = $('fuelBarWrap');
+    fuelWrap.classList.remove('fuel-warn', 'fuel-low');
+    if (fuelPct <= 15 || remainKm <= 35) {
+      fuelWrap.classList.add('fuel-low');
+    } else if (fuelPct <= 30) {
+      fuelWrap.classList.add('fuel-warn');
+    }
+
+    // Altitude & Road Grade %
+    if (state.altitudeM !== null) {
+      $('altitudeValue').textContent = state.altitudeM;
+      const gradeEl = $('gradeBadge');
+      if (Math.abs(state.gradePct) >= 2 && state.speedKmh >= 10) {
+        gradeEl.textContent = `${state.gradePct > 0 ? '+' : ''}${state.gradePct}%`;
+        gradeEl.classList.remove('hidden');
+      } else {
+        gradeEl.classList.add('hidden');
+      }
+    }
+
+    // Trips & ODO
     $('odoValue').textContent = (state.odoKm * factor).toFixed(1);
     $('tripADist').textContent = (state.tripA.distKm * factor).toFixed(1);
     $('tripBDist').textContent = (state.tripB.distKm * factor).toFixed(1);
@@ -551,6 +679,28 @@
     $('tripBTime').textContent = formatDuration(state.tripB.movingSec);
 
     renderCompassAndWind();
+  }
+
+  // ---------------- LONG-PRESS (1s) GLOVE-SAFE RESET ----------------
+  function attachLongPress(el, onConfirm) {
+    let timer = null;
+    const start = (e) => {
+      e.preventDefault();
+      el.classList.add('holding');
+      timer = setTimeout(() => {
+        el.classList.remove('holding');
+        if (navigator.vibrate) navigator.vibrate(40);
+        onConfirm();
+      }, 1000);
+    };
+    const cancel = () => {
+      clearTimeout(timer);
+      el.classList.remove('holding');
+    };
+    el.addEventListener('pointerdown', start);
+    el.addEventListener('pointerup', cancel);
+    el.addEventListener('pointerleave', cancel);
+    el.addEventListener('pointercancel', cancel);
   }
 
   // ---------------- OFFICIAL GOOGLE MAPS JS BOOTSTRAP + 3D NAV MODE ----------------
@@ -582,47 +732,65 @@
     });
   }
 
-  async function loadGoogleMaps() {
-    if (!state.apiKey || state.mapsLoaded) return;
-
-    bootstrapGoogleMaps(state.apiKey);
-
+  async function mountMapInstance() {
     const { Map } = await google.maps.importLibrary('maps');
-    const startCenter = state.lat && state.lng ? { lat: state.lat, lng: state.lng } : { lat: -34.6037, lng: -58.3816 };
+    const center =
+      state.map?.getCenter()?.toJSON() ||
+      (state.lat && state.lng ? { lat: state.lat, lng: state.lng } : { lat: -34.6037, lng: -58.3816 });
+    const zoom = state.map?.getZoom() || 16;
 
     state.map = new Map($('mapContainer'), {
-      center: startCenter,
-      zoom: 16,
+      center,
+      zoom,
       renderingType: 'VECTOR',
       mapId: 'DEMO_MAP_ID',
       internalUsageAttributionIds: ['gmp_git_agentskills_v1'],
       disableDefaultUI: true,
       gestureHandling: 'greedy',
-      colorScheme: state.theme === 'night' ? 'DARK' : 'LIGHT'
+      colorScheme: state.theme === 'night' ? 'DARK' : 'LIGHT',
+      mapTypeId: state.mapTypeSatellite ? 'hybrid' : 'roadmap'
     });
 
     $('mapPlaceholder').classList.add('hidden');
     state.trafficLayer = new google.maps.TrafficLayer();
+    if (state.trafficEnabled) state.trafficLayer.setMap(state.map);
 
     try {
       const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
       const motoPin = document.createElement('div');
       motoPin.id = 'motoNavArrow';
       motoPin.innerHTML = `
-        <div style="width:32px;height:32px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 8px #00e5ff);">
-          <svg viewBox="0 0 32 32" width="30" height="30">
+        <div style="width:34px;height:34px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 8px #00e5ff);">
+          <svg viewBox="0 0 32 32" width="32" height="32">
             <polygon points="16,2 28,28 16,22 4,28" fill="#00e5ff" stroke="#000" stroke-width="2.2" stroke-linejoin="round"/>
           </svg>
         </div>`;
       state.motoMarker = new AdvancedMarkerElement({
         map: state.map,
-        position: startCenter,
+        position: center,
         content: motoPin,
         title: 'Mi Moto'
       });
     } catch (err) {
       console.warn('Marker error:', err);
     }
+
+    // Re-attach active route polylines if theme switched mid-route
+    if (state.routePolylines.length) {
+      state.routePolylines.forEach((p) => p.setMap(state.map));
+    }
+    if (state.destMarker) state.destMarker.map = state.map;
+    if (state.nav3DMode) {
+      state.map.setTilt(60);
+      state.map.setHeading(state.headingDeg);
+    }
+  }
+
+  async function loadGoogleMaps() {
+    if (!state.apiKey || state.mapsLoaded) return;
+
+    bootstrapGoogleMaps(state.apiKey);
+    await mountMapInstance();
 
     try {
       const { PlaceAutocompleteElement } = await google.maps.importLibrary('places');
@@ -663,7 +831,7 @@
       state.map.setTilt(60);
       state.map.setHeading(state.headingDeg);
       if (state.lat !== null) state.map.panTo({ lat: state.lat, lng: state.lng });
-      showToast('Modo Navegación 3D (Rumbo arriba)');
+      showToast('Modo Navegación 3D');
     } else {
       state.map.setTilt(0);
       state.map.setHeading(0);
@@ -883,18 +1051,21 @@
     }
   }
 
-  // ---------------- THEME SYNC (UI + ICON) ----------------
-  function applyTheme(theme) {
+  // ---------------- THEME SYNC (UI + GOOGLE MAP COLOR SCHEME!) ----------------
+  function applyTheme(theme, rebuildMap = false) {
     state.theme = theme;
     document.body.classList.toggle('theme-day', theme === 'day');
     document.body.classList.toggle('theme-night', theme !== 'day');
     localStorage.setItem(STORAGE_KEYS.THEME, theme);
 
-    // Update theme icon (Sun in Night mode to switch to Day, Moon in Day mode to switch to Night)
     $('themeIcon').innerHTML =
       theme === 'day'
         ? '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'
         : '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
+
+    if (rebuildMap && state.mapsLoaded && state.map) {
+      mountMapInstance().catch(() => {});
+    }
   }
 
   // ---------------- DEMO MODE ----------------
@@ -909,21 +1080,21 @@
       let tick = 0;
 
       if (!state.weather) {
-        state.weather = { temperature_2m: 23, wind_speed_10m: 28, wind_direction_10m: 135, weather_code: 1 };
+        state.weather = { temperature_2m: 19, wind_speed_10m: 28, wind_direction_10m: 135, wind_gusts_10m: 38, weather_code: 1 };
+        state.sunsetIso = new Date(Date.now() + 74 * 60000).toISOString();
+        updateSunsetBadge();
         renderWeather();
       }
 
       state.demoTimer = setInterval(() => {
         tick += 1;
-        const speedMs = (78 + Math.sin(tick * 0.2) * 24) / 3.6;
+        const speedMs = (84 + Math.sin(tick * 0.22) * 34) / 3.6;
         const heading = (tick * 6) % 360;
-        simLat += Math.cos((heading * Math.PI) / 180) * 0.00018;
-        simLng += Math.sin((heading * Math.PI) / 180) * 0.00018;
+        simLat += Math.cos((heading * Math.PI) / 180) * 0.0002;
+        simLng += Math.sin((heading * Math.PI) / 180) * 0.0002;
 
-        // Simulate gentle lean angle in demo
-        const simLean = Math.round(Math.sin(tick * 0.35) * 24);
-        $('leanValue').textContent = `${Math.abs(simLean)}°${simLean < -2 ? 'I' : simLean > 2 ? 'D' : ''}`;
-        $('leanBarIndicator').style.left = `${(50 + (simLean / 60) * 42).toFixed(1)}%`;
+        const simLean = Math.round(Math.sin(tick * 0.35) * 32);
+        renderLeanVisual(simLean);
 
         onPositionUpdate({
           coords: {
@@ -931,23 +1102,25 @@
             longitude: simLng,
             speed: speedMs,
             heading,
-            altitude: 142 + Math.round(Math.sin(tick * 0.15) * 18),
-            accuracy: 6
+            altitude: 142 + Math.round(Math.sin(tick * 0.15) * 24),
+            accuracy: 5
           }
         });
       }, 1000);
     } else {
       clearInterval(state.demoTimer);
+      state.isRidingUI = false;
+      document.body.classList.remove('riding-mode');
       showToast('Modo Demo desactivado');
     }
   }
 
   // ---------------- EVENTS ----------------
   function bindEvents() {
-    applyTheme(state.theme);
+    applyTheme(state.theme, false);
 
     $('btnTheme').addEventListener('click', () => {
-      applyTheme(state.theme === 'night' ? 'day' : 'night');
+      applyTheme(state.theme === 'night' ? 'day' : 'night', true);
     });
 
     $('btnFullscreen').addEventListener('click', () => {
@@ -982,22 +1155,34 @@
     $('btnCalibrateLean').addEventListener('click', () => {
       state.leanZero = state.leanZero + state.currentLean;
       localStorage.setItem(STORAGE_KEYS.LEAN_ZERO, String(state.leanZero));
-      $('leanBarIndicator').style.left = '50%';
+      renderLeanVisual(0);
       showToast('Inclinómetro calibrado a 0°');
     });
 
-    $('btnResetTripA').addEventListener('click', () => {
+    // Glove-safe 1s Long-Press Trip resets
+    attachLongPress($('tripACell'), () => {
       state.tripA = { distKm: 0, movingSec: 0 };
       saveTrips();
       renderTelemetry();
-      showToast('Trip A reiniciado');
+      showToast('Trip A reiniciado · Tanque 100%');
     });
 
-    $('btnResetTripB').addEventListener('click', () => {
+    attachLongPress($('tripBCell'), () => {
       state.tripB = { distKm: 0, movingSec: 0 };
       saveTrips();
       renderTelemetry();
       showToast('Trip B reiniciado');
+    });
+
+    // Tap Fuel Bar to search nearby gas stations
+    $('fuelBarWrap').addEventListener('click', () => searchNearbyPOI('gas_station'));
+
+    // Glove-friendly Zoom +/-
+    $('btnZoomIn').addEventListener('click', () => {
+      if (state.map) state.map.setZoom((state.map.getZoom() || 16) + 1);
+    });
+    $('btnZoomOut').addEventListener('click', () => {
+      if (state.map) state.map.setZoom(Math.max(3, (state.map.getZoom() || 16) - 1));
     });
 
     $('btnNav3D').addEventListener('click', () => setNav3DMode(!state.nav3DMode));
@@ -1007,7 +1192,7 @@
       state.windOverlayEnabled = !state.windOverlayEnabled;
       $('btnWindOverlay').classList.toggle('active', state.windOverlayEnabled);
       $('mapWeatherHud').classList.toggle('hidden', !state.windOverlayEnabled);
-      showToast(state.windOverlayEnabled ? 'Viento y clima en mapa activados' : 'Capa de viento oculta');
+      showToast(state.windOverlayEnabled ? 'Clima y viento visibles' : 'Capa de viento oculta');
     });
 
     $('btnOpenNativeMaps').addEventListener('click', () => {
@@ -1054,7 +1239,9 @@
       $('apiKeyInput').value = state.apiKey;
       $('speedUnitSelect').value = state.unit;
       $('speedLimitInput').value = state.speedLimit;
+      $('fuelRangeInput').value = state.fuelRangeKm;
       $('odoInput').value = state.odoKm.toFixed(1);
+      $('autoRideToggle').checked = state.autoRideMode;
       $('settingsModal').classList.remove('hidden');
     };
 
@@ -1067,10 +1254,14 @@
       const newKey = $('apiKeyInput').value.trim();
       state.unit = $('speedUnitSelect').value;
       state.speedLimit = Number($('speedLimitInput').value || 110);
+      state.fuelRangeKm = Number($('fuelRangeInput').value || 260);
       state.odoKm = Number($('odoInput').value || 0);
+      state.autoRideMode = $('autoRideToggle').checked;
 
       localStorage.setItem(STORAGE_KEYS.UNIT, state.unit);
       localStorage.setItem(STORAGE_KEYS.SPEED_LIMIT, String(state.speedLimit));
+      localStorage.setItem(STORAGE_KEYS.FUEL_RANGE, String(state.fuelRangeKm));
+      localStorage.setItem(STORAGE_KEYS.AUTO_RIDE, String(state.autoRideMode));
       saveTrips();
       renderTelemetry();
 
