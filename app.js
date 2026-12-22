@@ -1,7 +1,8 @@
-// MotoCockpit TFT v9 — Landscape-First Motorcycle Cockpit
-// - Google Maps Platform (Vector 3D Navigation Mode: tilt 60° + heading-up + Turn-by-Turn + Spanish Voice)
-// - Orientation-compensated Compass (GPS + DeviceOrientationAbsolute/webkitCompassHeading + screen.orientation.angle)
-// - Orientation-compensated Lean Angle & Relative Wind Vector Radar
+// MotoCockpit TFT v11 — Landscape-First Superbike Cockpit
+// - Google Maps Platform (3D Navigation Mode, TWO_WHEELER, Voice Guidance)
+// - On-Map Weather & Relative Wind HUD + Animated Wind Streamlines
+// - Orientation-compensated Compass (GPS + Sensors) & Visual Lean Angle Gauge
+// - Full Day / Night Theme Consistency (including Map Controls)
 
 (() => {
   'use strict';
@@ -28,7 +29,6 @@
     leanZero: Number(localStorage.getItem(STORAGE_KEYS.LEAN_ZERO) || 0),
     currentLean: 0,
 
-    // Motion & Sensors
     lat: null,
     lng: null,
     speedKmh: 0,
@@ -45,12 +45,10 @@
     demoMode: false,
     demoTimer: null,
 
-    // Weather
     weather: null,
     lastWeatherFetch: 0,
     lastElevFetch: 0,
 
-    // Google Maps & Active Route
     map: null,
     motoMarker: null,
     trafficLayer: null,
@@ -62,12 +60,7 @@
     mapsLoaded: false,
     mapsBootstrapped: false,
 
-    activeRoute: null, // { steps, stepIndex, destLatLng, destLabel, totalMeters, totalMs, lastSpokenStep }
-
-    // Music
-    playlist: [],
-    trackIndex: 0,
-    isPlaying: false,
+    activeRoute: null,
     wakeLock: null
   };
 
@@ -92,10 +85,9 @@
     el.textContent = msg;
     el.classList.remove('hidden');
     clearTimeout(showToast._t);
-    showToast._t = setTimeout(() => el.classList.add('hidden'), 3200);
+    showToast._t = setTimeout(() => el.classList.add('hidden'), 3000);
   }
 
-  // Screen orientation angle in degrees (0 = portrait, 90 = landscape-primary, 270/-90 = landscape-secondary)
   function getScreenAngle() {
     if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
       return window.screen.orientation.angle;
@@ -117,7 +109,6 @@
     } catch (_) {}
   }
 
-  // Official Google Maps auth failure hook
   window.gm_authFailure = () => {
     state.mapsLoaded = false;
     $('mapPlaceholder').classList.remove('hidden');
@@ -227,7 +218,6 @@
       state.tripB.movingSec += dtSec;
     }
 
-    // GPS heading is true geographic bearing (orientation-independent!)
     if (kmh >= 3) {
       if (typeof heading === 'number' && !Number.isNaN(heading)) {
         state.headingDeg = (heading + 360) % 360;
@@ -240,6 +230,7 @@
 
     if (typeof altitude === 'number' && !Number.isNaN(altitude)) {
       state.altitudeM = Math.round(altitude);
+      $('altitudeSource').textContent = 'GPS directo';
     } else if (now - state.lastElevFetch > 30000) {
       fetchFallbackElevation(latitude, longitude);
     }
@@ -279,16 +270,13 @@
 
   // ---------------- ORIENTATION-COMPENSATED COMPASS & LEAN ANGLE ----------------
   function handleOrientationEvent(ev) {
-    const screenAngle = getScreenAngle(); // 0, 90, 180, 270
+    const screenAngle = getScreenAngle();
 
-    // Compass heading when stopped or moving slowly (< 3 km/h)
     if (state.speedKmh < 3 && !state.demoMode) {
       let compass = null;
       if (typeof ev.webkitCompassHeading === 'number' && !Number.isNaN(ev.webkitCompassHeading)) {
-        // iOS: webkitCompassHeading is relative to top of device in portrait; compensate for landscape
         compass = (ev.webkitCompassHeading + screenAngle + 360) % 360;
       } else if (typeof ev.alpha === 'number' && !Number.isNaN(ev.alpha)) {
-        // Android / W3C: alpha is CCW from North; convert to CW compass + screenAngle
         compass = (360 - ev.alpha + screenAngle + 360) % 360;
       }
       if (compass !== null) {
@@ -301,7 +289,6 @@
       }
     }
 
-    // Orientation-compensated Lean Angle (left = negative / 'I', right = positive / 'D')
     let rawLean = null;
     if (screenAngle === 90 && typeof ev.beta === 'number') {
       rawLean = ev.beta;
@@ -312,9 +299,12 @@
     }
 
     if (rawLean !== null && !Number.isNaN(rawLean)) {
-      const lean = Math.max(-65, Math.min(65, Math.round(rawLean - state.leanZero)));
+      const lean = Math.max(-60, Math.min(60, Math.round(rawLean - state.leanZero)));
       state.currentLean = lean;
       $('leanValue').textContent = `${Math.abs(lean)}°${lean < -2 ? 'I' : lean > 2 ? 'D' : ''}`;
+      // Map -60..+60 to 8%..92% on visual lean track
+      const pct = 50 + (lean / 60) * 42;
+      $('leanBarIndicator').style.left = `${pct.toFixed(1)}%`;
     }
   }
 
@@ -324,16 +314,14 @@
     } else {
       window.addEventListener('deviceorientation', handleOrientationEvent, true);
     }
-    window.addEventListener('orientationchange', () => {
-      renderCompassAndWind();
-    });
+    window.addEventListener('orientationchange', () => renderCompassAndWind());
   }
 
   async function requestSensorPermission() {
     if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
       try {
         const res = await DeviceOrientationEvent.requestPermission();
-        if (res === 'granted') showToast('Sensores de brújula activados');
+        if (res === 'granted') showToast('Brújula activada');
       } catch (_) {}
     } else {
       showToast(`Rumbo por ${state.headingSource} (${Math.round(state.headingDeg)}°)`);
@@ -349,6 +337,7 @@
       if (Array.isArray(data.elevation) && typeof data.elevation[0] === 'number') {
         state.altitudeM = Math.round(data.elevation[0]);
         $('altitudeValue').textContent = state.altitudeM;
+        $('altitudeSource').textContent = 'Modelo DEM';
       }
     } catch (_) {}
   }
@@ -395,8 +384,6 @@
     const w = state.weather;
     if (!w) return;
 
-    // Meteorological wind_direction_10m = direction wind blows FROM (0=N, 90=E)
-    // Relative angle to motorcycle nose (0° = straight ahead):
     const rel = ((w.wind_direction_10m - state.headingDeg) % 360 + 360) % 360;
     const arrow = $('windArrowGroup');
     arrow.setAttribute('transform', `translate(60,60) rotate(${rel.toFixed(1)})`);
@@ -422,37 +409,16 @@
 
     badge.textContent = label;
     badge.className = `wind-badge ${cls}`;
-
-    updateMapWindChip();
   }
 
-  // ---------------- ANIMATED WIND STREAMLINES OVERLAY ON MAP ----------------
+  // ---------------- ANIMATED WIND STREAMLINES ON MAP ----------------
   const windParticles = [];
   let windAnimFrame = null;
 
   function getWindBlowingToCanvasDeg() {
     if (!state.weather) return 0;
-    // wind_direction_10m = direction wind blows FROM (0=N, 90=E).
-    // Wind blows TOWARD (wind_direction_10m + 180).
-    // If map is rotated to headingDeg (3D heading-up mode), subtract map heading so streamlines align with the map!
     const mapHeading = state.nav3DMode ? state.headingDeg : 0;
     return ((state.weather.wind_direction_10m + 180 - mapHeading) % 360 + 360) % 360;
-  }
-
-  function updateMapWindChip() {
-    const chip = $('mapWindChip');
-    if (!state.weather || !state.windOverlayEnabled || state.activeRoute) {
-      chip.classList.add('hidden');
-      return;
-    }
-    chip.classList.remove('hidden');
-    const spd = Math.round(state.weather.wind_speed_10m);
-    const toDeg = getWindBlowingToCanvasDeg();
-    // Arrow glyph '↑' rotated by toDeg points in direction wind is blowing
-    $('mapWindArrow').textContent = '↑';
-    $('mapWindArrow').style.transform = `rotate(${toDeg.toFixed(0)}deg)`;
-    $('mapWindArrow').style.color = spd >= 40 ? 'var(--danger)' : spd >= 20 ? 'var(--warn)' : 'var(--accent)';
-    $('mapWindText').textContent = `${spd} km/h · desde ${degToCardinal(state.weather.wind_direction_10m)}`;
   }
 
   function initWindMapCanvas() {
@@ -469,7 +435,7 @@
     resize();
     window.addEventListener('resize', resize);
 
-    for (let i = 0; i < 42; i++) {
+    for (let i = 0; i < 44; i++) {
       windParticles.push({
         x: Math.random(),
         y: Math.random(),
@@ -488,17 +454,25 @@
 
       const spdKmh = Math.max(2, state.weather.wind_speed_10m || 0);
       const toDeg = getWindBlowingToCanvasDeg();
-      // Canvas angle: 0° = up (-y), 90° = right (+x)
       const rad = ((toDeg - 90) * Math.PI) / 180;
       const stepPx = Math.min(5.2, 0.8 + spdKmh * 0.085);
-      const lenPx = Math.min(36, 12 + spdKmh * 0.45);
+      const lenPx = Math.min(38, 12 + spdKmh * 0.45);
       const vx = Math.cos(rad) * stepPx;
       const vy = Math.sin(rad) * stepPx;
 
+      const isDay = state.theme === 'day';
       const colorBase =
-        spdKmh >= 40 ? '239, 68, 68' : spdKmh >= 20 ? '245, 158, 11' : '0, 229, 255';
+        spdKmh >= 40
+          ? '220, 38, 38'
+          : spdKmh >= 20
+          ? isDay
+            ? '217, 119, 6'
+            : '245, 158, 11'
+          : isDay
+          ? '2, 132, 199'
+          : '0, 229, 255';
 
-      ctx.lineWidth = spdKmh >= 35 ? 2.2 : 1.6;
+      ctx.lineWidth = spdKmh >= 35 ? 2.2 : 1.7;
       ctx.lineCap = 'round';
 
       for (const p of windParticles) {
@@ -513,7 +487,7 @@
         }
 
         const life = Math.sin((p.age / p.maxAge) * Math.PI);
-        const alpha = Math.min(0.8, (0.28 + spdKmh * 0.01) * life);
+        const alpha = Math.min(0.82, (0.3 + spdKmh * 0.01) * life);
         const px = p.x * w;
         const py = p.y * h;
         const tx = px - Math.cos(rad) * lenPx;
@@ -529,7 +503,6 @@
         ctx.lineTo(px, py);
         ctx.stroke();
 
-        // Small directional tip on stronger wind
         if (spdKmh >= 12) {
           ctx.fillStyle = `rgba(${colorBase}, ${(alpha * 0.95).toFixed(2)})`;
           ctx.beginPath();
@@ -564,7 +537,7 @@
     $('avgSpeedValue').textContent = Math.round(avgKmh * factor);
 
     const ratio = Math.min(1, state.speedKmh / 200);
-    $('speedArcFill').style.strokeDashoffset = String(345 * (1 - ratio));
+    $('speedArcFill').style.strokeDashoffset = String(380 * (1 - ratio));
 
     if (state.altitudeM !== null) {
       $('altitudeValue').textContent = state.altitudeM;
@@ -573,9 +546,7 @@
     $('odoValue').textContent = (state.odoKm * factor).toFixed(1);
     $('tripADist').textContent = (state.tripA.distKm * factor).toFixed(1);
     $('tripBDist').textContent = (state.tripB.distKm * factor).toFixed(1);
-    document.querySelectorAll('.strip-4 small').forEach((el, idx) => {
-      if (idx > 0) el.textContent = unitDist;
-    });
+    document.querySelectorAll('.card-trips-bar small').forEach((el) => (el.textContent = unitDist));
     $('tripATime').textContent = formatDuration(state.tripA.movingSec);
     $('tripBTime').textContent = formatDuration(state.tripB.movingSec);
 
@@ -683,7 +654,6 @@
   function setNav3DMode(enabled) {
     state.nav3DMode = enabled;
     $('btnNav3D').classList.toggle('active', enabled);
-
     if (!state.map) return;
 
     if (enabled) {
@@ -705,8 +675,6 @@
   function updateMotoArrowRotation() {
     const pin = document.getElementById('motoNavArrow');
     if (!pin) return;
-    // In 3D heading-up mode, map rotates to headingDeg so arrow points straight UP (0deg)
-    // In 2D North-up mode, arrow rotates to headingDeg
     const deg = state.nav3DMode ? 0 : state.headingDeg;
     pin.style.transform = `rotate(${deg.toFixed(1)}deg)`;
   }
@@ -718,9 +686,7 @@
     updateMotoArrowRotation();
     if (state.followMoto) {
       state.map.panTo(pos);
-      if (state.nav3DMode) {
-        state.map.setHeading(state.headingDeg);
-      }
+      if (state.nav3DMode) state.map.setHeading(state.headingDeg);
     }
   }
 
@@ -745,7 +711,6 @@
     let step = ar.steps[ar.stepIndex];
     if (!step) return;
 
-    // Advance step if within 35 meters of step's endLocation
     const endLoc = step.endLocation;
     if (endLoc) {
       const endLat = typeof endLoc.lat === 'function' ? endLoc.lat() : endLoc.lat;
@@ -856,8 +821,8 @@
       $('mapSearchOverlay').classList.add('hidden');
       $('navTurnCard').classList.remove('hidden');
       $('routeFooter').classList.remove('hidden');
+      $('mapWeatherHud').classList.add('shifted-up');
 
-      // Auto-enter 3D Navigation Mode!
       setNav3DMode(true);
       updateActiveNavigation();
     } catch (err) {
@@ -877,6 +842,7 @@
     $('navTurnCard').classList.add('hidden');
     $('routeFooter').classList.add('hidden');
     $('mapSearchOverlay').classList.remove('hidden');
+    $('mapWeatherHud').classList.remove('shifted-up');
     if (state.nav3DMode) setNav3DMode(false);
   }
 
@@ -917,76 +883,18 @@
     }
   }
 
-  // ---------------- MUSIC CONTROLLER ----------------
-  function initMusic() {
-    const audio = $('audioPlayer');
+  // ---------------- THEME SYNC (UI + ICON) ----------------
+  function applyTheme(theme) {
+    state.theme = theme;
+    document.body.classList.toggle('theme-day', theme === 'day');
+    document.body.classList.toggle('theme-night', theme !== 'day');
+    localStorage.setItem(STORAGE_KEYS.THEME, theme);
 
-    $('audioFileInput').addEventListener('change', (e) => {
-      const files = Array.from(e.target.files || []);
-      if (!files.length) return;
-      state.playlist = files.map((f) => ({
-        title: f.name.replace(/\.[^/.]+$/, ''),
-        url: URL.createObjectURL(f)
-      }));
-      loadTrack(0, true);
-    });
-
-    const loadTrack = (idx, autoPlay = false) => {
-      if (!state.playlist.length) return;
-      state.trackIndex = (idx + state.playlist.length) % state.playlist.length;
-      const track = state.playlist[state.trackIndex];
-      audio.src = track.url;
-      $('trackTitle').textContent = track.title;
-      if ('mediaSession' in navigator) {
-        navigator.mediaSession.metadata = new MediaMetadata({ title: track.title, artist: 'MotoCockpit' });
-      }
-      if (autoPlay) playAudio();
-    };
-
-    const setPlayIcon = (playing) => {
-      $('playIcon').innerHTML = playing
-        ? '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>'
-        : '<polygon points="6 4 20 12 6 20 6 4"/>';
-    };
-
-    const playAudio = async () => {
-      if (!state.playlist.length) {
-        showToast('Cargá MP3 con la carpeta o abrí Spotify');
-        return;
-      }
-      try {
-        await audio.play();
-        state.isPlaying = true;
-        setPlayIcon(true);
-      } catch (_) {}
-    };
-
-    const pauseAudio = () => {
-      audio.pause();
-      state.isPlaying = false;
-      setPlayIcon(false);
-    };
-
-    $('btnPlayPause').addEventListener('click', () => (state.isPlaying ? pauseAudio() : playAudio()));
-    $('btnPrevTrack').addEventListener('click', () => loadTrack(state.trackIndex - 1, state.isPlaying));
-    $('btnNextTrack').addEventListener('click', () => loadTrack(state.trackIndex + 1, state.isPlaying));
-
-    audio.addEventListener('ended', () => loadTrack(state.trackIndex + 1, true));
-    audio.addEventListener('timeupdate', () => {
-      const cur = audio.currentTime || 0;
-      const dur = audio.duration || 0;
-      $('trackTime').textContent = `${formatDuration(cur)} / ${dur ? formatDuration(dur) : '0:00'}`;
-      $('musicProgressFill').style.width = dur ? `${(cur / dur) * 100}%` : '0%';
-    });
-
-    if ('mediaSession' in navigator) {
-      navigator.mediaSession.setActionHandler('play', playAudio);
-      navigator.mediaSession.setActionHandler('pause', pauseAudio);
-      navigator.mediaSession.setActionHandler('previoustrack', () => loadTrack(state.trackIndex - 1, true));
-      navigator.mediaSession.setActionHandler('nexttrack', () => loadTrack(state.trackIndex + 1, true));
-    }
-
-    $('btnOpenSpotify').addEventListener('click', () => window.open('https://open.spotify.com/', '_blank', 'noopener'));
+    // Update theme icon (Sun in Night mode to switch to Day, Moon in Day mode to switch to Night)
+    $('themeIcon').innerHTML =
+      theme === 'day'
+        ? '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'
+        : '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
   }
 
   // ---------------- DEMO MODE ----------------
@@ -1012,6 +920,11 @@
         simLat += Math.cos((heading * Math.PI) / 180) * 0.00018;
         simLng += Math.sin((heading * Math.PI) / 180) * 0.00018;
 
+        // Simulate gentle lean angle in demo
+        const simLean = Math.round(Math.sin(tick * 0.35) * 24);
+        $('leanValue').textContent = `${Math.abs(simLean)}°${simLean < -2 ? 'I' : simLean > 2 ? 'D' : ''}`;
+        $('leanBarIndicator').style.left = `${(50 + (simLean / 60) * 42).toFixed(1)}%`;
+
         onPositionUpdate({
           coords: {
             latitude: simLat,
@@ -1031,11 +944,10 @@
 
   // ---------------- EVENTS ----------------
   function bindEvents() {
-    if (state.theme === 'day') document.body.classList.add('theme-day');
+    applyTheme(state.theme);
+
     $('btnTheme').addEventListener('click', () => {
-      state.theme = state.theme === 'night' ? 'day' : 'night';
-      document.body.classList.toggle('theme-day', state.theme === 'day');
-      localStorage.setItem(STORAGE_KEYS.THEME, state.theme);
+      applyTheme(state.theme === 'night' ? 'day' : 'night');
     });
 
     $('btnFullscreen').addEventListener('click', () => {
@@ -1070,6 +982,7 @@
     $('btnCalibrateLean').addEventListener('click', () => {
       state.leanZero = state.leanZero + state.currentLean;
       localStorage.setItem(STORAGE_KEYS.LEAN_ZERO, String(state.leanZero));
+      $('leanBarIndicator').style.left = '50%';
       showToast('Inclinómetro calibrado a 0°');
     });
 
@@ -1087,17 +1000,15 @@
       showToast('Trip B reiniciado');
     });
 
-    $('btnNav3D').addEventListener('click', () => {
-      setNav3DMode(!state.nav3DMode);
-      updateMapWindChip();
-    });
+    $('btnNav3D').addEventListener('click', () => setNav3DMode(!state.nav3DMode));
+    $('btnStartNav').addEventListener('click', () => setNav3DMode(true));
+
     $('btnWindOverlay').addEventListener('click', () => {
       state.windOverlayEnabled = !state.windOverlayEnabled;
       $('btnWindOverlay').classList.toggle('active', state.windOverlayEnabled);
-      updateMapWindChip();
-      showToast(state.windOverlayEnabled ? 'Capa de viento en mapa activada' : 'Capa de viento oculta');
+      $('mapWeatherHud').classList.toggle('hidden', !state.windOverlayEnabled);
+      showToast(state.windOverlayEnabled ? 'Viento y clima en mapa activados' : 'Capa de viento oculta');
     });
-    $('btnStartNav').addEventListener('click', () => setNav3DMode(true));
 
     $('btnOpenNativeMaps').addEventListener('click', () => {
       if (!state.activeRoute?.destLatLng) return;
@@ -1189,7 +1100,6 @@
     startClock();
     initBattery();
     bindEvents();
-    initMusic();
     initWindMapCanvas();
     initDeviceOrientation();
     startGeolocation();
