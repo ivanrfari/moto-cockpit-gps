@@ -6,85 +6,90 @@
   <meta name="theme-color" content="#000000" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>MotoCockpit TFT — GPS</title>
+  <title>MotoCockpit TFT — Navegación Moto</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=8" />
+  <link rel="stylesheet" href="./styles.css?v=9" />
 </head>
 <body class="theme-night">
-  <!-- ULTRA-CLEAN TOP STATUS BAR -->
-  <header class="tft-topbar">
-    <div class="tft-top-left">
-      <span id="gpsStatus" class="gps-badge warn">
-        <span class="pulse-dot"></span>
-        <span class="gps-text">GPS</span>
-      </span>
-      <span id="clockDisplay" class="tft-clock">--:--</span>
-      <span id="batteryDisplay" class="tft-bat">--%</span>
-      <span id="wakeLockBadge" class="tft-lock hidden" title="Pantalla siempre encendida">ON</span>
-    </div>
-
-    <div class="tft-top-right">
-      <button id="btnDemoMode" class="ghost-btn" title="Modo Simulación">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-        <span>DEMO</span>
-      </button>
-      <button id="btnTheme" class="ghost-btn icon-only" title="Modo Día / Noche">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-      </button>
-      <button id="btnFullscreen" class="ghost-btn icon-only" title="Pantalla completa">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
-      </button>
-      <button id="btnSos" class="ghost-btn sos-btn" title="Compartir ubicación SOS">SOS</button>
-      <button id="btnSettings" class="ghost-btn icon-only" title="Configuración">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      </button>
-    </div>
-  </header>
-
-  <!-- SINGLE-SCREEN TFT COCKPIT -->
-  <main class="tft-main">
-    <!-- ZONE 1: FULL-BLEED GOOGLE MAPS PANEL -->
-    <section class="tft-map-wrap" aria-label="Navegación Google Maps">
-      <div class="map-overlay-top">
+  <!-- SINGLE-SCREEN LANDSCAPE-FIRST TFT COCKPIT (ZERO TOPBAR WASTE) -->
+  <main class="cockpit">
+    <!-- LEFT 56%: FULL-HEIGHT GOOGLE MAPS + 3D NAVIGATION MODE -->
+    <section class="map-zone" aria-label="Navegación Google Maps">
+      <!-- Floating Status & Search Bar (hidden when active turn-by-turn nav is running) -->
+      <div id="mapSearchOverlay" class="map-top-overlay">
+        <div class="status-capsule">
+          <span id="gpsStatus" class="gps-pill warn"><span class="dot"></span><span class="gps-text">GPS</span></span>
+          <span id="clockDisplay" class="cap-clock">--:--</span>
+          <span id="batteryDisplay" class="cap-bat">--%</span>
+        </div>
         <div id="autocompleteContainer" class="glass-search">
-          <input id="fallbackSearchInput" type="text" class="search-input" placeholder="Buscar destino en moto..." />
+          <input id="fallbackSearchInput" type="text" class="search-input" placeholder="Buscar destino..." />
           <button id="btnSearchFallback" class="btn-go">Ir</button>
         </div>
-        <div class="poi-row">
+        <div class="poi-pills">
           <button class="poi-chip" data-poi="gas_station">Nafta</button>
           <button class="poi-chip" data-poi="cafe">Café</button>
           <button class="poi-chip" data-poi="car_repair">Taller</button>
-          <button class="poi-chip" data-poi="restaurant">Comida</button>
         </div>
       </div>
 
-      <div id="routeBanner" class="route-banner hidden">
-        <div class="route-info">
-          <span id="routeInstruction" class="route-step">Calculando ruta…</span>
-          <span id="routeMeta" class="route-eta">-- km · -- min</span>
+      <!-- ACTIVE TURN-BY-TURN NAVIGATION HUD (CARPLAY / MOTO NAV STYLE) -->
+      <div id="navTurnCard" class="nav-turn-card hidden">
+        <div id="navManeuverIcon" class="nav-maneuver-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
         </div>
-        <button id="btnClearRoute" class="btn-clear-route" title="Cancelar ruta">✕</button>
+        <div class="nav-turn-body">
+          <div class="nav-dist-row">
+            <span id="navStepDist" class="nav-step-dist">En 250 m</span>
+            <span id="navEtaBadge" class="nav-eta-badge">Llegada --:--</span>
+          </div>
+          <div id="navInstruction" class="nav-instruction">Seguí recto por la ruta</div>
+        </div>
+        <div class="nav-turn-actions">
+          <button id="btnVoiceToggle" class="nav-mini-btn active" title="Guía por voz">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          </button>
+          <button id="btnClearRoute" class="nav-mini-btn stop" title="Finalizar navegación">✕</button>
+        </div>
       </div>
 
+      <!-- Route Preview / Bottom Nav Telemetry Pill -->
+      <div id="routeFooter" class="route-footer hidden">
+        <div class="route-footer-stats">
+          <b id="routeRemTime">-- min</b>
+          <span class="dot-sep">·</span>
+          <span id="routeRemDist">-- km</span>
+          <span class="dot-sep">·</span>
+          <span id="routeModeTag" class="mode-tag">MOTO</span>
+        </div>
+        <div class="route-footer-btns">
+          <button id="btnStartNav" class="btn-start-nav">Iniciar 3D</button>
+          <button id="btnOpenNativeMaps" class="btn-native-maps" title="Abrir en app Google Maps">↗</button>
+        </div>
+      </div>
+
+      <!-- Map Canvas -->
       <div id="mapContainer" class="map-container"></div>
 
       <!-- Setup Overlay (sibling of mapContainer) -->
       <div id="mapPlaceholder" class="map-placeholder">
         <div class="setup-glass">
-          <div class="setup-badge">GOOGLE MAPS · TWO-WHEELER</div>
-          <div id="mapErrorText" class="setup-desc">Ingresá tu <strong>Google Maps API Key</strong> para activar el mapa, navegación en moto y tráfico en vivo.</div>
+          <div class="setup-badge">GOOGLE MAPS · MODO NAVEGACIÓN 3D</div>
+          <div id="mapErrorText" class="setup-desc">Ingresá tu <strong>Google Maps API Key</strong> para activar navegación en moto, vista 3D rumbo arriba y tráfico.</div>
           <button id="btnOpenKeyModal" class="btn-primary">Configurar API Key</button>
         </div>
       </div>
 
+      <!-- Right-Side Floating Map Controls -->
       <div class="map-fabs">
+        <button id="btnNav3D" class="map-fab" title="Vista Navegación 3D (Rumbo arriba)">3D</button>
         <button id="btnRecenter" class="map-fab active" title="Seguir moto">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="8"/></svg>
         </button>
-        <button id="btnTraffic" class="map-fab" title="Capa de tráfico">
+        <button id="btnTraffic" class="map-fab" title="Tráfico en vivo">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="3"/><circle cx="12" cy="7" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="17" r="1.5"/></svg>
         </button>
         <button id="btnMapType" class="map-fab" title="Satélite / Mapa">
@@ -93,19 +98,20 @@
       </div>
     </section>
 
-    <!-- ZONE 2: SPACIOUS 2-HERO + 4-METRIC STRIP + MEDIA DOCK -->
-    <section class="tft-dock" aria-label="Instrumentos de moto">
-      <!-- ROW A: 2 GENEROUS HERO INSTRUMENTS (SPEED+COMPASS | WIND+TEMP) -->
-      <div class="hero-row">
-        <!-- Hero 1: Speedometer + Heading -->
+    <!-- RIGHT 44%: LANDSCAPE TFT INSTRUMENT CLUSTER -->
+    <section class="cluster-zone" aria-label="Tablero TFT">
+      <!-- ROW 1: SPEEDOMETER + RELATIVE WIND RADAR -->
+      <div class="hero-pair">
+        <!-- Speedometer + Compass -->
         <div class="tft-card card-speed">
-          <div class="card-top-line">
+          <div class="card-head">
             <span class="micro-lbl">VELOCIDAD</span>
-            <div class="heading-pill">
+            <button id="btnCompassPerm" class="heading-pill" title="Rumbo actual (GPS / Brújula)">
               <span id="compassNeedle" class="needle">▲</span>
               <b id="cardinalDir">N</b>
               <span id="headingDeg" class="muted">0°</span>
-            </div>
+              <span id="headingSrc" class="src-tag">GPS</span>
+            </button>
           </div>
 
           <div class="speed-gauge-box">
@@ -113,7 +119,7 @@
               <defs>
                 <linearGradient id="speedGrad" x1="0%" y1="0%" x2="100%" y2="0%">
                   <stop offset="0%" stop-color="#00e5ff" />
-                  <stop offset="70%" stop-color="#10b981" />
+                  <stop offset="68%" stop-color="#10b981" />
                   <stop offset="100%" stop-color="#ef4444" />
                 </linearGradient>
               </defs>
@@ -126,32 +132,34 @@
             </div>
           </div>
 
-          <div class="speed-stats-row">
+          <div class="speed-foot">
             <span>MÁX <b id="maxSpeedValue">0</b></span>
             <span class="dot-sep">•</span>
             <span>PROM <b id="avgSpeedValue">0</b></span>
           </div>
         </div>
 
-        <!-- Hero 2: Wind Relative Radar + Ambient Temp -->
+        <!-- Relative Wind Radar + Ambient Temp -->
         <div class="tft-card card-wind">
-          <div class="card-top-line">
+          <div class="card-head">
             <span id="tempValue" class="temp-num">--°C</span>
             <span id="weatherDesc" class="weather-mini">--</span>
           </div>
 
           <div class="wind-radar-box">
-            <svg id="windSvg" class="wind-svg" viewBox="0 0 120 120" aria-label="Viento relativo">
+            <svg id="windSvg" class="wind-svg" viewBox="0 0 120 120" aria-label="Viento relativo a la marcha">
               <circle cx="60" cy="60" r="54" class="wind-ring" />
               <circle cx="60" cy="60" r="35" class="wind-ring-inner" />
               <line x1="60" y1="6" x2="60" y2="114" class="wind-axis" />
               <line x1="6" y1="60" x2="114" y2="60" class="wind-axis" />
+              <!-- Moto pointing UP (direction of travel) -->
               <g transform="translate(60,60)">
                 <rect x="-3" y="-22" width="6" height="10" rx="2" class="moto-tire" />
                 <rect x="-3.5" y="12" width="7" height="10" rx="2" class="moto-tire" />
                 <rect x="-13" y="-13" width="26" height="3" rx="1.5" class="moto-bar" />
                 <path d="M -5 -10 L 5 -10 L 6 2 L 4 14 L -4 14 L -6 2 Z" class="moto-body" />
               </g>
+              <!-- Wind arrow pointing TOWARDS moto from relative wind origin -->
               <g id="windArrowGroup" transform="translate(60,60) rotate(0)" opacity="0.25">
                 <line x1="0" y1="-52" x2="0" y2="-23" class="wind-vector-line" />
                 <polygon points="0,-18 -5,-28 5,-28" class="wind-vector-head" />
@@ -163,17 +171,18 @@
             <span id="windTypeBadge" class="wind-badge">--</span>
             <span id="windSpeedValue" class="wind-spd">-- km/h</span>
           </div>
+          <div id="windFromSub" class="wind-sub">Viento: --</div>
         </div>
       </div>
 
-      <!-- ROW B: SLEEK 4-COLUMN TELEMETRY STRIP (ALTITUDE | LEAN | TRIP A | TRIP B + ODO) -->
+      <!-- ROW 2: 4-COLUMN TELEMETRY STRIP -->
       <div class="tft-card strip-4">
         <div class="strip-cell">
           <span class="micro-lbl">ALTURA</span>
           <div class="strip-val"><b id="altitudeValue">--</b><small>m</small></div>
         </div>
         <div class="v-div"></div>
-        <div class="strip-cell clickable" id="btnCalibrateLean" title="Tocá para calibrar inclinómetro a 0°">
+        <div class="strip-cell clickable" id="btnCalibrateLean" title="Tocá para calibrar a 0°">
           <span class="micro-lbl">INCLIN. 0°</span>
           <div class="strip-val"><b id="leanValue">0°</b></div>
         </div>
@@ -198,36 +207,50 @@
         </div>
       </div>
 
-      <!-- ROW C: CARPLAY-STYLE MEDIA BAR -->
-      <div class="tft-card card-music">
-        <div class="music-progress-top"><div id="musicProgressFill" class="music-progress-fill"></div></div>
-        <div class="music-inner">
-          <div class="music-meta">
-            <span id="trackTitle" class="track-title">Sin pista cargada</span>
-            <span id="trackTime" class="track-time">0:00</span>
+      <!-- ROW 3: MEDIA + QUICK COCKPIT CONTROLS -->
+      <div class="bottom-bar">
+        <div class="tft-card card-music">
+          <div class="music-progress-top"><div id="musicProgressFill" class="music-progress-fill"></div></div>
+          <div class="music-inner">
+            <div class="music-meta">
+              <span id="trackTitle" class="track-title">Música</span>
+              <span id="trackTime" class="track-time">0:00</span>
+            </div>
+            <div class="music-controls">
+              <label for="audioFileInput" class="m-btn" title="Cargar MP3">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+              </label>
+              <input id="audioFileInput" type="file" accept="audio/*" multiple hidden />
+              <button id="btnPrevTrack" class="m-btn" aria-label="Anterior">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+              </button>
+              <button id="btnPlayPause" class="m-btn m-play" aria-label="Reproducir">
+                <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              </button>
+              <button id="btnNextTrack" class="m-btn" aria-label="Siguiente">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+              </button>
+              <button id="btnOpenSpotify" class="m-btn" title="Spotify">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+              </button>
+            </div>
           </div>
-          <div class="music-controls">
-            <label for="audioFileInput" class="m-btn" title="Cargar MP3">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-            </label>
-            <input id="audioFileInput" type="file" accept="audio/*" multiple hidden />
-            <button id="btnPrevTrack" class="m-btn" aria-label="Anterior">
-              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
-            </button>
-            <button id="btnPlayPause" class="m-btn m-play" aria-label="Reproducir">
-              <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-            </button>
-            <button id="btnNextTrack" class="m-btn" aria-label="Siguiente">
-              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
-            </button>
-            <button id="btnVolDown" class="m-btn" aria-label="Bajar volumen">−</button>
-            <button id="btnVolUp" class="m-btn" aria-label="Subir volumen">+</button>
-            <button id="btnOpenSpotify" class="m-btn" title="Abrir Spotify">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-            </button>
-          </div>
+          <audio id="audioPlayer" preload="metadata"></audio>
         </div>
-        <audio id="audioPlayer" preload="metadata"></audio>
+
+        <div class="tft-card quick-dock">
+          <button id="btnDemoMode" class="q-btn" title="Modo Simulación">DEMO</button>
+          <button id="btnTheme" class="q-btn" title="Día / Noche">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+          <button id="btnFullscreen" class="q-btn" title="Pantalla completa">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+          </button>
+          <button id="btnSos" class="q-btn sos-btn" title="Enviar ubicación SOS">SOS</button>
+          <button id="btnSettings" class="q-btn" title="Configuración">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
       </div>
     </section>
   </main>
@@ -237,7 +260,7 @@
     <div class="modal-card">
       <div class="modal-head">
         <h2>Configuración MotoCockpit</h2>
-        <button id="btnCloseSettings" class="ghost-btn icon-only">✕</button>
+        <button id="btnCloseSettings" class="q-btn">✕</button>
       </div>
       <div class="modal-body">
         <div class="form-group">
@@ -271,6 +294,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="./app.js?v=8"></script>
+  <script src="./app.js?v=9"></script>
 </body>
 </html>
