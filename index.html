@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=9" />
+  <link rel="stylesheet" href="./styles.css?v=10" />
 </head>
 <body class="theme-night">
   <!-- SINGLE-SCREEN LANDSCAPE-FIRST TFT COCKPIT (ZERO TOPBAR WASTE) -->
@@ -73,6 +73,12 @@
 
       <!-- Map Canvas -->
       <div id="mapContainer" class="map-container"></div>
+      <!-- Animated Wind Field Overlay on Map -->
+      <canvas id="windMapCanvas" class="wind-map-canvas"></canvas>
+      <div id="mapWindChip" class="map-wind-chip hidden">
+        <span id="mapWindArrow" class="mw-arrow">↓</span>
+        <span id="mapWindText">-- km/h</span>
+      </div>
 
       <!-- Setup Overlay (sibling of mapContainer) -->
       <div id="mapPlaceholder" class="map-placeholder">
@@ -86,6 +92,9 @@
       <!-- Right-Side Floating Map Controls -->
       <div class="map-fabs">
         <button id="btnNav3D" class="map-fab" title="Vista Navegación 3D (Rumbo arriba)">3D</button>
+        <button id="btnWindOverlay" class="map-fab active" title="Capa de viento sobre el mapa">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/></svg>
+        </button>
         <button id="btnRecenter" class="map-fab active" title="Seguir moto">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="8"/></svg>
         </button>
@@ -294,6 +303,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="./app.js?v=9"></script>
+  <script src="./app.js?v=10"></script>
 </body>
 </html>
