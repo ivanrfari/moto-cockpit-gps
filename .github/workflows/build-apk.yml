@@ -10,6 +10,10 @@ on:
       - 'app.js'
       - 'manifest.json'
       - 'android/**'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
@@ -33,8 +37,21 @@ jobs:
         working-directory: android
         run: gradle assembleRelease
 
+      - name: Prepare named APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk MotoCockpit-Pro-TFT-v13.apk
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: MotoCockpit-Pro-TFT-APK
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: MotoCockpit-Pro-TFT-v13.apk
+
+      - name: Attach APK to GitHub Release v13.0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view v13.0 >/dev/null 2>&1; then
+            gh release upload v13.0 MotoCockpit-Pro-TFT-v13.apk --clobber
+          else
+            gh release create v13.0 MotoCockpit-Pro-TFT-v13.apk --title "MotoCockpit Pro TFT v13.0 (Android APK)" --generate-notes
+          fi
