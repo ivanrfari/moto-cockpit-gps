@@ -13,13 +13,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=17" />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <link rel="stylesheet" href="./styles.css?v=18" />
 </head>
 <body class="theme-night" data-accent="cyan">
-  <!-- MOTOCOCKPIT PRO TFT v17 — HEAT INDEX + 0.3s GLANCEABLE RIDING MODE -->
+  <!-- MOTOCOCKPIT PRO TFT v18 — OPENSTREETMAP VECTORIAL (MAPLIBRE) + RADARES OSM -->
   <main class="cockpit">
-    <!-- ==================== LEFT: GOOGLE MAPS + DYNAMIC ISLAND + LIQUID BAR ==================== -->
-    <section class="map-zone" aria-label="Navegación Google Maps">
+    <!-- ==================== LEFT: OPENSTREETMAP (MAPLIBRE GL) + DYNAMIC ISLAND + LIQUID BAR ==================== -->
+    <section class="map-zone" aria-label="Navegación OpenStreetMap">
       <h1 class="sr-only">MotoCockpit Pro TFT — Tablero GPS para Motocicleta</h1>
 
       <!-- DYNAMIC ISLAND: Status / Hazard / Speed Limit / Turn-by-Turn + Voice Glow -->
@@ -58,6 +59,14 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
             </button>
           </div>
+        </div>
+
+        <div id="navRadarStrip" class="island-radar-strip hidden" role="alert">
+          <span class="radar-strip-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          </span>
+          <span id="navRadarText" class="radar-strip-text">RADAR A 350 m</span>
+          <span id="navRadarLimit" class="radar-strip-limit hidden">60</span>
         </div>
       </div>
 
@@ -155,22 +164,22 @@
         </div>
         <div class="route-footer-btns">
           <button id="btnStartNav" class="btn-start-nav" type="button">Iniciar 3D</button>
-          <button id="btnOpenNativeMaps" class="btn-native-maps" type="button" title="Abrir en app Google Maps" aria-label="Abrir en Google Maps">
+          <button id="btnOpenNativeMaps" class="btn-native-maps" type="button" title="Abrir destino en navegador externo" aria-label="Abrir destino en navegador externo">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M7 7h10v10"/></svg>
           </button>
         </div>
       </div>
 
-      <!-- Clean Atmospheric Map Setup Overlay -->
+      <!-- Lightweight Map Loading / Offline Fallback Overlay -->
       <div id="mapPlaceholder" class="map-placeholder">
         <div class="setup-ambient" aria-hidden="true"></div>
         <div class="setup-glass glass-surface">
           <div class="setup-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
           </div>
-          <div class="setup-badge">GOOGLE MAPS · MOTOCOCKPIT</div>
-          <p id="mapErrorText" class="setup-desc">Ingresá tu <strong>Google Maps API Key</strong> para activar mapas vectoriales, orientación por rumbo y búsqueda de estaciones.</p>
-          <button id="btnOpenKeyModal" class="btn-primary" type="button">Configurar API Key</button>
+          <div class="setup-badge">OPENSTREETMAP · MOTOCOCKPIT</div>
+          <p id="mapErrorText" class="setup-desc">Cargando mapa vectorial <strong>OpenStreetMap</strong> sin API Keys…</p>
+          <button id="btnRetryMap" class="btn-primary hidden" type="button">Reintentar mapa</button>
         </div>
       </div>
 
@@ -188,8 +197,8 @@
         <button id="btnWindOverlay" class="map-fab glass-surface active hide-riding" type="button" title="Capa de viento" aria-label="Capa de viento">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/></svg>
         </button>
-        <button id="btnTraffic" class="map-fab glass-surface hide-riding" type="button" title="Tráfico" aria-label="Capa de tráfico">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="3"/><circle cx="12" cy="7" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="17" r="1.4"/></svg>
+        <button id="btnRadars" class="map-fab glass-surface active hide-riding" type="button" title="Radares y cámaras de velocidad (OSM)" aria-label="Radares de velocidad">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
         </button>
         <button id="btnMapType" class="map-fab glass-surface hide-riding" type="button" title="Satélite" aria-label="Vista satélite">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
@@ -340,14 +349,21 @@
       </div>
 
       <div class="modal-body">
-        <div class="float-field">
-          <input id="apiKeyInput" type="text" autocomplete="off" spellcheck="false" class="float-input" placeholder=" " />
-          <label for="apiKeyInput" class="float-label">Google Maps API Key</label>
+        <div class="osm-provider-banner">
+          <div class="osm-banner-dot" aria-hidden="true"></div>
+          <div class="osm-banner-copy">
+            <strong>OpenStreetMap + MapLibre 3D</strong>
+            <small>100% gratuito · Sin API Keys · Rutas OSRM y radares comunitarios</small>
+          </div>
         </div>
-        <small class="help-text">
-          Se guarda en tu celular ·
-          <a href="https://mapsplatform.google.com/maps-demo-key?utm_campaign=gmp_git_agentskills_v1" target="_blank" rel="noopener">Generar Demo Key gratuita</a>
-        </small>
+
+        <label class="ios-toggle-row">
+          <div class="ios-toggle-copy">
+            <span>Radares y cámaras de velocidad</span>
+            <small>Muestra radares OSM y avisa al acercarte (&lt;550 m)</small>
+          </div>
+          <input id="radarsToggle" type="checkbox" class="ios-switch" checked />
+        </label>
 
         <div class="setting-section">
           <span class="setting-lbl">Unidad de velocidad y distancia</span>
@@ -427,6 +443,7 @@
     </div>
   </div>
 
-  <script src="./app.js?v=17"></script>
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="./app.js?v=18"></script>
 </body>
 </html>
