@@ -217,27 +217,22 @@ body.riding-mode .speed-num {
   width: 100%;
   height: 100dvh;
   display: grid;
-  grid-template-columns: 1.6fr 1fr;
-  gap: 8px;
-  padding:
-    max(8px, env(safe-area-inset-top))
-    max(8px, env(safe-area-inset-right))
-    max(8px, env(safe-area-inset-bottom))
-    max(8px, env(safe-area-inset-left));
+  grid-template-columns: 1.62fr 1fr;
+  gap: 7px;
+  padding: 0;
 }
 
 /* ==========================================================================
-   LEFT ZONE: GOOGLE MAPS + DYNAMIC ISLAND + LIQUID BAR
+   LEFT ZONE: FULL-BLEED GOOGLE MAPS (extends behind camera cutout)
    ========================================================================== */
 .map-zone {
   position: relative;
   height: 100%;
   min-height: 0;
-  border-radius: 24px;
+  border-radius: 0 22px 22px 0;
   overflow: hidden;
-  border: 1px solid var(--card-border);
+  border-right: 1px solid var(--card-border);
   background: var(--surface);
-  box-shadow: inset 0 1px 0 var(--card-specular);
 }
 
 .map-container {
@@ -342,11 +337,11 @@ body.riding-mode .speed-num {
    ========================================================================== */
 .dynamic-island {
   position: absolute;
-  top: 10px;
+  top: max(8px, env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
   z-index: 10;
-  max-width: calc(100% - 20px);
+  max-width: calc(100% - max(20px, env(safe-area-inset-left) + 12px));
   background: var(--island-bg);
   color: var(--island-text);
   border: 1px solid var(--island-border);
@@ -364,7 +359,7 @@ body.riding-mode .speed-num {
 }
 
 .dynamic-island.island-nav-active {
-  left: 10px;
+  left: max(10px, env(safe-area-inset-left));
   right: 62px;
   transform: none;
   width: auto;
@@ -588,8 +583,8 @@ body.riding-mode .speed-num {
    ========================================================================== */
 .side-feedback-pill {
   position: absolute;
-  top: 104px;
-  left: 10px;
+  top: calc(max(8px, env(safe-area-inset-top)) + 94px);
+  left: max(10px, env(safe-area-inset-left));
   z-index: 12;
   display: inline-flex;
   align-items: center;
@@ -663,8 +658,8 @@ body.theme-day .side-feedback-pill {
    ========================================================================== */
 .liquid-bar-wrap {
   position: absolute;
-  top: 56px;
-  left: 10px;
+  top: calc(max(8px, env(safe-area-inset-top)) + 44px);
+  left: max(10px, env(safe-area-inset-left));
   right: 64px;
   z-index: 8;
   pointer-events: none;
@@ -977,8 +972,8 @@ body.theme-day .side-feedback-pill {
    ========================================================================== */
 .map-weather-hud {
   position: absolute;
-  bottom: 10px;
-  left: 10px;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: max(10px, env(safe-area-inset-left));
   z-index: 6;
   display: flex;
   align-items: center;
@@ -1069,8 +1064,8 @@ body.theme-day .side-feedback-pill {
    ========================================================================== */
 .route-footer {
   position: absolute;
-  bottom: 10px;
-  left: 10px;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: max(10px, env(safe-area-inset-left));
   right: 64px;
   z-index: 7;
   display: flex;
@@ -1141,7 +1136,7 @@ body.theme-day .side-feedback-pill {
 .map-fabs {
   position: absolute;
   right: 10px;
-  bottom: 10px;
+  bottom: max(10px, env(safe-area-inset-bottom));
   z-index: 7;
   display: flex;
   flex-direction: column;
@@ -1203,8 +1198,13 @@ body.theme-day .side-feedback-pill {
   height: 100%;
   min-height: 0;
   display: grid;
-  grid-template-rows: 1.65fr 0.66fr auto auto;
-  gap: 8px;
+  grid-template-rows: 1.6fr 0.74fr auto auto;
+  gap: 7px;
+  padding:
+    max(6px, env(safe-area-inset-top))
+    max(7px, env(safe-area-inset-right))
+    max(6px, env(safe-area-inset-bottom))
+    0;
 }
 
 .tft-card {
@@ -1282,7 +1282,7 @@ button.tft-card:active {
 .speed-mini-stats {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-size: 0.66rem;
   font-weight: 600;
   color: var(--muted);
@@ -1294,6 +1294,19 @@ button.tft-card:active {
   font-size: 0.8rem;
   margin-left: 2px;
 }
+.mini-stat-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 2px 5px;
+  margin: -2px -5px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.18s var(--ease-out), transform 0.22s var(--spring-control);
+}
+.mini-stat-btn:hover { background: var(--surface-2); }
+.mini-stat-btn:active { transform: scale(0.94); }
 
 .heading-pill {
   display: inline-flex;
@@ -1347,10 +1360,74 @@ button.tft-card:active {
   stroke: url(#speedGrad);
   stroke-width: 10;
   stroke-linecap: round;
-  stroke-dasharray: 380;
-  stroke-dashoffset: 380;
+  stroke-dasharray: 270.2;
+  stroke-dashoffset: 270.2;
   transition: stroke-dashoffset 0.12s linear;
 }
+.arc-limit-tick {
+  stroke: var(--warn);
+  stroke-width: 3;
+  stroke-linecap: round;
+  transition: stroke 0.2s var(--ease-out);
+}
+.card-speed-hero.speed-danger .arc-limit-tick {
+  stroke: var(--danger);
+}
+
+/* Flanking micro-telemetry chips (zero vertical cost, glove-friendly) */
+.speed-flank-chip {
+  position: absolute;
+  bottom: 2px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  padding: 4px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--divider);
+  background: var(--surface-2);
+  color: var(--text);
+  line-height: 1.1;
+  transition:
+    transform 0.24s var(--spring-control),
+    background-color 0.2s var(--ease-out),
+    border-color 0.2s var(--ease-out);
+}
+.speed-flank-chip.left { left: 0; cursor: pointer; }
+.speed-flank-chip.right { right: 0; }
+.speed-flank-chip.left:hover { background: var(--surface-hover); }
+.speed-flank-chip.left:active { transform: scale(0.93); }
+.speed-flank-chip.chip-eta {
+  border-color: rgba(48, 209, 88, 0.35);
+  background: rgba(48, 209, 88, 0.12);
+}
+.speed-flank-chip.chip-eta .sf-val { color: var(--ok); }
+.card-speed-hero.speed-warn .speed-flank-chip.left {
+  border-color: rgba(255, 159, 10, 0.55);
+  background: rgba(255, 159, 10, 0.15);
+}
+.card-speed-hero.speed-warn .speed-flank-chip.left .sf-val { color: var(--warn); }
+.card-speed-hero.speed-danger .speed-flank-chip.left {
+  border-color: rgba(255, 69, 58, 0.65);
+  background: rgba(255, 69, 58, 0.18);
+}
+.card-speed-hero.speed-danger .speed-flank-chip.left .sf-val { color: var(--danger); }
+
+.sf-lbl {
+  font-size: 0.54rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.sf-val {
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  font-weight: 700;
+  margin-top: 1px;
+}
+
 .speed-center {
   position: absolute;
   top: 56%;
@@ -2015,6 +2092,19 @@ button.tft-card:active {
   .cockpit {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(260px, 1.15fr) auto;
+    padding: 0;
+  }
+  .map-zone {
+    border-radius: 0 0 22px 22px;
+    border-right: none;
+    border-bottom: 1px solid var(--card-border);
+  }
+  .cluster-zone {
+    padding:
+      0
+      max(7px, env(safe-area-inset-right))
+      max(7px, env(safe-area-inset-bottom))
+      max(7px, env(safe-area-inset-left));
   }
   .speed-arc { max-width: 175px; }
   .speed-num { font-size: 2.95rem; }
@@ -2024,28 +2114,33 @@ button.tft-card:active {
 @media (max-height: 430px) and (orientation: landscape) {
   :root { --glass-blur: 15px; }
   .cockpit {
-    grid-template-columns: 1.62fr 1fr;
+    grid-template-columns: 1.64fr 1fr;
+    gap: 6px;
+    padding: 0;
+  }
+  .map-zone { border-radius: 0 18px 18px 0; }
+  .tft-card { border-radius: 17px; padding: 7px 10px; }
+  .cluster-zone {
     gap: 6px;
     padding:
-      max(6px, env(safe-area-inset-top))
+      max(5px, env(safe-area-inset-top))
       max(6px, env(safe-area-inset-right))
-      max(6px, env(safe-area-inset-bottom))
-      max(6px, env(safe-area-inset-left));
+      max(5px, env(safe-area-inset-bottom))
+      0;
   }
-  .map-zone { border-radius: 18px; }
-  .tft-card { border-radius: 17px; padding: 7px 10px; }
-  .cluster-zone { gap: 6px; }
   .mid-pair { gap: 6px; }
-  .speed-arc { max-width: 158px; }
-  .speed-num { font-size: 2.75rem; }
-  body.riding-mode .speed-num { font-size: 3.1rem; }
+  .speed-arc { max-width: 152px; }
+  .speed-num { font-size: 2.7rem; }
+  body.riding-mode .speed-num { font-size: 3.05rem; }
+  .speed-flank-chip { min-width: 44px; padding: 3px 6px; border-radius: 10px; }
+  .sf-val { font-size: 0.76rem; }
   .lean-readout, .alt-readout { font-size: 1.3rem; }
   .mwh-radar { width: 44px; height: 44px; }
   .map-weather-hud { padding: 6px 11px 6px 7px; border-radius: 16px; }
   .map-fab, .zoom-btn { width: 40px; height: 37px; }
   .q-btn { height: 37px; font-size: 0.74rem; padding: 0 8px; }
-  .liquid-bar-wrap { top: 50px; }
-  .side-feedback-pill { top: 96px; }
+  .liquid-bar-wrap { top: calc(max(6px, env(safe-area-inset-top)) + 42px); }
+  .side-feedback-pill { top: calc(max(6px, env(safe-area-inset-top)) + 88px); }
   .map-placeholder { padding: 80px 14px 12px; }
   .setup-glass { max-width: 268px; padding: 12px 14px; border-radius: 20px; }
   .setup-icon { width: 32px; height: 32px; margin-bottom: 6px; border-radius: 10px; }

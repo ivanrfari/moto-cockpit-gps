@@ -1042,6 +1042,7 @@
       state.hazardState = null;
     }
 
+    updateSpeedContextChip();
     updateDynamicIsland();
   }
 
@@ -1188,7 +1189,7 @@
 
       const ratio = Math.min(1, state.displaySpeedKmh / 200);
       const arc = $('speedArcFill');
-      if (arc) arc.style.strokeDashoffset = (380 * (1 - ratio)).toFixed(1);
+      if (arc) arc.style.strokeDashoffset = (270.2 * (1 - ratio)).toFixed(1);
 
       if (state.headingInitialized) {
         const hDelta = shortestAngleDelta(state.displayHeadingDeg, state.targetHeadingDeg);
@@ -1205,6 +1206,55 @@
       }
     };
     if (!smoothRaf) tick();
+  }
+
+  function updateSpeedLimitVisuals() {
+    const factor = state.unit === 'mph' ? 0.621371 : 1;
+    const limEl = $('speedLimitVal');
+    if (limEl) limEl.textContent = String(Math.round(state.speedLimit * factor));
+
+    const tick = $('speedLimitTick');
+    if (tick) {
+      const ratio = Math.max(0.05, Math.min(0.98, state.speedLimit / 200));
+      const theta = Math.PI * (1 - ratio);
+      const x1 = 110 + 76 * Math.cos(theta);
+      const y1 = 114 - 76 * Math.sin(theta);
+      const x2 = 110 + 96 * Math.cos(theta);
+      const y2 = 114 - 96 * Math.sin(theta);
+      tick.setAttribute('x1', x1.toFixed(1));
+      tick.setAttribute('y1', y1.toFixed(1));
+      tick.setAttribute('x2', x2.toFixed(1));
+      tick.setAttribute('y2', y2.toFixed(1));
+    }
+  }
+
+  function updateSpeedContextChip(etaOverride = null) {
+    const chip = $('speedContextChip');
+    const lbl = $('speedCtxLbl');
+    const val = $('speedCtxVal');
+    if (!chip || !lbl || !val) return;
+
+    if (state.activeRoute) {
+      const etaText = etaOverride || state.activeRoute.etaStr || '--:--';
+      lbl.textContent = 'ETA';
+      val.textContent = etaText;
+      chip.classList.add('chip-eta');
+      return;
+    }
+
+    chip.classList.remove('chip-eta');
+    lbl.textContent = 'TÉRM';
+    const w = state.weather;
+    if (!w) {
+      val.textContent = '--°';
+      return;
+    }
+    const rel = normalizeDeg(w.wind_direction_10m - state.displayHeadingDeg);
+    const spd = w.wind_speed_10m || 0;
+    const headwind = spd * Math.cos((rel * Math.PI) / 180);
+    const apparentAir = Math.max(spd, state.speedKmh + headwind);
+    const wc = computeWindChill(w.temperature_2m, apparentAir);
+    val.textContent = `${wc}°`;
   }
 
   function formatDuration(sec) {
@@ -1225,6 +1275,7 @@
     $('maxSpeedValue').textContent = Math.round(state.maxSpeedKmh * factor);
     const avgKmh = state.tripA.movingSec > 5 ? state.tripA.distKm / (state.tripA.movingSec / 3600) : 0;
     $('avgSpeedValue').textContent = Math.round(avgKmh * factor);
+    updateSpeedLimitVisuals();
 
     const speedCard = $('speedCard');
     speedCard.classList.remove('speed-warn', 'speed-danger');
@@ -1237,7 +1288,7 @@
     const remainKm = Math.max(0, state.fuelRangeKm - state.tripA.distKm);
     const fuelPct = Math.max(0, Math.min(100, (remainKm / Math.max(1, state.fuelRangeKm)) * 100));
     $('fuelFill').style.width = `${fuelPct.toFixed(0)}%`;
-    $('fuelRemainText').textContent = `${Math.round(remainKm * factor)} ${unitDist}`;
+    $('fuelRemainText').textContent = `${Math.round(fuelPct)}% · ${Math.round(remainKm * factor)} ${unitDist}`;
     const fuelWrap = $('fuelBarWrap');
     fuelWrap.classList.remove('fuel-warn', 'fuel-low');
     if (fuelPct <= 15 || remainKm <= 35) {
@@ -1565,6 +1616,8 @@
     $('routeRemDist').textContent = `${remKm} km`;
     $('routeRemTime').textContent = `${remMins} min`;
     $('navEtaBadge').textContent = `Llegada ${etaStr}`;
+    ar.etaStr = etaStr;
+    updateSpeedContextChip(etaStr);
 
     if (ar.lastSpokenStep !== ar.stepIndex) {
       ar.lastSpokenStep = ar.stepIndex;
@@ -1734,6 +1787,7 @@
       destLabel,
       totalMeters,
       totalMs,
+      etaStr,
       lastSpokenStep: -1
     };
 
@@ -1741,6 +1795,7 @@
     $('routeRemDist').textContent = `${km} km`;
     $('routeModeTag').textContent = usedMode;
     $('navEtaBadge').textContent = `Llegada ${etaStr}`;
+    updateSpeedContextChip(etaStr);
 
     const first = steps[0];
     $('navInstruction').textContent = first.instruction;
@@ -1771,6 +1826,7 @@
     $('routeFooter').classList.add('hidden');
     $('mapSearchOverlay').classList.remove('hidden');
     $('mapWeatherHud').classList.remove('shifted-up');
+    updateSpeedContextChip();
     updateDynamicIsland();
     if (state.mapOrientMode === 'nav3d') applyMapOrientMode('heading2d', false);
   }
@@ -2063,6 +2119,23 @@
       if (peakEl) peakEl.textContent = '0°';
       renderLeanVisual(0);
       showFeedback('Inclinómetro a 0°', 'Memoria máx reiniciada', 'ok', 'check');
+    });
+
+    $('btnQuickLimit')?.addEventListener('click', () => {
+      const presetsKmh = [60, 80, 100, 110, 130];
+      const next = presetsKmh.find((p) => p > state.speedLimit) || presetsKmh[0];
+      state.speedLimit = next;
+      localStorage.setItem(STORAGE_KEYS.SPEED_LIMIT, String(next));
+      renderTelemetry();
+      const factor = state.unit === 'mph' ? 0.621371 : 1;
+      const unitLbl = state.unit === 'mph' ? 'mph' : 'km/h';
+      showFeedback(`Límite ${Math.round(next * factor)} ${unitLbl}`, 'Alerta visual actualizada', 'default', 'check');
+    });
+
+    $('btnResetMaxSpeed')?.addEventListener('click', () => {
+      state.maxSpeedKmh = 0;
+      renderTelemetry();
+      showFeedback('Máxima reiniciada', 'Nuevo registro desde 0', 'default', 'check');
     });
 
     attachLongPress($('tripACell'), () => {
