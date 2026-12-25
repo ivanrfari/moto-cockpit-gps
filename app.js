@@ -530,13 +530,39 @@
     return 0;
   }
 
+  window.__onNativeTtsState = (speaking) => {
+    setIslandSpeaking(Boolean(speaking));
+  };
+
+  function stopSpeech() {
+    try {
+      if (window.AndroidCockpit && typeof window.AndroidCockpit.stopSpeaking === 'function') {
+        window.AndroidCockpit.stopSpeaking();
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    } catch (_) {}
+    setIslandSpeaking(false);
+  }
+
   function speakSpanish(text) {
-    if (!state.voiceEnabled || !('speechSynthesis' in window) || !text) return;
+    if (!state.voiceEnabled || !text) return;
+    if (window.AndroidCockpit && typeof window.AndroidCockpit.speak === 'function') {
+      try {
+        window.AndroidCockpit.speak(String(text));
+        return;
+      } catch (_) {}
+    }
+    if (!('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'es-ES';
-      u.rate = 1.05;
+      const u = new SpeechSynthesisUtterance(String(text));
+      u.lang = 'es-AR';
+      u.rate = 1.04;
+      const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+      const esVoice = voices.find((v) => /es[-_](AR|419|MX|US|ES)/i.test(v.lang)) || voices.find((v) => /^es/i.test(v.lang));
+      if (esVoice) u.voice = esVoice;
       u.onstart = () => setIslandSpeaking(true);
       u.onend = () => setIslandSpeaking(false);
       u.onerror = () => setIslandSpeaking(false);
@@ -1247,6 +1273,38 @@
     }
   }
 
+  const GAUGE_CX = 130;
+  const GAUGE_CY = 108;
+  const GAUGE_R = 88;
+  const GAUGE_START_DEG = 200;
+  const GAUGE_SWEEP_DEG = 220;
+  const GAUGE_LEN = 337.9;
+  let lastGaugeUnit = null;
+
+  function gaugeAngleRad(ratio) {
+    return ((GAUGE_START_DEG - ratio * GAUGE_SWEEP_DEG) * Math.PI) / 180;
+  }
+
+  function renderSpeedGaugeTicks() {
+    const group = $('speedGaugeTicks');
+    if (!group || lastGaugeUnit === state.unit) return;
+    lastGaugeUnit = state.unit;
+    let html = '';
+    for (let i = 0; i <= 20; i++) {
+      const ratio = i / 20;
+      const rad = gaugeAngleRad(ratio);
+      const isMajor = i % 2 === 0;
+      const rIn = 96.5;
+      const rOut = isMajor ? 105.5 : 101.5;
+      const x1 = (GAUGE_CX + rIn * Math.cos(rad)).toFixed(1);
+      const y1 = (GAUGE_CY - rIn * Math.sin(rad)).toFixed(1);
+      const x2 = (GAUGE_CX + rOut * Math.cos(rad)).toFixed(1);
+      const y2 = (GAUGE_CY - rOut * Math.sin(rad)).toFixed(1);
+      html += `<line class="${isMajor ? 'tick-major' : 'tick-minor'}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" />`;
+    }
+    group.innerHTML = html;
+  }
+
   function startSmoothTelemetryLoop() {
     const tick = () => {
       smoothRaf = requestAnimationFrame(tick);
@@ -1266,9 +1324,19 @@
         speedEl.textContent = String(shown);
       }
 
-      const ratio = Math.min(1, state.displaySpeedKmh / 200);
+      const ratio = Math.max(0, Math.min(1, state.displaySpeedKmh / 200));
+      const offsetStr = (GAUGE_LEN * (1 - ratio)).toFixed(1);
       const arc = $('speedArcFill');
-      if (arc) arc.style.strokeDashoffset = (270.2 * (1 - ratio)).toFixed(1);
+      if (arc) arc.style.strokeDashoffset = offsetStr;
+      const glow = $('speedArcGlow');
+      if (glow) glow.style.strokeDashoffset = offsetStr;
+
+      const dot = $('speedArcDot');
+      if (dot) {
+        const rad = gaugeAngleRad(ratio);
+        dot.setAttribute('cx', (GAUGE_CX + GAUGE_R * Math.cos(rad)).toFixed(1));
+        dot.setAttribute('cy', (GAUGE_CY - GAUGE_R * Math.sin(rad)).toFixed(1));
+      }
 
       if (state.headingInitialized) {
         const hDelta = shortestAngleDelta(state.displayHeadingDeg, state.targetHeadingDeg);
@@ -1288,22 +1356,30 @@
   }
 
   function updateSpeedLimitVisuals() {
+    renderSpeedGaugeTicks();
     const factor = state.unit === 'mph' ? 0.621371 : 1;
     const limEl = $('speedLimitVal');
     if (limEl) limEl.textContent = String(Math.round(state.speedLimit * factor));
 
+    const ratio = Math.max(0.05, Math.min(0.98, state.speedLimit / 200));
     const tick = $('speedLimitTick');
     if (tick) {
-      const ratio = Math.max(0.05, Math.min(0.98, state.speedLimit / 200));
-      const theta = Math.PI * (1 - ratio);
-      const x1 = 110 + 76 * Math.cos(theta);
-      const y1 = 114 - 76 * Math.sin(theta);
-      const x2 = 110 + 96 * Math.cos(theta);
-      const y2 = 114 - 96 * Math.sin(theta);
+      const rad = gaugeAngleRad(ratio);
+      const x1 = GAUGE_CX + 78 * Math.cos(rad);
+      const y1 = GAUGE_CY - 78 * Math.sin(rad);
+      const x2 = GAUGE_CX + 98 * Math.cos(rad);
+      const y2 = GAUGE_CY - 98 * Math.sin(rad);
       tick.setAttribute('x1', x1.toFixed(1));
       tick.setAttribute('y1', y1.toFixed(1));
       tick.setAttribute('x2', x2.toFixed(1));
       tick.setAttribute('y2', y2.toFixed(1));
+    }
+
+    const zone = $('speedLimitZone');
+    if (zone) {
+      const startLen = ratio * GAUGE_LEN;
+      const redLen = Math.max(0, GAUGE_LEN - startLen);
+      zone.style.strokeDasharray = `0 ${startLen.toFixed(1)} ${redLen.toFixed(1)} 400`;
     }
   }
 
@@ -1541,8 +1617,81 @@
     };
   }
 
+  let contrastBoostAppliedFor = '';
+
+  function enhanceOsmMapContrast() {
+    const map = state.map;
+    if (!map || state.mapTypeSatellite) return;
+    const style = map.getStyle();
+    if (!style || !Array.isArray(style.layers)) return;
+    const key = `${state.theme}:${state.styleFallbackActive ? 'carto' : 'ofm'}:${style.layers.length}`;
+    if (contrastBoostAppliedFor === key) return;
+    contrastBoostAppliedFor = key;
+
+    const isDay = state.theme === 'day';
+    for (const layer of style.layers) {
+      const id = String(layer.id || '');
+      const low = id.toLowerCase();
+      if (id === 'route-casing' || id === 'route-line' || id.startsWith('radars-')) continue;
+
+      try {
+        if (layer.type === 'background') {
+          map.setPaintProperty(id, 'background-color', isDay ? '#eef3f9' : '#060a12');
+          continue;
+        }
+
+        if (layer.type === 'fill' && low.includes('water')) {
+          map.setPaintProperty(id, 'fill-color', isDay ? '#93c5fd' : '#0b1d36');
+          continue;
+        }
+
+        if (layer.type === 'line') {
+          if (isDay) {
+            if (low.includes('casing')) {
+              map.setPaintProperty(id, 'line-color', low.includes('motorway') || low.includes('trunk') || low.includes('primary') ? '#1e293b' : '#475569');
+            } else if (low.includes('motorway')) {
+              map.setPaintProperty(id, 'line-color', '#ea580c');
+            } else if (low.includes('trunk') || low.includes('primary')) {
+              map.setPaintProperty(id, 'line-color', '#f59e0b');
+            } else if (low.includes('secondary') || low.includes('tertiary') || low.includes('major')) {
+              map.setPaintProperty(id, 'line-color', '#fef08a');
+            } else if (low.includes('minor') || low.includes('street') || low.includes('service')) {
+              map.setPaintProperty(id, 'line-color', '#ffffff');
+            }
+          } else {
+            if (low.includes('casing')) {
+              map.setPaintProperty(id, 'line-color', '#02050c');
+            } else if (low.includes('motorway')) {
+              map.setPaintProperty(id, 'line-color', low.includes('subtle') ? '#38bdf8' : '#60a5fa');
+            } else if (low.includes('major') || low.includes('trunk') || low.includes('primary')) {
+              map.setPaintProperty(id, 'line-color', low.includes('subtle') ? '#64748b' : '#94a3b8');
+            } else if (low.includes('secondary') || low.includes('tertiary')) {
+              map.setPaintProperty(id, 'line-color', '#64748b');
+            } else if (low.includes('minor') || low.includes('street')) {
+              map.setPaintProperty(id, 'line-color', '#3e4f68');
+            }
+          }
+          continue;
+        }
+
+        if (layer.type === 'symbol' && layer.layout && layer.layout['text-field']) {
+          if (isDay) {
+            map.setPaintProperty(id, 'text-color', '#000000');
+            map.setPaintProperty(id, 'text-halo-color', '#ffffff');
+            map.setPaintProperty(id, 'text-halo-width', 2.2);
+          } else {
+            map.setPaintProperty(id, 'text-color', '#f1f5f9');
+            map.setPaintProperty(id, 'text-halo-color', '#02050c');
+            map.setPaintProperty(id, 'text-halo-width', 2.0);
+          }
+        }
+      } catch (_) {}
+    }
+  }
+
   function applyMapStyle(style) {
     if (!state.map) return;
+    contrastBoostAppliedFor = '';
     state.map.setStyle(style, { diff: false });
     state.map.once('style.load', () => ensureCustomMapLayers());
     state.map.once('idle', () => {
@@ -1557,7 +1706,13 @@
     if (!map) return;
 
     try {
-      // 1. Active Route GeoJSON source + high-contrast dual-stroke layers
+      enhanceOsmMapContrast();
+
+      // 1. Active Route GeoJSON source + theme-tuned high-contrast dual-stroke layers
+      const isDay = state.theme === 'day' && !state.mapTypeSatellite;
+      const casingColor = isDay ? '#001a4d' : '#02101a';
+      const lineColor = isDay ? '#0055ff' : '#00e5ff';
+
       const routeData = state.activeRouteGeoJson || { type: 'FeatureCollection', features: [] };
       if (!map.getSource('route-source')) {
         map.addSource('route-source', { type: 'geojson', data: routeData });
@@ -1571,7 +1726,7 @@
           type: 'line',
           source: 'route-source',
           layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: { 'line-color': '#04131c', 'line-width': 10, 'line-opacity': 0.82 }
+          paint: { 'line-color': casingColor, 'line-width': 11, 'line-opacity': 0.88 }
         });
       }
       if (!map.getLayer('route-line')) {
@@ -1580,7 +1735,7 @@
           type: 'line',
           source: 'route-source',
           layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: { 'line-color': '#00d4ff', 'line-width': 5.8, 'line-opacity': 0.96 }
+          paint: { 'line-color': lineColor, 'line-width': 6.4, 'line-opacity': 0.98 }
         });
       }
 
@@ -1842,6 +1997,11 @@
     state.map.on('load', () => {
       state.mapsLoaded = true;
       $('mapPlaceholder')?.classList.add('hidden');
+      const attrib = document.querySelector('.maplibregl-ctrl-attrib');
+      if (attrib) {
+        attrib.classList.remove('maplibregl-compact-show');
+        attrib.removeAttribute('open');
+      }
       ensureCustomMapLayers();
       applyMapOrientMode(state.mapOrientMode, false);
       if (state.radarsEnabled) {
@@ -1902,14 +2062,15 @@
 
     if (state.map) {
       const dur = state.reducedMotion ? 0 : 380;
-      const targetCenter = state.lat !== null ? [state.lng, state.lat] : undefined;
+      const anchor = state.lat !== null ? { lat: state.lat, lng: state.lng } : state.fallbackCenter;
+      const targetCenter = anchor ? [anchor.lng, anchor.lat] : undefined;
       if (mode === 'nav3d') {
         state.followMoto = true;
         $('btnRecenter')?.classList.add('active');
         state.map.easeTo({
           center: targetCenter,
-          zoom: Math.max(state.map.getZoom(), 17.2),
-          pitch: 58,
+          zoom: Math.max(state.map.getZoom(), 16.4),
+          pitch: 56,
           bearing: state.displayHeadingDeg,
           duration: dur
         });
@@ -2006,9 +2167,41 @@
     return `Seguí recto${road}`;
   }
 
+  function startActiveNavigation(speakNow = true) {
+    const ar = state.activeRoute;
+    if (!ar) return;
+    ar.navStarted = true;
+    $('routeFooter')?.classList.add('hidden');
+    $('mapWeatherHud')?.classList.remove('shifted-up');
+
+    const km = (ar.totalMeters / 1000).toFixed(1);
+    const mins = Math.max(1, Math.round(ar.totalMs / 60000));
+    $('navEtaBadge').textContent = `${mins} min · ${km} km · ${ar.etaStr || '--:--'}`;
+
+    applyMapOrientMode('nav3d', false);
+    showFeedback('Navegación 3D activa', `Llegada ${ar.etaStr || '--:--'} · Voz en español`, 'ok', 'nav');
+
+    if (speakNow && ar.steps?.[ar.stepIndex]) {
+      const step = ar.steps[ar.stepIndex];
+      ar.lastSpokenStep = ar.stepIndex;
+      const d = step.distanceMeters || 0;
+      const distPhrase = d >= 1000
+        ? `En ${(d / 1000).toFixed(1)} kilómetros, `
+        : d >= 30
+        ? `En ${Math.round(d / 10) * 10} metros, `
+        : '';
+      speakSpanish(`Iniciando recorrido. ${distPhrase}${step.instruction}`);
+    }
+  }
+
   function updateActiveNavigation() {
     const ar = state.activeRoute;
     if (!ar || !ar.steps.length || state.lat === null) return;
+
+    // Auto-dismiss "Iniciar 3D" banner once the bike starts rolling
+    if (!ar.navStarted && state.speedKmh >= 10) {
+      startActiveNavigation(true);
+    }
 
     let step = ar.steps[ar.stepIndex];
     if (!step) return;
@@ -2043,13 +2236,21 @@
 
     $('routeRemDist').textContent = `${remKm} km`;
     $('routeRemTime').textContent = `${remMins} min`;
-    $('navEtaBadge').textContent = `Llegada ${etaStr}`;
+    $('navEtaBadge').textContent = ar.navStarted ? `${remMins} min · ${remKm} km · ${etaStr}` : `Llegada ${etaStr}`;
     ar.etaStr = etaStr;
     updateSpeedContextChip(etaStr);
 
-    if (ar.lastSpokenStep !== ar.stepIndex) {
+    // 2-stage natural GPS voice guidance (advance notice + 85m final turn call)
+    const spokenDist = activeDistM >= 1000
+      ? `En ${(activeDistM / 1000).toFixed(1)} kilómetros`
+      : `En ${Math.max(20, Math.round(activeDistM / 10) * 10)} metros`;
+
+    if (ar.lastSpokenStep !== ar.stepIndex && (activeDistM <= 350 || ar.stepIndex === 0)) {
       ar.lastSpokenStep = ar.stepIndex;
-      speakSpanish(`${fmtDist}, ${step.instruction}`);
+      speakSpanish(`${spokenDist}, ${step.instruction}`);
+    } else if (ar.lastFinalSpokenStep !== ar.stepIndex && activeDistM <= 85 && activeDistM >= 15) {
+      ar.lastFinalSpokenStep = ar.stepIndex;
+      speakSpanish(`${spokenDist}, ${step.instruction}`);
     }
   }
 
@@ -2146,7 +2347,9 @@
       totalMeters,
       totalMs,
       etaStr,
-      lastSpokenStep: -1
+      navStarted: false,
+      lastSpokenStep: -1,
+      lastFinalSpokenStep: -1
     };
 
     $('routeRemTime').textContent = `${mins} min`;
@@ -2183,7 +2386,7 @@
       state.destMarker = null;
     }
     state.activeRoute = null;
-    setIslandSpeaking(false);
+    stopSpeech();
     $('routeFooter').classList.add('hidden');
     $('mapSearchOverlay').classList.remove('hidden');
     $('mapWeatherHud').classList.remove('shifted-up');
@@ -2490,11 +2693,7 @@
     });
 
     $('btnStartNav').addEventListener('click', () => {
-      applyMapOrientMode('nav3d', true);
-      if (state.activeRoute?.steps?.[0]) {
-        state.activeRoute.lastSpokenStep = 0;
-        speakSpanish(state.activeRoute.steps[0].instruction);
-      }
+      startActiveNavigation(true);
     });
 
     $('btnWindOverlay').addEventListener('click', () => {
@@ -2529,8 +2728,9 @@
       state.voiceEnabled = !state.voiceEnabled;
       $('btnVoiceToggle').classList.toggle('active', state.voiceEnabled);
       if (!state.voiceEnabled) {
-        try { window.speechSynthesis?.cancel(); } catch (_) {}
-        setIslandSpeaking(false);
+        stopSpeech();
+      } else {
+        speakSpanish('Guía por voz activada');
       }
       showFeedback(
         state.voiceEnabled ? 'Voz activada' : 'Silencio',

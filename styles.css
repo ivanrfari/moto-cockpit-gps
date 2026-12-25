@@ -13,50 +13,50 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 
   /* Adaptive Glass Opacity (controlled live via Glass Tint slider) */
-  --glass-alpha: 0.78;
-  --glass-blur: 22px;
+  --glass-alpha: 0.84;
+  --glass-blur: 20px;
 
-  /* OLED Night Surface System */
-  --bg: #000000;
-  --surface: #0c0e13;
-  --surface-grad: linear-gradient(165deg, rgba(26, 30, 40, 0.86) 0%, rgba(12, 14, 19, 0.94) 100%);
-  --surface-2: rgba(255, 255, 255, 0.065);
-  --surface-hover: rgba(255, 255, 255, 0.11);
+  /* High-Contrast Superbike Night Surface System */
+  --bg: #020408;
+  --surface: #0b101b;
+  --surface-grad: linear-gradient(168deg, rgba(24, 34, 52, 0.96) 0%, rgba(10, 14, 24, 0.99) 100%);
+  --surface-2: rgba(255, 255, 255, 0.11);
+  --surface-hover: rgba(255, 255, 255, 0.17);
 
-  --glass-bg: rgba(16, 19, 26, var(--glass-alpha));
-  --glass-border: rgba(255, 255, 255, 0.14);
-  --glass-specular: rgba(255, 255, 255, 0.22);
-  --glass-inner-rim: rgba(255, 255, 255, 0.06);
+  --glass-bg: rgba(8, 12, 22, 0.90);
+  --glass-border: rgba(186, 220, 255, 0.26);
+  --glass-specular: rgba(255, 255, 255, 0.30);
+  --glass-inner-rim: rgba(255, 255, 255, 0.09);
   --glass-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.52),
-    0 2px 6px rgba(0, 0, 0, 0.32);
+    0 12px 32px rgba(0, 0, 0, 0.68),
+    0 2px 8px rgba(0, 0, 0, 0.48);
 
-  --card-border: rgba(255, 255, 255, 0.1);
-  --card-specular: rgba(255, 255, 255, 0.16);
-  --divider: rgba(255, 255, 255, 0.09);
+  --card-border: rgba(148, 197, 255, 0.22);
+  --card-specular: rgba(255, 255, 255, 0.24);
+  --divider: rgba(255, 255, 255, 0.16);
 
-  /* Crisp Typography Palette */
-  --text: #f5f7fa;
-  --text-secondary: #b4c0d2;
-  --muted: #94a3b8;
+  /* Crisp High-Contrast Typography Palette */
+  --text: #ffffff;
+  --text-secondary: #dbe7f5;
+  --muted: #b0c2d9;
 
   /* Semantic Automotive / iOS Accents */
-  --accent: #00d4ff;
+  --accent: #00e5ff;
   --accent-ink: #00131a;
-  --accent-soft: rgba(0, 212, 255, 0.16);
-  --accent-ring: rgba(0, 212, 255, 0.32);
-  --arc-track: rgba(255, 255, 255, 0.1);
-  --nav-green: #30d158;
-  --ok: #30d158;
-  --warn: #ff9f0a;
+  --accent-soft: rgba(0, 229, 255, 0.20);
+  --accent-ring: rgba(0, 229, 255, 0.42);
+  --arc-track: rgba(255, 255, 255, 0.18);
+  --nav-green: #32e262;
+  --ok: #32e262;
+  --warn: #ffaa1d;
   --danger: #ff453a;
-  --placeholder-bg: #07090d;
+  --placeholder-bg: #05080f;
 
-  /* Dynamic Island (Always True OLED Black like iOS Hardware) */
-  --island-bg: #050608;
-  --island-border: rgba(255, 255, 255, 0.14);
-  --island-text: #f8fafc;
-  --island-muted: #94a3b8;
+  /* Dynamic Island (Always True OLED Black with Crisp Rim) */
+  --island-bg: #04060a;
+  --island-border: rgba(255, 255, 255, 0.24);
+  --island-text: #ffffff;
+  --island-muted: #b8c7dc;
 
   --font-display: 'Chakra Petch', sans-serif;
   --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
@@ -64,85 +64,85 @@
 
 /* Adaptive Accent Presets */
 body[data-accent="cyan"] {
-  --accent: #00d4ff;
+  --accent: #00e5ff;
   --accent-ink: #00131a;
-  --accent-soft: rgba(0, 212, 255, 0.16);
-  --accent-ring: rgba(0, 212, 255, 0.34);
+  --accent-soft: rgba(0, 229, 255, 0.20);
+  --accent-ring: rgba(0, 229, 255, 0.42);
 }
 body[data-accent="blue"] {
-  --accent: #0a84ff;
+  --accent: #2997ff;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(10, 132, 255, 0.18);
-  --accent-ring: rgba(10, 132, 255, 0.36);
+  --accent-soft: rgba(41, 151, 255, 0.22);
+  --accent-ring: rgba(41, 151, 255, 0.44);
 }
 body[data-accent="amber"] {
-  --accent: #ff9f0a;
+  --accent: #ffaa1d;
   --accent-ink: #1a0f00;
-  --accent-soft: rgba(255, 159, 10, 0.18);
-  --accent-ring: rgba(255, 159, 10, 0.36);
+  --accent-soft: rgba(255, 170, 29, 0.22);
+  --accent-ring: rgba(255, 170, 29, 0.44);
 }
 body[data-accent="green"] {
-  --accent: #30d158;
+  --accent: #32e262;
   --accent-ink: #001a09;
-  --accent-soft: rgba(48, 209, 88, 0.18);
-  --accent-ring: rgba(48, 209, 88, 0.34);
+  --accent-soft: rgba(50, 226, 98, 0.22);
+  --accent-ring: rgba(50, 226, 98, 0.42);
 }
 
-/* Studio Frosted Day Theme — High Sunlight Contrast for IPS LCD */
+/* Daylight High-Contrast TFT Theme — Engineered for Direct Sunlight on IPS LCD */
 body.theme-day {
-  --bg: #e5ebf3;
+  --bg: #c6d2e1;
   --surface: #ffffff;
-  --surface-grad: linear-gradient(165deg, #ffffff 0%, #f1f5f9 100%);
-  --surface-2: rgba(15, 23, 42, 0.075);
-  --surface-hover: rgba(15, 23, 42, 0.12);
+  --surface-grad: linear-gradient(170deg, #ffffff 0%, #f3f6fb 100%);
+  --surface-2: rgba(15, 23, 42, 0.11);
+  --surface-hover: rgba(15, 23, 42, 0.18);
 
-  --glass-bg: rgba(255, 255, 255, var(--glass-alpha));
-  --glass-border: rgba(15, 23, 42, 0.18);
-  --glass-specular: rgba(255, 255, 255, 0.96);
-  --glass-inner-rim: rgba(255, 255, 255, 0.72);
+  --glass-bg: rgba(255, 255, 255, 0.94);
+  --glass-border: rgba(15, 23, 42, 0.34);
+  --glass-specular: rgba(255, 255, 255, 1);
+  --glass-inner-rim: rgba(255, 255, 255, 0.9);
   --glass-shadow:
-    0 10px 28px rgba(15, 23, 42, 0.16),
-    0 2px 6px rgba(15, 23, 42, 0.08);
+    0 10px 26px rgba(15, 23, 42, 0.24),
+    0 2px 6px rgba(15, 23, 42, 0.14);
 
-  --card-border: rgba(15, 23, 42, 0.15);
-  --card-specular: rgba(255, 255, 255, 0.95);
-  --divider: rgba(15, 23, 42, 0.12);
+  --card-border: rgba(15, 23, 42, 0.28);
+  --card-specular: rgba(255, 255, 255, 1);
+  --divider: rgba(15, 23, 42, 0.20);
 
   --text: #000000;
-  --text-secondary: #1e293b;
-  --muted: #475569;
+  --text-secondary: #0f172a;
+  --muted: #293548;
 
-  --arc-track: rgba(15, 23, 42, 0.12);
-  --nav-green: #15803d;
-  --ok: #15803d;
-  --warn: #b45309;
-  --danger: #dc2626;
-  --placeholder-bg: #dce3ec;
+  --arc-track: rgba(15, 23, 42, 0.19);
+  --nav-green: #0a7a33;
+  --ok: #0a7a33;
+  --warn: #b44d00;
+  --danger: #cc1414;
+  --placeholder-bg: #cdd8e6;
 }
 
 body.theme-day[data-accent="cyan"] {
-  --accent: #007aff;
+  --accent: #0055e5;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(0, 122, 255, 0.14);
-  --accent-ring: rgba(0, 122, 255, 0.3);
+  --accent-soft: rgba(0, 85, 229, 0.16);
+  --accent-ring: rgba(0, 85, 229, 0.36);
 }
 body.theme-day[data-accent="blue"] {
-  --accent: #007aff;
+  --accent: #0055e5;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(0, 122, 255, 0.15);
-  --accent-ring: rgba(0, 122, 255, 0.32);
+  --accent-soft: rgba(0, 85, 229, 0.18);
+  --accent-ring: rgba(0, 85, 229, 0.38);
 }
 body.theme-day[data-accent="amber"] {
-  --accent: #d97706;
+  --accent: #b44d00;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(217, 119, 6, 0.15);
-  --accent-ring: rgba(217, 119, 6, 0.3);
+  --accent-soft: rgba(180, 77, 0, 0.16);
+  --accent-ring: rgba(180, 77, 0, 0.34);
 }
 body.theme-day[data-accent="green"] {
-  --accent: #15803d;
+  --accent: #0a7a33;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(21, 128, 61, 0.15);
-  --accent-ring: rgba(21, 128, 61, 0.3);
+  --accent-soft: rgba(10, 122, 51, 0.16);
+  --accent-ring: rgba(10, 122, 51, 0.34);
 }
 
 /* Base Reset */
@@ -1239,7 +1239,7 @@ body.theme-day .side-feedback-pill {
   height: 100%;
   min-height: 0;
   display: grid;
-  grid-template-rows: 1.6fr 0.74fr auto auto;
+  grid-template-rows: 1.72fr 0.76fr auto auto;
   gap: 7px;
   padding:
     max(6px, env(safe-area-inset-top))
@@ -1383,44 +1383,104 @@ button.tft-card:active {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding-top: 2px;
 }
 .speed-arc {
   width: 100%;
-  max-width: 222px;
+  max-width: 248px;
   max-height: 100%;
   overflow: visible;
 }
-.arc-ticks {
+.arc-bezel {
   fill: none;
   stroke: var(--divider);
-  stroke-width: 13;
-  stroke-dasharray: 1.5 11;
-  opacity: 0.85;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  opacity: 0.78;
+}
+.arc-ticks-group .tick-minor {
+  stroke: var(--divider);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: 0.72;
+}
+.arc-ticks-group .tick-major {
+  stroke: var(--muted);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  opacity: 0.92;
+}
+.arc-ticks-group .tick-lbl {
+  fill: var(--muted);
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: middle;
 }
 .arc-bg {
   fill: none;
   stroke: var(--arc-track);
-  stroke-width: 10;
+  stroke-width: 11;
   stroke-linecap: round;
+}
+.arc-limit-zone {
+  fill: none;
+  stroke: rgba(255, 69, 58, 0.34);
+  stroke-width: 11;
+  stroke-linecap: butt;
+  stroke-dasharray: 0 338;
+  transition: stroke-dasharray 0.25s var(--ease-out), stroke-dashoffset 0.25s var(--ease-out);
+}
+body.theme-day .arc-limit-zone {
+  stroke: rgba(204, 20, 20, 0.28);
+}
+.arc-glow {
+  fill: none;
+  stroke: url(#speedGrad);
+  stroke-width: 16;
+  stroke-linecap: round;
+  stroke-dasharray: 337.9;
+  stroke-dashoffset: 337.9;
+  opacity: 0.34;
+  filter: url(#speedGlowFilter);
+  transition: stroke-dashoffset 0.12s linear;
+}
+body.theme-day .arc-glow {
+  opacity: 0.14;
 }
 .arc-fill {
   fill: none;
   stroke: url(#speedGrad);
-  stroke-width: 10;
+  stroke-width: 11;
   stroke-linecap: round;
-  stroke-dasharray: 270.2;
-  stroke-dashoffset: 270.2;
+  stroke-dasharray: 337.9;
+  stroke-dashoffset: 337.9;
   transition: stroke-dashoffset 0.12s linear;
 }
 .arc-limit-tick {
   stroke: var(--warn);
-  stroke-width: 3;
+  stroke-width: 3.4;
   stroke-linecap: round;
   transition: stroke 0.2s var(--ease-out);
 }
 .card-speed-hero.speed-danger .arc-limit-tick {
   stroke: var(--danger);
 }
+.arc-tip-dot {
+  fill: #ffffff;
+  stroke: var(--accent);
+  stroke-width: 3;
+  filter: drop-shadow(0 0 6px var(--accent));
+  transition: stroke 0.2s var(--ease-out);
+}
+body.theme-day .arc-tip-dot {
+  fill: #ffffff;
+  stroke: var(--accent);
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.35));
+}
+.card-speed-hero.speed-warn .arc-tip-dot { stroke: var(--warn); }
+.card-speed-hero.speed-danger .arc-tip-dot { stroke: var(--danger); }
 
 /* Flanking micro-telemetry chips (zero vertical cost, glove-friendly) */
 .speed-flank-chip {
@@ -1433,91 +1493,107 @@ button.tft-card:active {
   justify-content: center;
   min-width: 48px;
   padding: 4px 8px;
-  border-radius: 12px;
-  border: 1px solid var(--divider);
+  border-radius: 13px;
+  border: 1.5px solid var(--card-border);
   background: var(--surface-2);
   color: var(--text);
-  line-height: 1.1;
+  line-height: 1.08;
+  box-shadow: inset 0 1px 0 var(--card-specular);
   transition:
     transform 0.24s var(--spring-control),
     background-color 0.2s var(--ease-out),
     border-color 0.2s var(--ease-out);
 }
-.speed-flank-chip.left { left: 0; cursor: pointer; }
+.speed-flank-chip.left {
+  left: 0;
+  cursor: pointer;
+  border-color: rgba(255, 69, 58, 0.45);
+}
+body.theme-day .speed-flank-chip.left {
+  border-color: rgba(204, 20, 20, 0.55);
+  background: rgba(255, 255, 255, 0.9);
+}
 .speed-flank-chip.right { right: 0; }
 .speed-flank-chip.left:hover { background: var(--surface-hover); }
 .speed-flank-chip.left:active { transform: scale(0.93); }
 .speed-flank-chip.chip-eta {
-  border-color: rgba(48, 209, 88, 0.42);
-  background: rgba(48, 209, 88, 0.14);
+  border-color: rgba(50, 226, 98, 0.55);
+  background: rgba(50, 226, 98, 0.16);
 }
 .speed-flank-chip.chip-eta .sf-val { color: var(--ok); }
 .speed-flank-chip.chip-cold {
-  border-color: rgba(0, 212, 255, 0.45);
-  background: rgba(0, 212, 255, 0.14);
+  border-color: rgba(0, 229, 255, 0.52);
+  background: rgba(0, 229, 255, 0.16);
 }
 .speed-flank-chip.chip-cold .sf-val { color: var(--accent); }
 .speed-flank-chip.chip-warm {
-  border-color: rgba(255, 159, 10, 0.45);
-  background: rgba(255, 159, 10, 0.14);
+  border-color: rgba(255, 170, 29, 0.55);
+  background: rgba(255, 170, 29, 0.16);
 }
 .speed-flank-chip.chip-warm .sf-val { color: var(--warn); }
 .speed-flank-chip.chip-hot {
-  border-color: rgba(255, 69, 58, 0.55);
-  background: rgba(255, 69, 58, 0.18);
+  border-color: rgba(255, 69, 58, 0.68);
+  background: rgba(255, 69, 58, 0.20);
 }
 .speed-flank-chip.chip-hot .sf-val { color: var(--danger); }
 .card-speed-hero.speed-warn .speed-flank-chip.left {
-  border-color: rgba(255, 159, 10, 0.55);
-  background: rgba(255, 159, 10, 0.15);
+  border-color: rgba(255, 170, 29, 0.72);
+  background: rgba(255, 170, 29, 0.18);
 }
 .card-speed-hero.speed-warn .speed-flank-chip.left .sf-val { color: var(--warn); }
 .card-speed-hero.speed-danger .speed-flank-chip.left {
-  border-color: rgba(255, 69, 58, 0.65);
-  background: rgba(255, 69, 58, 0.18);
+  border-color: rgba(255, 69, 58, 0.85);
+  background: rgba(255, 69, 58, 0.24);
 }
 .card-speed-hero.speed-danger .speed-flank-chip.left .sf-val { color: var(--danger); }
 
 .sf-lbl {
-  font-size: 0.54rem;
+  font-size: 0.55rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--muted);
 }
 .sf-val {
   font-family: var(--font-display);
-  font-size: 0.84rem;
+  font-size: 0.86rem;
   font-weight: 700;
   margin-top: 1px;
 }
 
 .speed-center {
   position: absolute;
-  top: 56%;
+  top: 61%;
   left: 50%;
-  transform: translate(-50%, -45%);
+  transform: translate(-50%, -46%);
   text-align: center;
 }
 .speed-num {
   font-family: var(--font-display);
-  font-size: 3.65rem;
+  font-size: 3.9rem;
   font-weight: 700;
   line-height: 0.82;
   letter-spacing: -0.03em;
   display: block;
+  text-shadow: 0 2px 18px rgba(0, 229, 255, 0.18);
   transition: font-size 0.3s var(--spring-control), color 0.25s var(--ease-out);
 }
+body.theme-day .speed-num {
+  text-shadow: none;
+}
 .speed-unit {
-  font-size: 0.68rem;
-  font-weight: 700;
-  color: var(--muted);
-  letter-spacing: 0.12em;
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  display: block;
-  margin-top: 4px;
+  display: inline-block;
+  margin-top: 5px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
 }
 
-/* FUEL RANGE BAR */
+/* FUEL RANGE BAR (Segmented Moto TFT Gauge) */
 .fuel-bar-wrap {
   display: flex;
   flex-direction: column;
@@ -1539,30 +1615,46 @@ button.tft-card:active {
   justify-content: space-between;
   align-items: center;
   width: 100%;
-  font-size: 0.64rem;
+  font-size: 0.65rem;
   font-weight: 700;
 }
 .fuel-lbl {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--muted);
+  color: var(--text-secondary);
   letter-spacing: 0.07em;
 }
 .fuel-lbl svg { width: 12px; height: 12px; color: var(--accent); }
-.fuel-val { font-family: var(--font-display); font-size: 0.8rem; color: var(--text); }
+.fuel-val { font-family: var(--font-display); font-size: 0.84rem; font-weight: 700; color: var(--text); }
 
 .fuel-track {
+  position: relative;
   width: 100%;
-  height: 6px;
+  height: 7px;
   border-radius: 999px;
   background: var(--surface-2);
   overflow: hidden;
+  border: 1px solid var(--divider);
+}
+.fuel-track::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to right,
+    transparent 0,
+    transparent calc(25% - 1.5px),
+    var(--bg) calc(25% - 1.5px),
+    var(--bg) 25%
+  );
+  opacity: 0.72;
 }
 .fuel-fill {
   height: 100%;
   border-radius: 999px;
-  background: var(--ok);
+  background: linear-gradient(90deg, var(--accent) 0%, var(--ok) 100%);
   transition: width 0.4s var(--ease-out), background-color 0.3s var(--ease-out);
 }
 .fuel-bar-wrap.fuel-warn .fuel-fill { background: var(--warn); }
@@ -2192,16 +2284,16 @@ button.tft-card:active {
       0;
   }
   .mid-pair { gap: 6px; }
-  .speed-arc { max-width: 152px; }
-  .speed-num { font-size: 2.85rem; }
-  body.riding-mode .speed-num { font-size: 3.45rem; }
+  .speed-arc { max-width: 186px; }
+  .speed-num { font-size: 3.15rem; }
+  body.riding-mode .speed-num { font-size: 3.7rem; }
   body.riding-mode .lean-readout,
   body.riding-mode .alt-readout { font-size: 1.5rem; }
   body.riding-mode .trip-val { font-size: 1.15rem; }
   body.riding-mode .nav-step-dist { font-size: 1.38rem; }
   .speed-flank-chip { min-width: 44px; padding: 3px 6px; border-radius: 10px; }
-  .sf-val { font-size: 0.76rem; }
-  .lean-readout, .alt-readout { font-size: 1.3rem; }
+  .sf-val { font-size: 0.78rem; }
+  .lean-readout, .alt-readout { font-size: 1.34rem; }
   .mwh-radar { width: 44px; height: 44px; }
   .map-weather-hud { padding: 6px 11px 6px 7px; border-radius: 16px; }
   .map-fab, .zoom-btn { width: 40px; height: 37px; }
@@ -2213,6 +2305,80 @@ button.tft-card:active {
   .setup-icon { width: 32px; height: 32px; margin-bottom: 6px; border-radius: 10px; }
   .setup-desc { font-size: 0.72rem; margin-bottom: 10px; line-height: 1.38; }
   .btn-primary { height: 38px; font-size: 0.8rem; }
+}
+
+/* ==========================================================================
+   HIGH-CONTRAST MOTORCYCLE RIDING POLISH (DAY + NIGHT)
+   ========================================================================== */
+body.theme-day .tft-card {
+  border-width: 1.5px;
+  border-color: rgba(15, 23, 42, 0.28);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 4px 14px rgba(15, 23, 42, 0.14);
+}
+body.theme-day .glass-surface {
+  border-width: 1.5px;
+  border-color: rgba(15, 23, 42, 0.34);
+}
+body.theme-day .map-fab,
+body.theme-day .zoom-btn,
+body.theme-day .poi-chip,
+body.theme-day .q-btn {
+  color: #000000;
+  font-weight: 700;
+}
+body.theme-day .map-fab.active {
+  background: rgba(0, 85, 229, 0.18);
+  border-color: #0055e5;
+  color: #0047c2;
+}
+body.theme-day #btnRadars.active {
+  background: rgba(204, 20, 20, 0.16);
+  border-color: #cc1414;
+  color: #b91c1c;
+}
+body.theme-day .wind-badge.crosswind {
+  background: rgba(180, 77, 0, 0.18);
+  color: #9a3412;
+  border: 1px solid rgba(180, 77, 0, 0.4);
+}
+body.theme-day .wind-badge.headwind {
+  background: rgba(204, 20, 20, 0.16);
+  color: #991b1b;
+  border: 1px solid rgba(204, 20, 20, 0.4);
+}
+body.theme-day .wind-badge.tailwind {
+  background: rgba(10, 122, 51, 0.16);
+  color: #14532d;
+  border: 1px solid rgba(10, 122, 51, 0.4);
+}
+body.theme-day .mwh-chill {
+  color: #1e293b;
+  font-weight: 700;
+}
+body.theme-day .q-btn.sos-btn {
+  background: rgba(204, 20, 20, 0.14);
+  border-color: rgba(204, 20, 20, 0.48);
+  color: #b91c1c;
+}
+
+body.theme-night .tft-card {
+  border-color: rgba(148, 197, 255, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 8px 24px rgba(0, 0, 0, 0.52);
+}
+body.theme-night .micro-lbl,
+body.theme-night .sf-lbl,
+body.theme-night .trip-sub,
+body.theme-night .alt-sub,
+body.theme-night .mwh-sub {
+  color: #b8cae0;
+}
+body.theme-night .map-weather-hud {
+  background: rgba(6, 10, 18, 0.92);
+  border-color: rgba(186, 220, 255, 0.28);
 }
 
 /* ==========================================================================
