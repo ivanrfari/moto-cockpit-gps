@@ -1,15 +1,14 @@
-// MotoCockpit Pro TFT v15 — Liquid Glass + Bulletproof Search, Turn-by-Turn & Wind/Heading Fusion
-// - Unclipped Liquid Glass Search & POI Engine: Google Places v1 REST + Photon/Overpass automatic fallback
-// - Turn-by-Turn Navigation Engine: Google Routes v2 REST (TWO_WHEELER -> DRIVE) + OSRM Spanish fallback
-// - Precision Heading & Wind Orientation: 3D tilt-compensated compass (for phones with magnetometer) +
-//   high-sensitivity GPS displacement heading (for Moto G05 without magnetometer/gyro) + live map heading sync
-// - Cached last location weather preload so wind radar & streamlines activate immediately
+// MotoCockpit Pro TFT v18 — 100% OpenStreetMap (MapLibre GL JS) + OSM Speed Camera Radars
+// - Zero API Keys: MapLibre GL JS vector maps (OpenFreeMap Dark/Liberty + Carto fallback + Esri Satellite Hybrid)
+// - Search & POI Engine: Photon + Nominatim fallback + multi-mirror Overpass POI search (Nafta/Café/Taller)
+// - Turn-by-Turn Navigation Engine: OSRM Spanish turn-by-turn routing with 2-line glanceable banners
+// - OSM Speed Cameras (Radares): multi-mirror Overpass highway=speed_camera layer + local cache + Dynamic Island & voice alerts
+// - Precision Heading & Wind Orientation: 3D tilt-compensated compass + Moto G05 GPS displacement heading
 
 (() => {
   'use strict';
 
   const STORAGE_KEYS = {
-    API_KEY: 'moto_gmaps_key',
     UNIT: 'moto_speed_unit',
     HEADING_MODE: 'moto_heading_mode',
     MAP_ORIENT: 'moto_map_orient',
@@ -24,7 +23,9 @@
     GLASS_TINT: 'moto_glass_tint',
     ACCENT: 'moto_accent',
     REDUCED_MOTION: 'moto_reduced_motion',
-    LAST_POS: 'moto_last_pos'
+    LAST_POS: 'moto_last_pos',
+    RADARS_ENABLED: 'moto_radars_enabled',
+    RADAR_CACHE: 'moto_radar_cache'
   };
 
   const ICONS = {
@@ -36,8 +37,15 @@
     nav: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>',
     wind: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/></svg>',
     fuel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M15 10h2a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2v0a2 2 0 0 0 2-2V9.8a2 2 0 0 0-.6-1.4L19 5"/><path d="M6 10h6"/></svg>',
+    radar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
     sos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
   };
+
+  const OVERPASS_MIRRORS = [
+    'https://overpass.private.coffee/api/interpreter',
+    'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+    'https://overpass-api.de/api/interpreter'
+  ];
 
   function detectSensorCaps() {
     if (window.AndroidCockpit && typeof window.AndroidCockpit.getSensorCaps === 'function') {
@@ -59,18 +67,28 @@
     return null;
   }
 
-  const DEFAULT_API_KEY = 'AIzaSyDHAvZiSjX-5-fOo8U00-wiYuCFT119bTU';
+  function loadCachedRadars() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.RADAR_CACHE);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.items)) return parsed.items;
+      }
+    } catch (_) {}
+    return [];
+  }
+
   const sensorCaps = detectSensorCaps();
   const savedLastPos = loadLastPos();
 
   const state = {
-    apiKey: localStorage.getItem(STORAGE_KEYS.API_KEY) || DEFAULT_API_KEY,
     unit: localStorage.getItem(STORAGE_KEYS.UNIT) || 'kmh',
     headingMode: localStorage.getItem(STORAGE_KEYS.HEADING_MODE) || 'auto',
     mapOrientMode: localStorage.getItem(STORAGE_KEYS.MAP_ORIENT) || 'heading2d',
     speedLimit: Number(localStorage.getItem(STORAGE_KEYS.SPEED_LIMIT) || 110),
     fuelRangeKm: Number(localStorage.getItem(STORAGE_KEYS.FUEL_RANGE) || 260),
     autoRideMode: localStorage.getItem(STORAGE_KEYS.AUTO_RIDE) !== 'false',
+    radarsEnabled: localStorage.getItem(STORAGE_KEYS.RADARS_ENABLED) !== 'false',
     odoKm: Number(localStorage.getItem(STORAGE_KEYS.ODO) || 0),
     tripA: loadTrip(STORAGE_KEYS.TRIP_A),
     tripB: loadTrip(STORAGE_KEYS.TRIP_B),
@@ -132,16 +150,23 @@
     lastWeatherFetch: 0,
     lastElevFetch: 0,
 
+    // OSM Speed Cameras / Radars state
+    radars: loadCachedRadars(),
+    lastRadarFetchCenter: null,
+    lastRadarFetchTime: 0,
+    radarFetching: false,
+    activeRadarAlert: null,
+    radarSpokenAt: {},
+
+    // MapLibre GL JS Map state
     map: null,
     motoMarker: null,
-    trafficLayer: null,
-    trafficEnabled: false,
     mapTypeSatellite: false,
-    routePolylines: [],
+    styleFallbackActive: false,
+    activeRouteGeoJson: null,
     poiMarkers: [],
     destMarker: null,
     mapsLoaded: false,
-    mapsBootstrapped: false,
 
     activeRoute: null,
     wakeLock: null
@@ -179,7 +204,9 @@
     if (state.lat !== null && state.lng !== null) return { lat: state.lat, lng: state.lng };
     if (state.map) {
       const c = state.map.getCenter();
-      if (c) return { lat: c.lat(), lng: c.lng() };
+      if (c && typeof c.lat === 'number' && typeof c.lng === 'number') {
+        return { lat: c.lat, lng: c.lng };
+      }
     }
     return state.fallbackCenter;
   }
@@ -241,6 +268,9 @@
     const compact = island?.querySelector('.island-compact');
     const nav = $('navTurnCard');
     const chip = $('islandAlertChip');
+    const navRadar = $('navRadarStrip');
+    const navRadarText = $('navRadarText');
+    const navRadarLimit = $('navRadarLimit');
     if (!island) return;
 
     const navActive = Boolean(state.activeRoute);
@@ -253,6 +283,8 @@
       const factor = state.unit === 'mph' ? 0.621371 : 1;
       const limitLabel = Math.round(state.speedLimit * factor);
       alertInfo = { text: `LÍMITE ${limitLabel}`, level: 'danger' };
+    } else if (state.activeRadarAlert) {
+      alertInfo = { text: state.activeRadarAlert.text, level: state.activeRadarAlert.level };
     } else if (state.hazardState) {
       alertInfo = state.hazardState;
     }
@@ -266,6 +298,27 @@
       }
     } else if (chip) {
       chip.classList.add('hidden');
+    }
+
+    // Show dedicated radar strip beneath Turn-by-Turn card while navigating
+    if (navRadar) {
+      if (navActive && state.activeRadarAlert) {
+        navRadar.classList.remove('hidden');
+        navRadar.classList.toggle('radar-danger', state.activeRadarAlert.level === 'danger');
+        if (navRadarText) {
+          navRadarText.textContent = `RADAR A ${state.activeRadarAlert.distM} m`;
+        }
+        if (navRadarLimit) {
+          if (state.activeRadarAlert.maxspeed) {
+            navRadarLimit.textContent = String(state.activeRadarAlert.maxspeed);
+            navRadarLimit.classList.remove('hidden');
+          } else {
+            navRadarLimit.classList.add('hidden');
+          }
+        }
+      } else {
+        navRadar.classList.add('hidden');
+      }
     }
   }
 
@@ -338,7 +391,7 @@
     }
   }
 
-  // Dual-engine destination search: Google Places Text Search v1 -> Photon OSM fallback
+  // 100% OpenStreetMap destination search: Photon (fast geo-biased) -> Nominatim fallback
   async function searchPlacesByQuery(query, autoSelectTop = false) {
     const clean = (query || '').trim();
     if (clean.length < 2) {
@@ -356,73 +409,58 @@
     const center = getActiveCenter();
     let results = [];
 
-    // 1. Primary: Google Places API v1 Text Search
-    if (state.apiKey) {
-      try {
-        const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Goog-Api-Key': state.apiKey,
-            'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.location'
-          },
-          body: JSON.stringify({
-            textQuery: clean,
-            languageCode: 'es',
-            maxResultCount: 5,
-            locationBias: {
-              circle: {
-                center: { latitude: center.lat, longitude: center.lng },
-                radius: 25000.0
-              }
-            }
-          })
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data.places) && data.places.length) {
-            results = data.places
-              .filter((p) => p.location && typeof p.location.latitude === 'number')
-              .map((p) => ({
-                name: p.displayName?.text || p.formattedAddress || clean,
-                address: p.formattedAddress || '',
-                lat: p.location.latitude,
-                lng: p.location.longitude
-              }));
-          }
+    // 1. Primary: Photon (OpenStreetMap, fast autocomplete biased near bike)
+    try {
+      const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(clean)}&lat=${center.lat.toFixed(5)}&lon=${center.lng.toFixed(5)}&limit=6`;
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.features)) {
+          results = data.features
+            .filter((f) => Array.isArray(f.geometry?.coordinates))
+            .map((f) => {
+              const pr = f.properties || {};
+              const streetFull = [pr.street, pr.housenumber].filter(Boolean).join(' ');
+              const title = pr.name || streetFull || clean;
+              const addr = [pr.name ? streetFull : '', pr.district || pr.locality, pr.city, pr.state]
+                .filter(Boolean)
+                .join(', ');
+              return {
+                name: title,
+                address: addr || pr.country || '',
+                lat: f.geometry.coordinates[1],
+                lng: f.geometry.coordinates[0]
+              };
+            });
         }
-      } catch (err) {
-        console.warn('Google Places search fallback:', err);
       }
+    } catch (err) {
+      console.warn('Photon search error:', err);
     }
 
-    // 2. Automatic Fallback: Photon (OpenStreetMap, zero key needed)
+    // 2. Automatic Fallback: Nominatim OpenStreetMap (great for exact street addresses & numbers)
     if (!results.length) {
       try {
-        const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(clean)}&lat=${center.lat.toFixed(5)}&lon=${center.lng.toFixed(5)}&limit=5`;
+        const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(clean)}&limit=6&addressdetails=1&accept-language=es`;
         const res = await fetch(url);
         if (res.ok) {
           const data = await res.json();
-          if (Array.isArray(data.features)) {
-            results = data.features
-              .filter((f) => Array.isArray(f.geometry?.coordinates))
-              .map((f) => {
-                const pr = f.properties || {};
-                const title = pr.name || [pr.street, pr.housenumber].filter(Boolean).join(' ') || clean;
-                const addr = [pr.street, pr.district || pr.locality, pr.city, pr.state]
-                  .filter(Boolean)
-                  .join(', ');
+          if (Array.isArray(data)) {
+            results = data
+              .filter((item) => item.lat && item.lon)
+              .map((item) => {
+                const parts = String(item.display_name || '').split(',').map((s) => s.trim());
                 return {
-                  name: title,
-                  address: addr || pr.country || '',
-                  lat: f.geometry.coordinates[1],
-                  lng: f.geometry.coordinates[0]
+                  name: item.name || parts[0] || clean,
+                  address: parts.slice(1, 4).join(', '),
+                  lat: Number(item.lat),
+                  lng: Number(item.lon)
                 };
               });
           }
         }
       } catch (err) {
-        console.warn('Photon search error:', err);
+        console.warn('Nominatim search error:', err);
       }
     }
 
@@ -435,7 +473,7 @@
       return;
     }
 
-    renderSearchResults(results, 'Destinos sugeridos');
+    renderSearchResults(results, 'Destinos OpenStreetMap');
   }
 
   // ---------------- ADAPTIVE LIQUID GLASS TINT, ACCENT & MOTION ----------------
@@ -505,14 +543,6 @@
       window.speechSynthesis.speak(u);
     } catch (_) {}
   }
-
-  window.gm_authFailure = () => {
-    state.mapsLoaded = false;
-    $('mapPlaceholder').classList.remove('hidden');
-    $('mapErrorText').innerHTML =
-      '<strong>Google Maps rechazó la API Key.</strong> Verificá que <em>Maps JavaScript API</em> esté activa o usá una Maps Demo Key.';
-    showFeedback('API Key rechazada', 'Verificá Google Maps JS API', 'danger', 'warn');
-  };
 
   // ---------------- CLOCK, SUNSET COUNTDOWN, BATTERY & SILENT WAKE LOCK ----------------
   function updateSunsetBadge() {
@@ -725,9 +755,13 @@
     renderTelemetry();
     updateMapPosition();
     updateActiveNavigation();
+    evaluateRadarProximity();
 
     if (now - state.lastWeatherFetch > 180000) {
       fetchWeather(latitude, longitude);
+    }
+    if (state.radarsEnabled) {
+      fetchSpeedCameras(latitude, longitude, false);
     }
   }
 
@@ -1097,8 +1131,8 @@
 
   function getWindBlowingToCanvasDeg() {
     if (!state.weather) return 0;
-    const mapHeading = state.mapsLoaded && state.map
-      ? normalizeDeg(state.map.getHeading() || 0)
+    const mapHeading = state.mapsLoaded && state.map && typeof state.map.getBearing === 'function'
+      ? normalizeDeg(state.map.getBearing() || 0)
       : (isMapHeadingUp() ? state.displayHeadingDeg : 0);
     return normalizeDeg(state.weather.wind_direction_10m + 180 - mapHeading);
   }
@@ -1209,7 +1243,7 @@
     if (force || (delta >= 1.0 && now - state.lastMapHeadingTime >= 110)) {
       state.lastMapHeadingApplied = state.displayHeadingDeg;
       state.lastMapHeadingTime = now;
-      state.map.setHeading(state.displayHeadingDeg);
+      state.map.setBearing(state.displayHeadingDeg);
     }
   }
 
@@ -1407,129 +1441,445 @@
     el.addEventListener('pointercancel', cancel);
   }
 
-  // ---------------- GOOGLE MAPS BOOTSTRAP + POLYLINE DECODER + ROUTING ----------------
-  function decodePolyline(encoded) {
-    const path = [];
-    let index = 0;
-    let lat = 0;
-    let lng = 0;
-    while (index < encoded.length) {
-      let b, shift = 0, result = 0;
-      do {
-        b = encoded.charCodeAt(index++) - 63;
-        result |= (b & 0x1f) << shift;
-        shift += 5;
-      } while (b >= 0x20);
-      lat += result & 1 ? ~(result >> 1) : result >> 1;
-
-      shift = 0;
-      result = 0;
-      do {
-        b = encoded.charCodeAt(index++) - 63;
-        result |= (b & 0x1f) << shift;
-        shift += 5;
-      } while (b >= 0x20);
-      lng += result & 1 ? ~(result >> 1) : result >> 1;
-
-      path.push({ lat: lat / 1e5, lng: lng / 1e5 });
+  // ---------------- OPENSTREETMAP + MAPLIBRE GL JS ENGINE (ZERO API KEYS) ----------------
+  async function queryOverpass(ql, timeoutMs = 9500) {
+    for (const mirror of OVERPASS_MIRRORS) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        const res = await fetch(mirror, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          body: 'data=' + encodeURIComponent(ql),
+          signal: ctrl.signal
+        });
+        clearTimeout(timer);
+        if (!res.ok) continue;
+        const text = await res.text();
+        if (!text || text.trim()[0] !== '{') continue;
+        const data = JSON.parse(text);
+        if (data && Array.isArray(data.elements)) return data;
+      } catch (_) {
+        clearTimeout(timer);
+      }
     }
-    return path;
+    return null;
   }
 
-  function bootstrapGoogleMaps(apiKey) {
-    if (state.mapsBootstrapped) return;
-    state.mapsBootstrapped = true;
-    ((g) => {
-      var h, a, k, p = 'The Google Maps JavaScript API', c = 'google', l = 'importLibrary', q = '__ib__', m = document, b = window;
-      b = b[c] || (b[c] = {});
-      var d = b.maps || (b.maps = {}), r = new Set(), e = new URLSearchParams(),
-        u = () =>
-          h ||
-          (h = new Promise(async (f, n) => {
-            await (a = m.createElement('script'));
-            e.set('libraries', [...r] + '');
-            for (k in g) e.set(k.replace(/[A-Z]/g, (t) => '_' + t[0].toLowerCase()), g[k]);
-            e.set('callback', c + '.maps.' + q);
-            a.src = `https://maps.${c}apis.com/maps/api/js?` + e;
-            d[q] = f;
-            a.onerror = () => (h = n(Error(p + ' no pudo cargar.')));
-            a.nonce = m.querySelector('script[nonce]')?.nonce || '';
-            m.head.append(a);
-          }));
-      d[l] ? console.warn(p + ' only loads once.') : (d[l] = (f, ...n) => r.add(f) && u().then(() => d[l](f, ...n)));
-    })({
-      key: apiKey,
-      v: 'weekly',
-      language: 'es'
+  function ensureMapLibreLoaded() {
+    if (window.maplibregl) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js';
+      s.onload = () => (window.maplibregl ? resolve() : reject(new Error('MapLibre no inicializó')));
+      s.onerror = () => reject(new Error('No se pudo cargar MapLibre GL JS'));
+      document.head.appendChild(s);
     });
   }
 
-  async function mountMapInstance() {
-    const { Map } = await google.maps.importLibrary('maps');
-    const center = getActiveCenter();
-    const zoom = state.map?.getZoom() || 16;
+  function buildSatelliteHybridStyle() {
+    return {
+      version: 8,
+      glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+      sources: {
+        esriSat: {
+          type: 'raster',
+          tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+          tileSize: 256,
+          maxzoom: 19,
+          attribution: '© Esri · © OpenStreetMap'
+        },
+        cartoLabels: {
+          type: 'raster',
+          tiles: ['https://a.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}@2x.png'],
+          tileSize: 256,
+          maxzoom: 19
+        }
+      },
+      layers: [
+        { id: 'esri-sat', type: 'raster', source: 'esriSat' },
+        { id: 'carto-labels', type: 'raster', source: 'cartoLabels' }
+      ]
+    };
+  }
 
-    state.map = new Map($('mapContainer'), {
-      center,
-      zoom,
-      renderingType: 'VECTOR',
-      mapId: 'DEMO_MAP_ID',
-      internalUsageAttributionIds: ['gmp_git_agentskills_v1'],
-      disableDefaultUI: true,
-      gestureHandling: 'greedy',
-      colorScheme: state.theme === 'night' ? 'DARK' : 'LIGHT',
-      mapTypeId: state.mapTypeSatellite ? 'hybrid' : 'roadmap'
-    });
+  function getMapStyle() {
+    if (state.mapTypeSatellite) return buildSatelliteHybridStyle();
+    if (state.styleFallbackActive) {
+      return state.theme === 'day'
+        ? 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json'
+        : 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
+    }
+    return state.theme === 'day'
+      ? 'https://tiles.openfreemap.org/styles/liberty'
+      : 'https://tiles.openfreemap.org/styles/dark';
+  }
 
-    $('mapPlaceholder').classList.add('hidden');
-    state.trafficLayer = new google.maps.TrafficLayer();
-    if (state.trafficEnabled) state.trafficLayer.setMap(state.map);
+  function getActiveStyleFont() {
+    try {
+      const st = state.map?.getStyle();
+      const glyphs = String(st?.glyphs || '');
+      if (glyphs.includes('cartocdn')) return ['Open Sans Bold'];
+    } catch (_) {}
+    return ['Noto Sans Bold'];
+  }
 
-    // Pause follow mode when rider drags the map manually; dismiss results dropdown on tap
-    state.map.addListener('dragstart', () => {
-      if (state.followMoto) {
-        state.followMoto = false;
-        $('btnRecenter').classList.remove('active');
+  function buildRadarsGeoJson() {
+    return {
+      type: 'FeatureCollection',
+      features: (state.radars || []).map((r) => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [r.lng, r.lat] },
+        properties: {
+          id: r.id,
+          maxspeed: r.maxspeed || 0,
+          hasLimit: Boolean(r.maxspeed),
+          label: r.maxspeed ? String(r.maxspeed) : 'R',
+          name: r.name || ''
+        }
+      }))
+    };
+  }
+
+  function applyMapStyle(style) {
+    if (!state.map) return;
+    state.map.setStyle(style, { diff: false });
+    state.map.once('style.load', () => ensureCustomMapLayers());
+    state.map.once('idle', () => {
+      if (state.map && (!state.map.getSource('route-source') || !state.map.getSource('radars-source'))) {
+        ensureCustomMapLayers();
       }
     });
-    state.map.addListener('click', () => {
-      if (state.searchResults.length) hideSearchResults();
-    });
-
-    try {
-      const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
-      const motoPin = document.createElement('div');
-      motoPin.id = 'motoNavArrow';
-      motoPin.innerHTML = `
-        <div style="width:34px;height:34px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 2px 8px rgba(0,212,255,0.65));">
-          <svg viewBox="0 0 32 32" width="32" height="32">
-            <polygon points="16,2 28,28 16,22 4,28" fill="#00d4ff" stroke="#000" stroke-width="2.2" stroke-linejoin="round"/>
-          </svg>
-        </div>`;
-      state.motoMarker = new AdvancedMarkerElement({
-        map: state.map,
-        position: center,
-        content: motoPin,
-        title: 'Mi Moto'
-      });
-    } catch (err) {
-      console.warn('Marker error:', err);
-    }
-
-    if (state.routePolylines.length) {
-      state.routePolylines.forEach((p) => p.setMap(state.map));
-    }
-    if (state.destMarker) state.destMarker.map = state.map;
-
-    applyMapOrientMode(state.mapOrientMode, false);
   }
 
-  async function loadGoogleMaps() {
-    if (!state.apiKey || state.mapsLoaded) return;
-    bootstrapGoogleMaps(state.apiKey);
-    await mountMapInstance();
-    state.mapsLoaded = true;
-    showFeedback('Google Maps activo', 'Búsqueda y navegación listas', 'ok', 'nav');
+  function ensureCustomMapLayers() {
+    const map = state.map;
+    if (!map) return;
+
+    try {
+      // 1. Active Route GeoJSON source + high-contrast dual-stroke layers
+      const routeData = state.activeRouteGeoJson || { type: 'FeatureCollection', features: [] };
+      if (!map.getSource('route-source')) {
+        map.addSource('route-source', { type: 'geojson', data: routeData });
+      } else {
+        map.getSource('route-source').setData(routeData);
+      }
+
+      if (!map.getLayer('route-casing')) {
+        map.addLayer({
+          id: 'route-casing',
+          type: 'line',
+          source: 'route-source',
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: { 'line-color': '#04131c', 'line-width': 10, 'line-opacity': 0.82 }
+        });
+      }
+      if (!map.getLayer('route-line')) {
+        map.addLayer({
+          id: 'route-line',
+          type: 'line',
+          source: 'route-source',
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: { 'line-color': '#00d4ff', 'line-width': 5.8, 'line-opacity': 0.96 }
+        });
+      }
+
+      // 2. OSM Speed Cameras / Radars GeoJSON source + 60fps GPU layers
+      const radarData = buildRadarsGeoJson();
+      if (!map.getSource('radars-source')) {
+        map.addSource('radars-source', { type: 'geojson', data: radarData });
+      } else {
+        map.getSource('radars-source').setData(radarData);
+      }
+
+      const vis = state.radarsEnabled ? 'visible' : 'none';
+      if (!map.getLayer('radars-halo')) {
+        map.addLayer({
+          id: 'radars-halo',
+          type: 'circle',
+          source: 'radars-source',
+          layout: { visibility: vis },
+          paint: {
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 10, 14, 15, 17, 19],
+            'circle-color': 'rgba(255, 59, 48, 0.28)',
+            'circle-blur': 0.35
+          }
+        });
+      }
+      if (!map.getLayer('radars-circle')) {
+        map.addLayer({
+          id: 'radars-circle',
+          type: 'circle',
+          source: 'radars-source',
+          layout: { visibility: vis },
+          paint: {
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 7, 14, 10.5, 17, 13],
+            'circle-color': ['case', ['get', 'hasLimit'], '#ffffff', '#ff3b30'],
+            'circle-stroke-color': ['case', ['get', 'hasLimit'], '#ff3b30', '#ffffff'],
+            'circle-stroke-width': ['case', ['get', 'hasLimit'], 3.2, 2.2]
+          }
+        });
+      }
+      if (!map.getLayer('radars-label')) {
+        map.addLayer({
+          id: 'radars-label',
+          type: 'symbol',
+          source: 'radars-source',
+          layout: {
+            visibility: vis,
+            'text-field': ['get', 'label'],
+            'text-font': getActiveStyleFont(),
+            'text-size': ['interpolate', ['linear'], ['zoom'], 11, 8.5, 15, 10.5, 17, 12],
+            'text-allow-overlap': true,
+            'text-ignore-placement': true
+          },
+          paint: {
+            'text-color': ['case', ['get', 'hasLimit'], '#0a0a0a', '#ffffff']
+          }
+        });
+      }
+    } catch (_) {
+      // Style still transitioning; styledata / style.load will re-invoke cleanly
+    }
+  }
+
+  function syncRadarsLayer() {
+    const map = state.map;
+    if (!map || !map.isStyleLoaded()) return;
+    if (!map.getSource('radars-source')) {
+      ensureCustomMapLayers();
+      return;
+    }
+    map.getSource('radars-source').setData(buildRadarsGeoJson());
+    const vis = state.radarsEnabled ? 'visible' : 'none';
+    ['radars-halo', 'radars-circle', 'radars-label'].forEach((id) => {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis);
+    });
+  }
+
+  // ---------------- OSM SPEED CAMERAS / RADARS ENGINE ----------------
+  function parseMaxSpeed(raw) {
+    if (!raw) return 0;
+    const m = String(raw).match(/\d+/);
+    if (!m) return 0;
+    const val = Number(m[0]);
+    if (val >= 20 && val <= 160) return val;
+    return 0;
+  }
+
+  async function fetchSpeedCameras(lat, lng, force = false) {
+    if (!state.radarsEnabled || state.radarFetching) return;
+    const now = Date.now();
+    if (!force && state.lastRadarFetchCenter) {
+      const movedKm = haversineKm(state.lastRadarFetchCenter.lat, state.lastRadarFetchCenter.lng, lat, lng);
+      if (movedKm < 5 && now - state.lastRadarFetchTime < 600000) return;
+      if (now - state.lastRadarFetchTime < 45000) return;
+    }
+
+    state.radarFetching = true;
+    try {
+      const ql = `[out:json][timeout:10];node["highway"="speed_camera"](around:12000,${lat.toFixed(5)},${lng.toFixed(5)});out body 120;`;
+      const data = await queryOverpass(ql, 9500);
+      if (data && Array.isArray(data.elements)) {
+        state.radars = data.elements
+          .filter((el) => typeof el.lat === 'number' && typeof el.lon === 'number')
+          .map((el) => ({
+            id: String(el.id),
+            lat: el.lat,
+            lng: el.lon,
+            maxspeed: parseMaxSpeed(el.tags?.maxspeed),
+            name: el.tags?.name || el.tags?.ref || ''
+          }));
+        state.lastRadarFetchCenter = { lat, lng };
+        state.lastRadarFetchTime = Date.now();
+        try {
+          localStorage.setItem(STORAGE_KEYS.RADAR_CACHE, JSON.stringify({ lat, lng, ts: now, items: state.radars }));
+        } catch (_) {}
+        syncRadarsLayer();
+        evaluateRadarProximity();
+      }
+    } finally {
+      state.radarFetching = false;
+    }
+  }
+
+  function evaluateRadarProximity() {
+    if (!state.radarsEnabled || !state.radars.length || state.lat === null || state.lng === null) {
+      if (state.activeRadarAlert) {
+        state.activeRadarAlert = null;
+        updateDynamicIsland();
+      }
+      return;
+    }
+
+    let closest = null;
+    let bestScore = Infinity;
+
+    for (const r of state.radars) {
+      const distM = haversineKm(state.lat, state.lng, r.lat, r.lng) * 1000;
+      if (distM > 550) continue;
+
+      if (state.speedKmh >= 10 && distM > 140) {
+        const brg = bearingDeg(state.lat, state.lng, r.lat, r.lng);
+        const diff = Math.abs(shortestAngleDelta(state.displayHeadingDeg, brg));
+        if (diff > 75) continue;
+      }
+
+      if (distM < bestScore) {
+        bestScore = distM;
+        closest = { ...r, distM };
+      }
+    }
+
+    if (!closest) {
+      if (state.activeRadarAlert) {
+        state.activeRadarAlert = null;
+        updateDynamicIsland();
+      }
+      return;
+    }
+
+    const roundedDist = Math.max(10, Math.round(closest.distM / 10) * 10);
+    const overLimit = closest.maxspeed
+      ? state.speedKmh > closest.maxspeed + 3
+      : state.speedKmh > state.speedLimit;
+    const level = overLimit || roundedDist <= 180 ? 'danger' : 'warn';
+    const text = closest.maxspeed
+      ? `RADAR ${roundedDist}m · MÁX ${closest.maxspeed}`
+      : `RADAR ${roundedDist}m`;
+
+    state.activeRadarAlert = {
+      id: closest.id,
+      distM: roundedDist,
+      maxspeed: closest.maxspeed,
+      level,
+      text
+    };
+    updateDynamicIsland();
+
+    const now = Date.now();
+    const lastSpoken = state.radarSpokenAt[closest.id] || 0;
+    if (roundedDist <= 450 && state.speedKmh >= 15 && now - lastSpoken > 90000) {
+      state.radarSpokenAt[closest.id] = now;
+      const limitPhrase = closest.maxspeed ? `, máxima ${closest.maxspeed}` : '';
+      speakSpanish(`Atención, radar de velocidad a ${roundedDist} metros${limitPhrase}`);
+    }
+  }
+
+  function setRadarsEnabled(enabled, notify = true) {
+    state.radarsEnabled = Boolean(enabled);
+    localStorage.setItem(STORAGE_KEYS.RADARS_ENABLED, String(state.radarsEnabled));
+    $('btnRadars')?.classList.toggle('active', state.radarsEnabled);
+    syncRadarsLayer();
+    if (state.radarsEnabled) {
+      const c = getActiveCenter();
+      fetchSpeedCameras(c.lat, c.lng, true);
+      evaluateRadarProximity();
+      if (notify) {
+        const countStr = state.radars.length ? `${state.radars.length} cámaras en zona` : 'Buscando radares OSM…';
+        showFeedback('Radares activos', countStr, 'ok', 'radar');
+      }
+    } else {
+      state.activeRadarAlert = null;
+      updateDynamicIsland();
+      if (notify) showFeedback('Radares ocultos', 'Alertas de cámara desactivadas', 'default', 'radar');
+    }
+  }
+
+  async function initOsmMap() {
+    if (state.map) return;
+    try {
+      await ensureMapLibreLoaded();
+    } catch (err) {
+      $('mapErrorText').innerHTML = '<strong>No se pudo cargar OpenStreetMap.</strong> Verificá tu conexión a internet.';
+      $('btnRetryMap')?.classList.remove('hidden');
+      showFeedback('Error de mapa', 'Verificá tu conexión', 'danger', 'warn');
+      return;
+    }
+
+    const center = getActiveCenter();
+    const initPitch = state.mapOrientMode === 'nav3d' ? 58 : 0;
+    const initBearing = isMapHeadingUp() ? state.displayHeadingDeg : 0;
+
+    state.map = new maplibregl.Map({
+      container: 'mapContainer',
+      style: getMapStyle(),
+      center: [center.lng, center.lat],
+      zoom: 15.6,
+      pitch: initPitch,
+      bearing: initBearing,
+      maxPitch: 65,
+      antialias: true,
+      attributionControl: false
+    });
+
+    state.map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
+
+    const motoEl = document.createElement('div');
+    motoEl.className = 'moto-map-pin';
+    motoEl.innerHTML = `
+      <div id="motoNavArrow" class="moto-map-pin-inner">
+        <svg viewBox="0 0 32 32" width="32" height="32">
+          <polygon points="16,2 28,28 16,22 4,28" fill="#00d4ff" stroke="#000" stroke-width="2.2" stroke-linejoin="round"/>
+        </svg>
+      </div>`;
+    state.motoMarker = new maplibregl.Marker({ element: motoEl, anchor: 'center' })
+      .setLngLat([center.lng, center.lat])
+      .addTo(state.map);
+
+    state.map.on('style.load', () => {
+      state.mapsLoaded = true;
+      $('mapPlaceholder')?.classList.add('hidden');
+      ensureCustomMapLayers();
+    });
+
+    state.map.on('styledata', () => {
+      if (state.map && state.map.isStyleLoaded() && (!state.map.getSource('route-source') || !state.map.getSource('radars-source'))) {
+        ensureCustomMapLayers();
+      }
+    });
+
+    state.map.on('load', () => {
+      state.mapsLoaded = true;
+      $('mapPlaceholder')?.classList.add('hidden');
+      ensureCustomMapLayers();
+      applyMapOrientMode(state.mapOrientMode, false);
+      if (state.radarsEnabled) {
+        fetchSpeedCameras(center.lat, center.lng, false);
+      }
+      showFeedback('OpenStreetMap listo', 'Sin API Keys · Radares OSM activos', 'ok', 'nav');
+    });
+
+    state.map.on('error', (ev) => {
+      if (!state.mapsLoaded && !state.styleFallbackActive && !state.mapTypeSatellite) {
+        console.warn('OpenFreeMap style fallback to Carto:', ev?.error);
+        state.styleFallbackActive = true;
+        applyMapStyle(getMapStyle());
+      }
+    });
+
+    state.map.on('dragstart', () => {
+      if (state.followMoto) {
+        state.followMoto = false;
+        $('btnRecenter')?.classList.remove('active');
+      }
+    });
+
+    state.map.on('click', (e) => {
+      if (state.searchResults.length) hideSearchResults();
+      if (state.radarsEnabled && state.map.getLayer('radars-circle')) {
+        const feats = state.map.queryRenderedFeatures(e.point, { layers: ['radars-circle', 'radars-halo'] });
+        if (feats && feats.length) {
+          const props = feats[0].properties || {};
+          const coords = feats[0].geometry?.coordinates;
+          const origin = getActiveCenter();
+          const distM = coords ? Math.round(haversineKm(origin.lat, origin.lng, coords[1], coords[0]) * 1000) : null;
+          const distLabel = distM !== null ? (distM >= 1000 ? `a ${(distM / 1000).toFixed(1)} km` : `a ${distM} m`) : '';
+          const title = props.maxspeed ? `Radar · Máx ${props.maxspeed} km/h` : 'Radar de velocidad (OSM)';
+          showFeedback(title, [props.name, distLabel].filter(Boolean).join(' · ') || 'Cámara de control', 'warn', 'radar');
+        }
+      }
+    });
   }
 
   function applyMapOrientMode(mode, notify = true) {
@@ -1551,24 +1901,31 @@
     }
 
     if (state.map) {
+      const dur = state.reducedMotion ? 0 : 380;
+      const targetCenter = state.lat !== null ? [state.lng, state.lat] : undefined;
       if (mode === 'nav3d') {
         state.followMoto = true;
-        $('btnRecenter').classList.add('active');
-        state.map.setZoom(18);
-        state.map.setTilt(60);
-        state.map.setHeading(state.displayHeadingDeg);
+        $('btnRecenter')?.classList.add('active');
+        state.map.easeTo({
+          center: targetCenter,
+          zoom: Math.max(state.map.getZoom(), 17.2),
+          pitch: 58,
+          bearing: state.displayHeadingDeg,
+          duration: dur
+        });
         state.lastMapHeadingApplied = state.displayHeadingDeg;
-        if (state.lat !== null) state.map.panTo({ lat: state.lat, lng: state.lng });
       } else if (mode === 'heading2d') {
         state.followMoto = true;
-        $('btnRecenter').classList.add('active');
-        state.map.setTilt(0);
-        state.map.setHeading(state.displayHeadingDeg);
+        $('btnRecenter')?.classList.add('active');
+        state.map.easeTo({
+          center: targetCenter,
+          pitch: 0,
+          bearing: state.displayHeadingDeg,
+          duration: dur
+        });
         state.lastMapHeadingApplied = state.displayHeadingDeg;
-        if (state.lat !== null) state.map.panTo({ lat: state.lat, lng: state.lng });
       } else {
-        state.map.setTilt(0);
-        state.map.setHeading(0);
+        state.map.easeTo({ pitch: 0, bearing: 0, duration: dur });
         state.lastMapHeadingApplied = 0;
       }
     }
@@ -1591,27 +1948,31 @@
 
   function updateMapPosition() {
     if (!state.mapsLoaded || !state.map || state.lat === null) return;
-    const pos = { lat: state.lat, lng: state.lng };
-    if (state.motoMarker) state.motoMarker.position = pos;
+    const lngLat = [state.lng, state.lat];
+    if (state.motoMarker) state.motoMarker.setLngLat(lngLat);
     updateMotoArrowRotation();
     if (state.followMoto) {
-      state.map.panTo(pos);
+      if (state.reducedMotion) {
+        state.map.jumpTo({ center: lngLat });
+      } else {
+        state.map.easeTo({ center: lngLat, duration: 280 });
+      }
       applyMapHeadingSmooth(false);
     }
   }
 
   function maneuverSvg(maneuver) {
     const m = String(maneuver || '').toUpperCase();
+    if (m.includes('UTURN')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
+    }
     if (m.includes('LEFT')) {
       return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>';
     }
     if (m.includes('RIGHT')) {
       return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>';
     }
-    if (m.includes('UTURN')) {
-      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
-    }
-    if (m.includes('ROUNDABOUT')) {
+    if (m.includes('ROUNDABOUT') || m.includes('ROTARY')) {
       return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 7V3m0 0l-2.5 2.5M12 3l2.5 2.5"/><path d="M12 21v-4"/></svg>';
     }
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
@@ -1628,6 +1989,17 @@
       return `En la rotonda, ${exit}${road}`;
     }
     if (mod.includes('uturn')) return `Girá en U${road}`;
+    if (type === 'on ramp' || type === 'off ramp') {
+      const side = mod.includes('left') ? 'a la izquierda' : mod.includes('right') ? 'a la derecha' : '';
+      return `Tomá la salida ${side}${road}`.replace(/\s+/g, ' ').trim();
+    }
+    if (type === 'fork') {
+      const side = mod.includes('left') ? 'la izquierda' : 'la derecha';
+      return `Mantenete a ${side}${road}`;
+    }
+    if (type === 'merge') return `Incorporáte${road}`;
+    if (mod === 'slight left') return `Mantenete a la izquierda${road}`;
+    if (mod === 'slight right') return `Mantenete a la derecha${road}`;
     if (mod.includes('left')) return `Girá a la izquierda${road}`;
     if (mod.includes('right')) return `Girá a la derecha${road}`;
     if (type === 'depart') return `Iniciá el recorrido${road}`;
@@ -1681,7 +2053,12 @@
     }
   }
 
-  // Dual-engine routing: Google Routes API v2 REST (TWO_WHEELER -> DRIVE) + OSRM fallback
+  function clearPoiMarkers() {
+    state.poiMarkers.forEach((m) => m.remove());
+    state.poiMarkers = [];
+  }
+
+  // 100% OpenStreetMap Turn-by-Turn Routing via OSRM (zero API key)
   async function computeMotoRoute(destinationLatLng, destLabel) {
     const destLat = typeof destinationLatLng.lat === 'function' ? destinationLatLng.lat() : destinationLatLng.lat;
     const destLng = typeof destinationLatLng.lng === 'function' ? destinationLatLng.lng() : destinationLatLng.lng;
@@ -1689,104 +2066,42 @@
 
     clearRoute();
     hideSearchResults();
-    state.poiMarkers.forEach((m) => (m.map = null));
-    state.poiMarkers = [];
+    clearPoiMarkers();
     showFeedback('Calculando ruta', destLabel, 'default', 'nav');
 
-    let pathCoords = [];
+    let pathLngLat = [];
     let totalMeters = 0;
     let totalMs = 0;
     let steps = [];
-    let usedMode = 'MOTO';
 
-    // 1. Primary: Google Routes API v2 REST
-    if (state.apiKey) {
-      const fieldMask = [
-        'routes.distanceMeters',
-        'routes.duration',
-        'routes.polyline.encodedPolyline',
-        'routes.legs.steps.distanceMeters',
-        'routes.legs.steps.endLocation',
-        'routes.legs.steps.navigationInstruction'
-      ].join(',');
-
-      for (const mode of ['TWO_WHEELER', 'DRIVE']) {
-        try {
-          const res = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Goog-Api-Key': state.apiKey,
-              'X-Goog-FieldMask': fieldMask
-            },
-            body: JSON.stringify({
-              origin: { location: { latLng: { latitude: origin.lat, longitude: origin.lng } } },
-              destination: { location: { latLng: { latitude: destLat, longitude: destLng } } },
-              travelMode: mode,
-              routingPreference: 'TRAFFIC_AWARE',
-              languageCode: 'es',
-              units: 'METRIC'
-            })
+    try {
+      const url = `https://router.project-osrm.org/route/v1/driving/${origin.lng},${origin.lat};${destLng},${destLat}?overview=full&geometries=geojson&steps=true`;
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = await res.json();
+        const route = data.routes?.[0];
+        if (route && Array.isArray(route.geometry?.coordinates)) {
+          pathLngLat = route.geometry.coordinates;
+          totalMeters = route.distance || 0;
+          totalMs = (route.duration || 60) * 1000;
+          const rawSteps = route.legs?.[0]?.steps || [];
+          steps = rawSteps.map((s) => {
+            const loc = s.maneuver?.location || [destLng, destLat];
+            return {
+              instruction: formatOsrmStepSpanish(s, destLabel),
+              maneuver: `${s.maneuver?.type || ''} ${s.maneuver?.modifier || ''}`.toUpperCase(),
+              distanceMeters: Math.round(s.distance || 0),
+              endLat: loc[1],
+              endLng: loc[0]
+            };
           });
-          if (!res.ok) continue;
-          const data = await res.json();
-          const route = data.routes?.[0];
-          if (route && route.polyline?.encodedPolyline) {
-            usedMode = mode === 'TWO_WHEELER' ? 'MOTO' : 'RUTA';
-            pathCoords = decodePolyline(route.polyline.encodedPolyline);
-            totalMeters = route.distanceMeters || 0;
-            const durSec = parseInt(String(route.duration || '0').replace('s', ''), 10) || 60;
-            totalMs = durSec * 1000;
-            const rawSteps = route.legs?.[0]?.steps || [];
-            steps = rawSteps
-              .filter((s) => s.endLocation?.latLng)
-              .map((s) => ({
-                instruction: s.navigationInstruction?.instructions || `Rumbo a ${destLabel}`,
-                maneuver: s.navigationInstruction?.maneuver || 'STRAIGHT',
-                distanceMeters: s.distanceMeters || 0,
-                endLat: s.endLocation.latLng.latitude,
-                endLng: s.endLocation.latLng.longitude
-              }));
-            break;
-          }
-        } catch (err) {
-          console.warn(`Google Routes (${mode}) error:`, err);
         }
       }
+    } catch (err) {
+      console.warn('OSRM routing error:', err);
     }
 
-    // 2. Automatic Fallback: OSRM (Free OpenStreetMap Turn-by-Turn)
-    if (!pathCoords.length) {
-      try {
-        const url = `https://router.project-osrm.org/route/v1/driving/${origin.lng},${origin.lat};${destLng},${destLat}?overview=full&geometries=geojson&steps=true`;
-        const res = await fetch(url);
-        if (res.ok) {
-          const data = await res.json();
-          const route = data.routes?.[0];
-          if (route && Array.isArray(route.geometry?.coordinates)) {
-            usedMode = 'OSM';
-            pathCoords = route.geometry.coordinates.map(([lng, lat]) => ({ lat, lng }));
-            totalMeters = route.distanceMeters || route.distance || 0;
-            totalMs = (route.duration || 60) * 1000;
-            const rawSteps = route.legs?.[0]?.steps || [];
-            steps = rawSteps.map((s) => {
-              const loc = s.maneuver?.location || [destLng, destLat];
-              return {
-                instruction: formatOsrmStepSpanish(s, destLabel),
-                maneuver: `${s.maneuver?.type || ''} ${s.maneuver?.modifier || ''}`.toUpperCase(),
-                distanceMeters: Math.round(s.distance || 0),
-                endLat: loc[1],
-                endLng: loc[0]
-              };
-            });
-          }
-        }
-      } catch (err) {
-        console.warn('OSRM fallback error:', err);
-      }
-    }
-
-    if (!pathCoords.length) {
+    if (!pathLngLat.length) {
       showFeedback('No se encontró ruta', 'Verificá tu conexión a internet', 'danger', 'warn');
       return;
     }
@@ -1795,41 +2110,28 @@
       steps = [{ instruction: `Rumbo a ${destLabel}`, maneuver: 'STRAIGHT', distanceMeters: totalMeters, endLat: destLat, endLng: destLng }];
     }
 
-    // Draw high-contrast dual-stroke route on Google Maps
-    if (state.mapsLoaded && state.map && window.google?.maps) {
-      const casing = new google.maps.Polyline({
-        path: pathCoords,
-        strokeColor: '#04131c',
-        strokeWeight: 10,
-        strokeOpacity: 0.78,
-        zIndex: 10,
-        map: state.map
-      });
-      const line = new google.maps.Polyline({
-        path: pathCoords,
-        strokeColor: '#00d4ff',
-        strokeWeight: 6,
-        strokeOpacity: 0.96,
-        zIndex: 11,
-        map: state.map
-      });
-      state.routePolylines = [casing, line];
+    state.activeRouteGeoJson = {
+      type: 'FeatureCollection',
+      features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: pathLngLat }, properties: {} }]
+    };
 
-      try {
-        const { AdvancedMarkerElement, PinElement } = await google.maps.importLibrary('marker');
-        const destPin = new PinElement({ background: '#30d158', borderColor: '#000', glyphColor: '#000' });
-        state.destMarker = new AdvancedMarkerElement({
-          map: state.map,
-          position: { lat: destLat, lng: destLng },
-          content: destPin,
-          title: destLabel
-        });
-      } catch (_) {}
+    if (state.map) {
+      if (state.map.isStyleLoaded()) {
+        ensureCustomMapLayers();
+      }
+      const destEl = document.createElement('div');
+      destEl.className = 'dest-map-pin';
+      destEl.title = destLabel;
+      state.destMarker = new maplibregl.Marker({ element: destEl, anchor: 'bottom' })
+        .setLngLat([destLng, destLat])
+        .addTo(state.map);
 
-      // Briefly frame full route so rider can see the path, or zoom into 3D nav
-      const bounds = new google.maps.LatLngBounds();
-      pathCoords.forEach((pt) => bounds.extend(pt));
-      state.map.fitBounds(bounds, { top: 88, bottom: 72, left: 28, right: 64 });
+      const bounds = new maplibregl.LngLatBounds();
+      pathLngLat.forEach((pt) => bounds.extend(pt));
+      state.map.fitBounds(bounds, {
+        padding: { top: 118, bottom: 78, left: 30, right: 64 },
+        duration: state.reducedMotion ? 0 : 480
+      });
     }
 
     const km = (totalMeters / 1000).toFixed(1);
@@ -1849,7 +2151,7 @@
 
     $('routeRemTime').textContent = `${mins} min`;
     $('routeRemDist').textContent = `${km} km`;
-    $('routeModeTag').textContent = usedMode;
+    $('routeModeTag').textContent = 'OSM';
     $('navEtaBadge').textContent = `Llegada ${etaStr}`;
     updateSpeedContextChip(etaStr);
 
@@ -1872,10 +2174,12 @@
   }
 
   function clearRoute() {
-    state.routePolylines.forEach((p) => p.setMap(null));
-    state.routePolylines = [];
+    state.activeRouteGeoJson = null;
+    if (state.map && state.map.getSource('route-source')) {
+      state.map.getSource('route-source').setData({ type: 'FeatureCollection', features: [] });
+    }
     if (state.destMarker) {
-      state.destMarker.map = null;
+      state.destMarker.remove();
       state.destMarker = null;
     }
     state.activeRoute = null;
@@ -1888,9 +2192,10 @@
     if (state.mapOrientMode === 'nav3d') applyMapOrientMode('heading2d', false);
   }
 
-  // Dual-engine POI Search: Google Places Nearby v1 REST -> Overpass OSM fallback + clickable list!
+  // 100% OpenStreetMap POI Search via Multi-Mirror Overpass (Nafta / Café / Taller)
   async function searchNearbyPOI(type) {
     const labels = { gas_station: 'Estaciones de servicio', cafe: 'Cafés cercanos', car_repair: 'Talleres cercanos' };
+    const badges = { gas_station: 'N', cafe: 'C', car_repair: 'T' };
     const titleLabel = labels[type] || 'Lugares cercanos';
     const center = getActiveCenter();
 
@@ -1900,103 +2205,58 @@
       panel.classList.remove('hidden');
     }
 
+    const osmTag =
+      type === 'gas_station'
+        ? '["amenity"="fuel"]'
+        : type === 'cafe'
+        ? '["amenity"="cafe"]'
+        : '["shop"~"car_repair|motorcycle_repair|motorcycle"]';
+
+    const ql = `[out:json][timeout:10];(node${osmTag}(around:6000,${center.lat.toFixed(5)},${center.lng.toFixed(5)});way${osmTag}(around:6000,${center.lat.toFixed(5)},${center.lng.toFixed(5)}););out center 14;`;
+    const data = await queryOverpass(ql, 9500);
+
     let places = [];
-
-    // 1. Primary: Google Places API v1 Nearby Search
-    if (state.apiKey) {
-      try {
-        const res = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Goog-Api-Key': state.apiKey,
-            'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.location'
-          },
-          body: JSON.stringify({
-            includedTypes: [type],
-            maxResultCount: 6,
-            rankPreference: 'DISTANCE',
-            languageCode: 'es',
-            locationRestriction: {
-              circle: {
-                center: { latitude: center.lat, longitude: center.lng },
-                radius: 6000.0
-              }
-            }
-          })
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data.places)) {
-            places = data.places
-              .filter((p) => p.location && typeof p.location.latitude === 'number')
-              .map((p) => ({
-                name: p.displayName?.text || titleLabel,
-                address: p.formattedAddress || '',
-                lat: p.location.latitude,
-                lng: p.location.longitude
-              }));
-          }
-        }
-      } catch (err) {
-        console.warn('Google Nearby POI fallback:', err);
-      }
+    if (data && Array.isArray(data.elements)) {
+      places = data.elements
+        .map((el) => {
+          const lat = typeof el.lat === 'number' ? el.lat : el.center?.lat;
+          const lng = typeof el.lon === 'number' ? el.lon : el.center?.lon;
+          if (typeof lat !== 'number' || typeof lng !== 'number') return null;
+          return {
+            name: el.tags?.name || el.tags?.brand || titleLabel,
+            address: [el.tags?.['addr:street'], el.tags?.['addr:housenumber']].filter(Boolean).join(' ') || el.tags?.brand || 'Cerca de tu ruta',
+            lat,
+            lng
+          };
+        })
+        .filter(Boolean)
+        .sort((a, b) => haversineKm(center.lat, center.lng, a.lat, a.lng) - haversineKm(center.lat, center.lng, b.lat, b.lng))
+        .slice(0, 6);
     }
 
-    // 2. Fallback: OpenStreetMap Overpass API
-    if (!places.length) {
-      try {
-        const osmTag =
-          type === 'gas_station'
-            ? '["amenity"="fuel"]'
-            : type === 'cafe'
-            ? '["amenity"="cafe"]'
-            : '["shop"~"car_repair|motorcycle_repair|motorcycle"]';
-        const q = `[out:json][timeout:8];node${osmTag}(around:5000,${center.lat},${center.lng});out 8;`;
-        const res = await fetch(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(q)}`);
-        if (res.ok) {
-          const data = await res.json();
-          places = (data.elements || [])
-            .map((el) => ({
-              name: el.tags?.name || el.tags?.brand || titleLabel,
-              address: [el.tags?.['addr:street'], el.tags?.['addr:housenumber']].filter(Boolean).join(' ') || 'Cerca de tu ruta',
-              lat: el.lat,
-              lng: el.lon
-            }))
-            .sort((a, b) => haversineKm(center.lat, center.lng, a.lat, a.lng) - haversineKm(center.lat, center.lng, b.lat, b.lng))
-            .slice(0, 6);
-        }
-      } catch (err) {
-        console.warn('Overpass POI error:', err);
-      }
-    }
-
-    // Drop pins on Google Map too
-    state.poiMarkers.forEach((m) => (m.map = null));
-    state.poiMarkers = [];
-
-    if (places.length && state.mapsLoaded && state.map) {
-      try {
-        const { AdvancedMarkerElement, PinElement } = await google.maps.importLibrary('marker');
-        places.forEach((pl) => {
-          const pin = new PinElement({ background: '#ff9f0a', borderColor: '#000', glyphColor: '#000' });
-          const marker = new AdvancedMarkerElement({
-            map: state.map,
-            position: { lat: pl.lat, lng: pl.lng },
-            content: pin,
-            title: pl.name
-          });
-          marker.addListener('click', () => computeMotoRoute({ lat: pl.lat, lng: pl.lng }, pl.name));
-          state.poiMarkers.push(marker);
+    clearPoiMarkers();
+    if (places.length && state.map && window.maplibregl) {
+      places.forEach((pl) => {
+        const el = document.createElement('div');
+        el.className = 'poi-map-pin';
+        el.textContent = badges[type] || '•';
+        el.title = pl.name;
+        el.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          computeMotoRoute({ lat: pl.lat, lng: pl.lng }, pl.name);
         });
-      } catch (_) {}
+        const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
+          .setLngLat([pl.lng, pl.lat])
+          .addTo(state.map);
+        state.poiMarkers.push(marker);
+      });
     }
 
     renderSearchResults(places, titleLabel);
   }
 
-  // ---------------- THEME SYNC (UI + GOOGLE MAP COLOR SCHEME) ----------------
-  function applyTheme(theme, rebuildMap = false) {
+  // ---------------- THEME SYNC (UI + MAPLIBRE OSM STYLE) ----------------
+  function applyTheme(theme, updateMapStyle = false) {
     state.theme = theme;
     document.body.classList.toggle('theme-day', theme === 'day');
     document.body.classList.toggle('theme-night', theme !== 'day');
@@ -2013,8 +2273,8 @@
         ? '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'
         : '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
 
-    if (rebuildMap && state.mapsLoaded && state.map) {
-      mountMapInstance().catch(() => {});
+    if (updateMapStyle && state.map && !state.mapTypeSatellite) {
+      applyMapStyle(getMapStyle());
     }
   }
 
@@ -2031,7 +2291,7 @@
       accent: state.accent,
       reducedMotion: state.reducedMotion
     };
-    $('apiKeyInput').value = state.apiKey;
+    if ($('radarsToggle')) $('radarsToggle').checked = state.radarsEnabled;
     $('speedLimitInput').value = state.speedLimit;
     $('fuelRangeInput').value = state.fuelRangeKm;
     $('odoInput').value = state.odoKm.toFixed(1);
@@ -2067,6 +2327,7 @@
     applyTheme(state.theme, false);
     applyGlassAppearance();
     applyMapOrientMode(state.mapOrientMode, false);
+    $('btnRadars')?.classList.toggle('active', state.radarsEnabled);
 
     $('btnTheme').addEventListener('click', () => {
       const next = state.theme === 'night' ? 'day' : 'night';
@@ -2079,7 +2340,7 @@
         showFeedback('Sin señal GPS', 'Esperando ubicación actual', 'warn', 'sos');
         return;
       }
-      const link = `https://maps.google.com/?q=${state.lat.toFixed(6)},${state.lng.toFixed(6)}`;
+      const link = `https://www.openstreetmap.org/?mlat=${state.lat.toFixed(6)}&mlon=${state.lng.toFixed(6)}#map=17/${state.lat.toFixed(6)}/${state.lng.toFixed(6)}`;
       const text = `Ubicación MotoCockpit: ${link}`;
       if (window.AndroidCockpit && typeof window.AndroidCockpit.share === 'function') {
         window.AndroidCockpit.share('Ubicación SOS MotoCockpit', text);
@@ -2212,10 +2473,10 @@
     $('fuelBarWrap').addEventListener('click', () => searchNearbyPOI('gas_station'));
 
     $('btnZoomIn').addEventListener('click', () => {
-      if (state.map) state.map.setZoom((state.map.getZoom() || 16) + 1);
+      if (state.map) state.map.zoomIn({ duration: state.reducedMotion ? 0 : 220 });
     });
     $('btnZoomOut').addEventListener('click', () => {
-      if (state.map) state.map.setZoom(Math.max(3, (state.map.getZoom() || 16) - 1));
+      if (state.map) state.map.zoomOut({ duration: state.reducedMotion ? 0 : 220 });
     });
 
     $('btnNav3D').addEventListener('click', () => {
@@ -2251,7 +2512,17 @@
     $('btnOpenNativeMaps').addEventListener('click', () => {
       if (!state.activeRoute?.destLatLng) return;
       const { lat, lng } = state.activeRoute.destLatLng;
-      window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=two-wheeler`, '_blank', 'noopener');
+      const label = encodeURIComponent(state.activeRoute.destLabel || 'Destino');
+      if (state.nativeSensors) {
+        window.open(`geo:${lat},${lng}?q=${lat},${lng}(${label})`, '_blank', 'noopener');
+        return;
+      }
+      const origin = getActiveCenter();
+      window.open(
+        `https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=${origin.lat}%2C${origin.lng}%3B${lat}%2C${lng}`,
+        '_blank',
+        'noopener'
+      );
     });
 
     $('btnVoiceToggle').addEventListener('click', () => {
@@ -2284,18 +2555,27 @@
       );
     });
 
-    $('btnTraffic').addEventListener('click', () => {
-      if (!state.trafficLayer || !state.map) return;
-      state.trafficEnabled = !state.trafficEnabled;
-      state.trafficLayer.setMap(state.trafficEnabled ? state.map : null);
-      $('btnTraffic').classList.toggle('active', state.trafficEnabled);
+    $('btnRadars')?.addEventListener('click', () => {
+      setRadarsEnabled(!state.radarsEnabled, true);
     });
 
     $('btnMapType').addEventListener('click', () => {
       if (!state.map) return;
       state.mapTypeSatellite = !state.mapTypeSatellite;
-      state.map.setMapTypeId(state.mapTypeSatellite ? 'hybrid' : 'roadmap');
+      applyMapStyle(getMapStyle());
       $('btnMapType').classList.toggle('active', state.mapTypeSatellite);
+      showFeedback(
+        state.mapTypeSatellite ? 'Vista Satélite' : 'Mapa Vectorial',
+        state.mapTypeSatellite ? 'Esri Satélite + calles' : 'OpenStreetMap 3D',
+        'default',
+        'nav'
+      );
+    });
+
+    $('btnRetryMap')?.addEventListener('click', () => {
+      $('btnRetryMap').classList.add('hidden');
+      $('mapErrorText').innerHTML = 'Cargando mapa vectorial <strong>OpenStreetMap</strong> sin API Keys…';
+      initOsmMap();
     });
 
     $('btnClearRoute').addEventListener('click', clearRoute);
@@ -2306,7 +2586,6 @@
 
     // Settings Sheet Controls
     $('btnSettings').addEventListener('click', openSettingsModal);
-    $('btnOpenKeyModal').addEventListener('click', openSettingsModal);
     $('btnCloseSettings').addEventListener('click', () => closeSettingsModal(true));
     $('btnCancelSettings').addEventListener('click', () => closeSettingsModal(true));
     $('settingsModal').addEventListener('click', (e) => {
@@ -2349,7 +2628,7 @@
       saveBtn.classList.add('loading');
 
       setTimeout(() => {
-        const newKey = $('apiKeyInput').value.trim() || DEFAULT_API_KEY;
+        const nextRadars = $('radarsToggle') ? $('radarsToggle').checked : state.radarsEnabled;
         state.unit = pendingUnit;
         state.headingMode = pendingHeadingMode;
         if (state.headingMode === 'gps') state.headingSource = 'GPS';
@@ -2369,31 +2648,17 @@
         localStorage.setItem(STORAGE_KEYS.ACCENT, state.accent);
         localStorage.setItem(STORAGE_KEYS.REDUCED_MOTION, String(state.reducedMotion));
 
+        if (nextRadars !== state.radarsEnabled) {
+          setRadarsEnabled(nextRadars, false);
+        }
+
         saveTrips();
         applyGlassAppearance();
         renderTelemetry();
 
-        const keyChanged = newKey !== state.apiKey;
-        if (keyChanged) {
-          state.apiKey = newKey;
-          localStorage.setItem(STORAGE_KEYS.API_KEY, newKey);
-          if (state.mapsBootstrapped) {
-            window.location.reload();
-            return;
-          }
-        }
-
         saveBtn.classList.remove('loading');
         closeSettingsModal(false);
-
-        if (state.apiKey && !state.mapsLoaded) {
-          loadGoogleMaps().catch((err) => {
-            console.error(err);
-            showFeedback('Error Google Maps', err.message || 'No pudo cargar', 'danger', 'warn');
-          });
-        } else {
-          showFeedback('Ajustes guardados', 'Tablero actualizado', 'ok', 'check');
-        }
+        showFeedback('Ajustes guardados', 'Tablero actualizado', 'ok', 'check');
       }, state.reducedMotion ? 30 : 240);
     });
 
@@ -2413,15 +2678,9 @@
     startSmoothTelemetryLoop();
     renderTelemetry();
 
-    // Immediately preload weather/wind for last known location so wind radar & streamlines start alive
+    // Immediately preload weather/wind & OpenStreetMap vector map (zero API keys)
     const initCenter = getActiveCenter();
     fetchWeather(initCenter.lat, initCenter.lng);
-
-    if (state.apiKey) {
-      loadGoogleMaps().catch((err) => {
-        console.error(err);
-        showFeedback('Error Google Maps', err.message || 'No pudo cargar', 'danger', 'warn');
-      });
-    }
+    initOsmMap();
   });
 })();
