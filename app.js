@@ -946,7 +946,7 @@
   async function fetchWeather(lat, lng) {
     state.lastWeatherFetch = Date.now();
     try {
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code&daily=sunset&timezone=auto&forecast_days=1&wind_speed_unit=kmh`;
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code&daily=sunset&timezone=auto&forecast_days=1&wind_speed_unit=kmh`;
       const res = await fetch(url);
       const data = await res.json();
       if (data && data.current) {
@@ -958,10 +958,48 @@
     } catch (_) {}
   }
 
-  function computeWindChill(tempC, airspeedKmh) {
-    if (tempC > 18 || airspeedKmh < 10) return Math.round(tempC);
-    const vPow = Math.pow(airspeedKmh, 0.16);
-    return Math.round(13.12 + 0.6215 * tempC - 11.37 * vPow + 0.3965 * tempC * vPow);
+  // Year-round riding thermal sensation:
+  // - Cold (<=18°C): NWS Wind Chill using real apparent airspeed
+  // - Hot & Humid (>=26°C): NOAA Rothfusz Heat Index + realistic airflow relief (below skin temp)
+  // - Mild (18–26°C): Open-Meteo apparent temperature gently modulated by riding airflow
+  function computeThermalSensation(tempC, humidityPct, airspeedKmh, apparentC) {
+    if (tempC <= 18) {
+      if (airspeedKmh < 10) return Math.round(tempC);
+      const vPow = Math.pow(airspeedKmh, 0.16);
+      return Math.round(13.12 + 0.6215 * tempC - 11.37 * vPow + 0.3965 * tempC * vPow);
+    }
+
+    const rh = typeof humidityPct === 'number' && !Number.isNaN(humidityPct) ? humidityPct : 50;
+    if (tempC >= 26 && rh >= 40) {
+      const tF = (tempC * 9) / 5 + 32;
+      let hiF =
+        -42.379 +
+        2.04901523 * tF +
+        10.14333127 * rh -
+        0.22475541 * tF * rh -
+        0.00683783 * tF * tF -
+        0.05481717 * rh * rh +
+        0.00122874 * tF * tF * rh +
+        0.00085282 * tF * rh * rh -
+        0.00000199 * tF * tF * rh * rh;
+
+      if (rh < 13 && tF >= 80 && tF <= 112) {
+        hiF -= ((13 - rh) / 4) * Math.sqrt((17 - Math.abs(tF - 95)) / 17);
+      } else if (rh > 85 && tF >= 80 && tF <= 87) {
+        hiF += ((rh - 85) / 10) * ((87 - tF) / 5);
+      }
+      let hiC = ((hiF - 32) * 5) / 9;
+      // Evaporative cooling from open-air riding below skin temperature (~36°C)
+      if (tempC < 36 && airspeedKmh >= 20) {
+        const coolFactor = Math.min(2.4, (airspeedKmh - 15) * 0.025) * (1 - Math.max(0, tempC - 26) / 12);
+        hiC -= Math.max(0, coolFactor);
+      }
+      return Math.round(hiC);
+    }
+
+    const base = typeof apparentC === 'number' && !Number.isNaN(apparentC) ? apparentC : tempC;
+    const mildCool = airspeedKmh >= 25 ? Math.min(2.0, (airspeedKmh - 20) * 0.022) : 0;
+    return Math.round(base - mildCool);
   }
 
   function renderWeather() {
@@ -998,8 +1036,13 @@
     arrow.setAttribute('opacity', '1');
 
     const apparentAir = Math.max(spd, state.speedKmh + headwind);
-    const wc = computeWindChill(w.temperature_2m, apparentAir);
-    $('windChillVal').textContent = state.speedKmh >= 20 && wc < Math.round(w.temperature_2m) ? `ST ${wc}°` : '';
+    const feelsLike = computeThermalSensation(
+      w.temperature_2m,
+      w.relative_humidity_2m,
+      apparentAir,
+      w.apparent_temperature
+    );
+    $('windChillVal').textContent = Math.abs(feelsLike - Math.round(w.temperature_2m)) >= 1 ? `ST ${feelsLike}°` : '';
 
     const badge = $('windTypeBadge');
     let label = '';
@@ -1034,6 +1077,8 @@
 
     if (w.temperature_2m <= 4) {
       state.hazardState = { text: `❄ HIELO ${Math.round(w.temperature_2m)}°C`, level: 'danger' };
+    } else if (feelsLike >= 38) {
+      state.hazardState = { text: `🔥 CALOR ${feelsLike}°C`, level: 'danger' };
     } else if (gusts >= 42 || crosswind >= 32) {
       state.hazardState = { text: `⚠ RÁFAGAS ${Math.round(gusts)} km/h`, level: 'warn' };
     } else if (w.weather_code >= 51) {
@@ -1234,6 +1279,8 @@
     const val = $('speedCtxVal');
     if (!chip || !lbl || !val) return;
 
+    chip.classList.remove('chip-eta', 'chip-cold', 'chip-warm', 'chip-hot');
+
     if (state.activeRoute) {
       const etaText = etaOverride || state.activeRoute.etaStr || '--:--';
       lbl.textContent = 'ETA';
@@ -1242,7 +1289,6 @@
       return;
     }
 
-    chip.classList.remove('chip-eta');
     lbl.textContent = 'TÉRM';
     const w = state.weather;
     if (!w) {
@@ -1253,8 +1299,17 @@
     const spd = w.wind_speed_10m || 0;
     const headwind = spd * Math.cos((rel * Math.PI) / 180);
     const apparentAir = Math.max(spd, state.speedKmh + headwind);
-    const wc = computeWindChill(w.temperature_2m, apparentAir);
-    val.textContent = `${wc}°`;
+    const feelsLike = computeThermalSensation(
+      w.temperature_2m,
+      w.relative_humidity_2m,
+      apparentAir,
+      w.apparent_temperature
+    );
+    val.textContent = `${feelsLike}°`;
+
+    if (feelsLike <= 8) chip.classList.add('chip-cold');
+    else if (feelsLike >= 37) chip.classList.add('chip-hot');
+    else if (feelsLike >= 31) chip.classList.add('chip-warm');
   }
 
   function formatDuration(sec) {
@@ -1601,6 +1656,7 @@
     $('navStepDist').textContent = fmtDist;
     $('navInstruction').textContent = step.instruction;
     $('navManeuverIcon').innerHTML = maneuverSvg(step.maneuver);
+    $('navTurnCard')?.classList.toggle('turn-soon', activeDistM <= 120);
 
     // Dynamically update total remaining distance & ETA
     let remMeters = activeDistM;
@@ -1805,6 +1861,7 @@
       ? `En ${first.distanceMeters} m`
       : `${km} km`;
     $('navManeuverIcon').innerHTML = maneuverSvg(first.maneuver);
+    $('navTurnCard')?.classList.toggle('turn-soon', first.distanceMeters > 0 && first.distanceMeters <= 120);
 
     $('mapSearchOverlay').classList.add('hidden');
     $('routeFooter').classList.remove('hidden');
