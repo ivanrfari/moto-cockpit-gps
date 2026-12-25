@@ -217,9 +217,13 @@ body.riding-mode .speed-num {
   width: 100%;
   height: 100dvh;
   display: grid;
-  grid-template-columns: 1.56fr 1fr;
+  grid-template-columns: 1.6fr 1fr;
   gap: 8px;
-  padding: 8px;
+  padding:
+    max(8px, env(safe-area-inset-top))
+    max(8px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom))
+    max(8px, env(safe-area-inset-left));
 }
 
 /* ==========================================================================
@@ -1480,19 +1484,22 @@ button.tft-card:active {
 }
 .q-btn {
   flex: 1;
-  height: 40px;
+  height: 42px;
+  padding: 0 10px;
+  gap: 6px;
   border-radius: 999px;
   border: 1px solid transparent;
   background: var(--surface-2);
   color: var(--text);
   font-family: var(--font-display);
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.03em;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  white-space: nowrap;
   transition:
     transform 0.28s var(--spring-control),
     background-color 0.2s var(--ease-out),
@@ -1692,7 +1699,8 @@ button.tft-card:active {
   box-shadow: 0 3px 10px var(--accent-ring);
   transition: transform 0.35s var(--spring-control);
 }
-.segmented-control[data-selected="mph"] .seg-thumb {
+.segmented-control[data-selected="mph"] .seg-thumb,
+.segmented-control[data-selected="gps"] .seg-thumb {
   transform: translateX(100%);
 }
 .seg-opt {
@@ -1912,24 +1920,35 @@ button.tft-card:active {
 }
 
 @media (max-height: 430px) and (orientation: landscape) {
-  .cockpit { gap: 6px; padding: 6px; }
+  :root { --glass-blur: 15px; }
+  .cockpit {
+    grid-template-columns: 1.62fr 1fr;
+    gap: 6px;
+    padding:
+      max(6px, env(safe-area-inset-top))
+      max(6px, env(safe-area-inset-right))
+      max(6px, env(safe-area-inset-bottom))
+      max(6px, env(safe-area-inset-left));
+  }
   .map-zone { border-radius: 18px; }
   .tft-card { border-radius: 17px; padding: 7px 10px; }
   .cluster-zone { gap: 6px; }
   .mid-pair { gap: 6px; }
-  .speed-arc { max-width: 164px; }
-  .speed-num { font-size: 2.8rem; }
-  body.riding-mode .speed-num { font-size: 3.15rem; }
-  .lean-readout, .alt-readout { font-size: 1.32rem; }
-  .mwh-radar { width: 46px; height: 46px; }
+  .speed-arc { max-width: 158px; }
+  .speed-num { font-size: 2.75rem; }
+  body.riding-mode .speed-num { font-size: 3.1rem; }
+  .lean-readout, .alt-readout { font-size: 1.3rem; }
+  .mwh-radar { width: 44px; height: 44px; }
+  .map-weather-hud { padding: 6px 11px 6px 7px; border-radius: 16px; }
   .map-fab, .zoom-btn { width: 40px; height: 37px; }
-  .q-btn { height: 34px; }
+  .q-btn { height: 37px; font-size: 0.74rem; padding: 0 8px; }
   .liquid-bar-wrap { top: 50px; }
   .side-feedback-pill { top: 96px; }
-  .setup-glass { padding: 14px; }
-  .setup-icon { width: 34px; height: 34px; margin-bottom: 6px; }
-  .setup-desc { font-size: 0.74rem; margin-bottom: 10px; }
-  .setup-actions { flex-direction: row; }
+  .map-placeholder { padding: 80px 14px 12px; }
+  .setup-glass { max-width: 268px; padding: 12px 14px; border-radius: 20px; }
+  .setup-icon { width: 32px; height: 32px; margin-bottom: 6px; border-radius: 10px; }
+  .setup-desc { font-size: 0.72rem; margin-bottom: 10px; line-height: 1.38; }
+  .btn-primary { height: 38px; font-size: 0.8rem; }
 }
 
 /* REDUCED MOTION SUPPORT (glass-kit "Does it reduce motion?") */
