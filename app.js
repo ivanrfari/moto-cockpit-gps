@@ -1401,6 +1401,10 @@
       }
       const link = `https://maps.google.com/?q=${state.lat.toFixed(6)},${state.lng.toFixed(6)}`;
       const text = `Ubicación MotoCockpit: ${link}`;
+      if (window.AndroidCockpit && typeof window.AndroidCockpit.share === 'function') {
+        window.AndroidCockpit.share('Ubicación SOS MotoCockpit', text);
+        return;
+      }
       if (navigator.share) {
         try {
           await navigator.share({ title: 'Mi ubicación', text, url: link });

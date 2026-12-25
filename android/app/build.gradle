@@ -1,0 +1,51 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.ivanrfari.motocockpit'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+
+    defaultConfig {
+        applicationId 'com.ivanrfari.motocockpit'
+        minSdk 26
+        targetSdk 35
+        versionCode 13
+        versionName '13.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            debuggable false
+            signingConfig signingConfigs.debug
+        }
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
+
+// Automatically sync single-source-of-truth web cockpit files into APK assets
+tasks.register('syncWebAssets', Copy) {
+    from(rootProject.file('..')) {
+        include 'index.html', 'styles.css', 'app.js', 'manifest.json'
+    }
+    into layout.projectDirectory.dir('src/main/assets/www')
+}
+
+tasks.named('preBuild') {
+    dependsOn('syncWebAssets')
+}
