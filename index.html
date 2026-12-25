@@ -13,10 +13,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=15" />
+  <link rel="stylesheet" href="./styles.css?v=16" />
 </head>
 <body class="theme-night" data-accent="cyan">
-  <!-- MOTOCOCKPIT PRO TFT v15 — LIQUID GLASS + BULLETPROOF SEARCH, ROUTING & WIND -->
+  <!-- MOTOCOCKPIT PRO TFT v16 — EDGE-TO-EDGE FULL-BLEED MAP & ENHANCED SPEEDOMETER -->
   <main class="cockpit">
     <!-- ==================== LEFT: GOOGLE MAPS + DYNAMIC ISLAND + LIQUID BAR ==================== -->
     <section class="map-zone" aria-label="Navegación Google Maps">
@@ -199,12 +199,12 @@
 
     <!-- ==================== RIGHT: GLANCEABLE SUPERBIKE LIQUID TFT CLUSTER ==================== -->
     <section class="cluster-zone" aria-label="Tablero TFT">
-      <!-- HERO: SPEEDOMETER + OPTICAL ARC + FUEL RANGE BAR -->
+      <!-- HERO: SPEEDOMETER + OPTICAL ARC + LIMIT NOTCH + FLANK TELEMETRY + FUEL RANGE -->
       <div id="speedCard" class="tft-card card-speed-hero">
         <div class="speed-status-bar" aria-hidden="true"></div>
         <div class="card-head">
           <div class="speed-mini-stats">
-            <span class="mini-stat">MÁX <b id="maxSpeedValue">0</b></span>
+            <button id="btnResetMaxSpeed" class="mini-stat-btn" type="button" title="Tocá para reiniciar velocidad máxima">MÁX <b id="maxSpeedValue">0</b></button>
             <span class="dot-sep">·</span>
             <span class="mini-stat">PROM <b id="avgSpeedValue">0</b></span>
           </div>
@@ -217,6 +217,12 @@
         </div>
 
         <div class="speed-gauge-box">
+          <!-- Left Flank: 1-Tap Glove Speed Limit Preset -->
+          <button id="btnQuickLimit" class="speed-flank-chip left" type="button" title="Tocá para cambiar límite rápido (60/80/100/110/130)">
+            <span class="sf-lbl">LÍM</span>
+            <b id="speedLimitVal" class="sf-val">110</b>
+          </button>
+
           <svg class="speed-arc" viewBox="0 0 220 132" aria-hidden="true">
             <defs>
               <linearGradient id="speedGrad" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -228,10 +234,17 @@
             <path class="arc-ticks" d="M 24 114 A 86 86 0 1 1 196 114" />
             <path class="arc-bg" d="M 24 114 A 86 86 0 1 1 196 114" />
             <path id="speedArcFill" class="arc-fill" d="M 24 114 A 86 86 0 1 1 196 114" />
+            <line id="speedLimitTick" class="arc-limit-tick" x1="122" y1="39" x2="125" y2="19" />
           </svg>
           <div class="speed-center">
             <span id="speedValue" class="speed-num">0</span>
             <span id="speedUnit" class="speed-unit">km/h</span>
+          </div>
+
+          <!-- Right Flank: Riding Thermal Sensation (switches to ETA during navigation) -->
+          <div id="speedContextChip" class="speed-flank-chip right" title="Sensación térmica rodando / Hora de llegada">
+            <span id="speedCtxLbl" class="sf-lbl">TÉRM</span>
+            <b id="speedCtxVal" class="sf-val">--°</b>
           </div>
         </div>
 
@@ -241,7 +254,7 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M15 10h2a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2v0a2 2 0 0 0 2-2V9.8a2 2 0 0 0-.6-1.4L19 5"/><path d="M6 10h6"/></svg>
               AUTONOMÍA
             </span>
-            <span id="fuelRemainText" class="fuel-val">260 km</span>
+            <span id="fuelRemainText" class="fuel-val">100% · 260 km</span>
           </div>
           <div class="fuel-track"><div id="fuelFill" class="fuel-fill" style="width:100%"></div></div>
         </button>
@@ -414,6 +427,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=15"></script>
+  <script src="./app.js?v=16"></script>
 </body>
 </html>

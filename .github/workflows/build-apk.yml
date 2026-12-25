@@ -38,20 +38,20 @@ jobs:
         run: gradle assembleRelease
 
       - name: Prepare named APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk MotoCockpit-Pro-TFT-v15.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk MotoCockpit-Pro-TFT-v16.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MotoCockpit-Pro-TFT-v15-APK
-          path: MotoCockpit-Pro-TFT-v15.apk
+          name: MotoCockpit-Pro-TFT-v16-APK
+          path: MotoCockpit-Pro-TFT-v16.apk
 
-      - name: Attach APK to GitHub Release v15.0
+      - name: Attach APK to GitHub Release v16.0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v15.0 >/dev/null 2>&1; then
-            gh release upload v15.0 MotoCockpit-Pro-TFT-v15.apk --clobber
+          if gh release view v16.0 >/dev/null 2>&1; then
+            gh release upload v16.0 MotoCockpit-Pro-TFT-v16.apk --clobber
           else
-            gh release create v15.0 MotoCockpit-Pro-TFT-v15.apk --title "MotoCockpit Pro TFT v15.0 (Android APK)" --generate-notes
+            gh release create v16.0 MotoCockpit-Pro-TFT-v16.apk --title "MotoCockpit Pro TFT v16.0 (Android APK)" --generate-notes
           fi
