@@ -11,10 +11,15 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Message;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.view.Display;
 import android.view.Surface;
 import android.view.View;
@@ -46,6 +51,13 @@ public class MainActivity extends Activity implements SensorEventListener {
     private GeolocationPermissions.Callback pendingGeoCallback;
     private String pendingGeoOrigin;
     private long lastBackPressMs = 0L;
+
+    // Native Android Navigation TextToSpeech (WebView's speechSynthesis is disabled on Android)
+    private TextToSpeech tts;
+    private boolean ttsReady = false;
+    private String pendingSpeech = null;
+    private AudioManager audioManager;
+    private AudioFocusRequest ttsFocusRequest;
 
     // Native Sensor Fusion (works on devices with full IMU AND budget devices like Moto G05 without compass/gyro)
     private SensorManager sensorManager;
@@ -94,6 +106,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
 
         initNativeSensors();
+        initNativeTts();
 
         webView = new WebView(this);
         webView.setBackgroundColor(Color.BLACK);
@@ -462,9 +475,127 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
     }
 
+    private void initNativeTts() {
+        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        final AudioAttributes navAudioAttrs = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build();
+
+        ttsFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(navAudioAttrs)
+                .setAcceptsDelayedFocusGain(false)
+                .setOnAudioFocusChangeListener(focusChange -> { })
+                .build();
+
+        tts = new TextToSpeech(getApplicationContext(), status -> {
+            if (status == TextToSpeech.SUCCESS && tts != null) {
+                tts.setAudioAttributes(navAudioAttrs);
+                Locale[] candidates = new Locale[]{
+                        new Locale("es", "AR"),
+                        new Locale("es", "ES"),
+                        new Locale("es")
+                };
+                for (Locale loc : candidates) {
+                    int res = tts.setLanguage(loc);
+                    if (res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED) {
+                        break;
+                    }
+                }
+                tts.setSpeechRate(1.04f);
+                tts.setPitch(1.0f);
+                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override
+                    public void onStart(String utteranceId) {
+                        notifyWebTtsState(true);
+                    }
+
+                    @Override
+                    public void onDone(String utteranceId) {
+                        abandonTtsFocus();
+                        notifyWebTtsState(false);
+                    }
+
+                    @Override
+                    @SuppressWarnings("deprecation")
+                    public void onError(String utteranceId) {
+                        abandonTtsFocus();
+                        notifyWebTtsState(false);
+                    }
+
+                    @Override
+                    public void onError(String utteranceId, int errorCode) {
+                        abandonTtsFocus();
+                        notifyWebTtsState(false);
+                    }
+                });
+                ttsReady = true;
+                if (pendingSpeech != null) {
+                    String queued = pendingSpeech;
+                    pendingSpeech = null;
+                    speakNative(queued);
+                }
+            }
+        });
+    }
+
+    private void abandonTtsFocus() {
+        try {
+            if (audioManager != null && ttsFocusRequest != null) {
+                audioManager.abandonAudioFocusRequest(ttsFocusRequest);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void notifyWebTtsState(final boolean speaking) {
+        if (webView == null || !webPageReady) return;
+        webView.post(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript(
+                        "window.__onNativeTtsState && window.__onNativeTtsState(" + speaking + ");",
+                        null
+                );
+            }
+        });
+    }
+
+    private void speakNative(final String text) {
+        if (text == null || text.trim().isEmpty()) return;
+        if (!ttsReady || tts == null) {
+            pendingSpeech = text;
+            return;
+        }
+        try {
+            if (audioManager != null && ttsFocusRequest != null) {
+                audioManager.requestAudioFocus(ttsFocusRequest);
+            }
+            String uid = "moto_nav_" + System.currentTimeMillis();
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, uid);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void stopNativeSpeech() {
+        pendingSpeech = null;
+        try {
+            if (tts != null) {
+                tts.stop();
+            }
+        } catch (Exception ignored) {
+        }
+        abandonTtsFocus();
+        notifyWebTtsState(false);
+    }
+
     @Override
     protected void onDestroy() {
         unregisterSensors();
+        stopNativeSpeech();
+        if (tts != null) {
+            tts.shutdown();
+            tts = null;
+        }
         if (webView != null) {
             webView.destroy();
         }
@@ -476,11 +607,21 @@ public class MainActivity extends Activity implements SensorEventListener {
         public String getSensorCaps() {
             return String.format(
                     Locale.US,
-                    "{\"native\":true,\"hasCompass\":%b,\"hasGyro\":%b,\"hasAccel\":%b}",
+                    "{\"native\":true,\"hasCompass\":%b,\"hasGyro\":%b,\"hasAccel\":%b,\"hasTts\":true}",
                     hasCompass,
                     hasGyro,
                     hasAccel
             );
+        }
+
+        @JavascriptInterface
+        public void speak(final String text) {
+            runOnUiThread(() -> speakNative(text));
+        }
+
+        @JavascriptInterface
+        public void stopSpeaking() {
+            runOnUiThread(MainActivity.this::stopNativeSpeech);
         }
 
         @JavascriptInterface
