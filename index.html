@@ -13,10 +13,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=14" />
+  <link rel="stylesheet" href="./styles.css?v=15" />
 </head>
 <body class="theme-night" data-accent="cyan">
-  <!-- MOTOCOCKPIT PRO TFT v14 — LIQUID GLASS + PRECISION GPS/COMPASS FUSION -->
+  <!-- MOTOCOCKPIT PRO TFT v15 — LIQUID GLASS + BULLETPROOF SEARCH, ROUTING & WIND -->
   <main class="cockpit">
     <!-- ==================== LEFT: GOOGLE MAPS + DYNAMIC ISLAND + LIQUID BAR ==================== -->
     <section class="map-zone" aria-label="Navegación Google Maps">
@@ -93,7 +93,7 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             </button>
             <div id="autocompleteContainer" class="search-expand-body">
-              <input id="fallbackSearchInput" type="text" class="search-input" placeholder="Buscar destino..." autocomplete="off" />
+              <input id="fallbackSearchInput" type="search" enterkeyhint="search" class="search-input" placeholder="Buscar dirección o lugar..." autocomplete="off" />
               <button id="btnSearchFallback" class="btn-go" type="button">Ir</button>
             </div>
             <button id="btnCloseSearch" class="search-close-btn" type="button" title="Cerrar búsqueda" aria-label="Cerrar búsqueda">
@@ -101,6 +101,9 @@
             </button>
           </div>
         </div>
+
+        <!-- UNCLIPPED LIQUID GLASS SEARCH / POI RESULTS PANEL -->
+        <div id="searchResultsPanel" class="search-results-panel glass-surface hidden" role="listbox" aria-label="Resultados de búsqueda"></div>
       </div>
 
       <!-- Google Map Canvas -->
@@ -411,6 +414,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=14"></script>
+  <script src="./app.js?v=15"></script>
 </body>
 </html>

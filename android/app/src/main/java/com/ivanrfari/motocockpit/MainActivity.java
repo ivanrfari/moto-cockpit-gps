@@ -50,6 +50,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     // Native Sensor Fusion (works on devices with full IMU AND budget devices like Moto G05 without compass/gyro)
     private SensorManager sensorManager;
     private Sensor rotationSensor;
+    private Sensor geoRotationSensor;
     private Sensor accelSensor;
     private Sensor magSensor;
     private Sensor gyroSensor;
@@ -187,11 +188,12 @@ public class MainActivity extends Activity implements SensorEventListener {
         magSensor = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
         gyroSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
         rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+        geoRotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR);
 
         hasAccel = accelSensor != null;
         hasGyro = gyroSensor != null;
-        // Require a real physical magnetometer to claim compass availability (Moto G05 often lacks one)
-        hasCompass = magSensor != null;
+        // True physical/geomagnetic compass check (Moto G05 has no magnetometer/gyro)
+        hasCompass = (magSensor != null) || (rotationSensor != null) || (geoRotationSensor != null);
     }
 
     private void registerSensors() {
@@ -202,7 +204,9 @@ public class MainActivity extends Activity implements SensorEventListener {
         if (hasCompass) {
             if (rotationSensor != null) {
                 sensorManager.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_UI);
-            } else {
+            } else if (geoRotationSensor != null) {
+                sensorManager.registerListener(this, geoRotationSensor, SensorManager.SENSOR_DELAY_UI);
+            } else if (magSensor != null) {
                 sensorManager.registerListener(this, magSensor, SensorManager.SENSOR_DELAY_UI);
             }
         }
@@ -232,24 +236,24 @@ public class MainActivity extends Activity implements SensorEventListener {
         int axisX = SensorManager.AXIS_X;
         int axisY = SensorManager.AXIS_Y;
 
+        // Verified right-handed display remapping: col0 = Screen Right, col1 = Screen Top
         if (rotation == Surface.ROTATION_90) {
-            axisX = SensorManager.AXIS_Y;
-            axisY = SensorManager.AXIS_MINUS_X;
+            axisX = SensorManager.AXIS_MINUS_Y;
+            axisY = SensorManager.AXIS_X;
         } else if (rotation == Surface.ROTATION_180) {
             axisX = SensorManager.AXIS_MINUS_X;
             axisY = SensorManager.AXIS_MINUS_Y;
         } else if (rotation == Surface.ROTATION_270) {
-            axisX = SensorManager.AXIS_MINUS_Y;
-            axisY = SensorManager.AXIS_X;
+            axisX = SensorManager.AXIS_Y;
+            axisY = SensorManager.AXIS_MINUS_X;
         }
 
         if (!SensorManager.remapCoordinateSystem(rawRotationMatrix, axisX, axisY, remappedMatrix)) {
             return;
         }
 
-        // Choose forward axis depending on phone mount angle:
-        // Upright/tilted on handlebar (|R[8]| < 0.78): project back-of-phone (-Z_display) onto East/North
-        // Flat (|R[8]| >= 0.78): project top-of-screen (+Y_display) onto East/North
+        // Upright/tilted on handlebar (|R[8]| < 0.78): project back-of-phone (-Z) onto East/North
+        // Flat (|R[8]| >= 0.78): project top-of-screen (+Y_screen) onto East/North
         double east;
         double north;
         if (Math.abs(remappedMatrix[8]) < 0.78f) {
@@ -290,7 +294,6 @@ public class MainActivity extends Activity implements SensorEventListener {
     public void onSensorChanged(SensorEvent event) {
         int type = event.sensor.getType();
         if (type == Sensor.TYPE_ACCELEROMETER) {
-            // Low-pass filter dampens motorcycle handlebar vibration
             final float alpha = 0.22f;
             if (!hasGravitySample) {
                 System.arraycopy(event.values, 0, gravity, 0, 3);
@@ -302,7 +305,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             }
             computeLeanFromGravity();
 
-            if (hasCompass && rotationSensor == null && hasMagSample) {
+            if (hasCompass && rotationSensor == null && geoRotationSensor == null && hasMagSample) {
                 if (SensorManager.getRotationMatrix(rotMatrix, null, gravity, geomagnetic)) {
                     computeTiltCompensatedAzimuth(rotMatrix);
                 }
@@ -317,12 +320,12 @@ public class MainActivity extends Activity implements SensorEventListener {
                 geomagnetic[1] += alpha * (event.values[1] - geomagnetic[1]);
                 geomagnetic[2] += alpha * (event.values[2] - geomagnetic[2]);
             }
-            if (rotationSensor == null && hasGravitySample) {
+            if (rotationSensor == null && geoRotationSensor == null && hasGravitySample) {
                 if (SensorManager.getRotationMatrix(rotMatrix, null, gravity, geomagnetic)) {
                     computeTiltCompensatedAzimuth(rotMatrix);
                 }
             }
-        } else if (type == Sensor.TYPE_ROTATION_VECTOR && hasCompass) {
+        } else if ((type == Sensor.TYPE_ROTATION_VECTOR || type == Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR) && hasCompass) {
             SensorManager.getRotationMatrixFromVector(rotMatrix, event.values);
             computeTiltCompensatedAzimuth(rotMatrix);
         }
