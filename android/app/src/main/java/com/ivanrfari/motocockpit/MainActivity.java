@@ -3,13 +3,20 @@ package com.ivanrfari.motocockpit;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Message;
+import android.view.Display;
+import android.view.Surface;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -26,16 +33,42 @@ import android.widget.Toast;
 
 import androidx.webkit.WebViewAssetLoader;
 
-public class MainActivity extends Activity {
+import java.util.Locale;
+
+public class MainActivity extends Activity implements SensorEventListener {
 
     private static final int REQ_LOCATION = 1001;
     private static final String APP_ORIGIN = "https://appassets.androidplatform.net";
     private static final String ENTRY_URL = APP_ORIGIN + "/assets/www/index.html";
+    private static final long SENSOR_PUSH_INTERVAL_MS = 65L;
 
     private WebView webView;
     private GeolocationPermissions.Callback pendingGeoCallback;
     private String pendingGeoOrigin;
     private long lastBackPressMs = 0L;
+
+    // Native Sensor Fusion (works on devices with full IMU AND budget devices like Moto G05 without compass/gyro)
+    private SensorManager sensorManager;
+    private Sensor rotationSensor;
+    private Sensor accelSensor;
+    private Sensor magSensor;
+    private Sensor gyroSensor;
+
+    private boolean hasCompass = false;
+    private boolean hasGyro = false;
+    private boolean hasAccel = false;
+    private boolean webPageReady = false;
+
+    private final float[] gravity = new float[3];
+    private final float[] geomagnetic = new float[3];
+    private final float[] rotMatrix = new float[9];
+    private final float[] remappedMatrix = new float[9];
+    private boolean hasGravitySample = false;
+    private boolean hasMagSample = false;
+
+    private float latestAzimuth = Float.NaN;
+    private float latestLeanDeg = Float.NaN;
+    private long lastSensorPushMs = 0L;
 
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
     @Override
@@ -51,6 +84,8 @@ public class MainActivity extends Activity {
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(lp);
         }
+
+        initNativeSensors();
 
         webView = new WebView(this);
         webView.setBackgroundColor(Color.BLACK);
@@ -84,6 +119,12 @@ public class MainActivity extends Activity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 return assetLoader.shouldInterceptRequest(request.getUrl());
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                webPageReady = true;
             }
 
             @Override
@@ -136,6 +177,191 @@ public class MainActivity extends Activity {
         } else {
             webView.loadUrl(ENTRY_URL);
         }
+    }
+
+    private void initNativeSensors() {
+        sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        if (sensorManager == null) return;
+
+        accelSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        magSensor = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
+        gyroSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+        rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+
+        hasAccel = accelSensor != null;
+        hasGyro = gyroSensor != null;
+        // Require a real physical magnetometer to claim compass availability (Moto G05 often lacks one)
+        hasCompass = magSensor != null;
+    }
+
+    private void registerSensors() {
+        if (sensorManager == null) return;
+        if (hasAccel) {
+            sensorManager.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_UI);
+        }
+        if (hasCompass) {
+            if (rotationSensor != null) {
+                sensorManager.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_UI);
+            } else {
+                sensorManager.registerListener(this, magSensor, SensorManager.SENSOR_DELAY_UI);
+            }
+        }
+    }
+
+    private void unregisterSensors() {
+        if (sensorManager != null) {
+            sensorManager.unregisterListener(this);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private int getDisplayRotation() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Display d = getDisplay();
+            return d != null ? d.getRotation() : Surface.ROTATION_90;
+        }
+        WindowManager wm = getWindowManager();
+        if (wm != null && wm.getDefaultDisplay() != null) {
+            return wm.getDefaultDisplay().getRotation();
+        }
+        return Surface.ROTATION_90;
+    }
+
+    private void computeTiltCompensatedAzimuth(float[] rawRotationMatrix) {
+        int rotation = getDisplayRotation();
+        int axisX = SensorManager.AXIS_X;
+        int axisY = SensorManager.AXIS_Y;
+
+        if (rotation == Surface.ROTATION_90) {
+            axisX = SensorManager.AXIS_Y;
+            axisY = SensorManager.AXIS_MINUS_X;
+        } else if (rotation == Surface.ROTATION_180) {
+            axisX = SensorManager.AXIS_MINUS_X;
+            axisY = SensorManager.AXIS_MINUS_Y;
+        } else if (rotation == Surface.ROTATION_270) {
+            axisX = SensorManager.AXIS_MINUS_Y;
+            axisY = SensorManager.AXIS_X;
+        }
+
+        if (!SensorManager.remapCoordinateSystem(rawRotationMatrix, axisX, axisY, remappedMatrix)) {
+            return;
+        }
+
+        // Choose forward axis depending on phone mount angle:
+        // Upright/tilted on handlebar (|R[8]| < 0.78): project back-of-phone (-Z_display) onto East/North
+        // Flat (|R[8]| >= 0.78): project top-of-screen (+Y_display) onto East/North
+        double east;
+        double north;
+        if (Math.abs(remappedMatrix[8]) < 0.78f) {
+            east = -remappedMatrix[2];
+            north = -remappedMatrix[5];
+        } else {
+            east = remappedMatrix[1];
+            north = remappedMatrix[4];
+        }
+
+        if (east * east + north * north < 0.01) return;
+        double deg = Math.toDegrees(Math.atan2(east, north));
+        latestAzimuth = (float) ((deg + 360.0) % 360.0);
+    }
+
+    private void computeLeanFromGravity() {
+        int rotation = getDisplayRotation();
+        float gx = gravity[0];
+        float gy = gravity[1];
+
+        double leanRad;
+        if (rotation == Surface.ROTATION_90) {
+            leanRad = Math.atan2(gy, gx);
+        } else if (rotation == Surface.ROTATION_270) {
+            leanRad = Math.atan2(-gy, -gx);
+        } else if (rotation == Surface.ROTATION_180) {
+            leanRad = Math.atan2(gx, -gy);
+        } else {
+            leanRad = Math.atan2(-gx, gy);
+        }
+        float rawDeg = (float) Math.toDegrees(leanRad);
+        if (!Float.isNaN(rawDeg)) {
+            latestLeanDeg = Math.max(-65f, Math.min(65f, rawDeg));
+        }
+    }
+
+    @Override
+    public void onSensorChanged(SensorEvent event) {
+        int type = event.sensor.getType();
+        if (type == Sensor.TYPE_ACCELEROMETER) {
+            // Low-pass filter dampens motorcycle handlebar vibration
+            final float alpha = 0.22f;
+            if (!hasGravitySample) {
+                System.arraycopy(event.values, 0, gravity, 0, 3);
+                hasGravitySample = true;
+            } else {
+                gravity[0] += alpha * (event.values[0] - gravity[0]);
+                gravity[1] += alpha * (event.values[1] - gravity[1]);
+                gravity[2] += alpha * (event.values[2] - gravity[2]);
+            }
+            computeLeanFromGravity();
+
+            if (hasCompass && rotationSensor == null && hasMagSample) {
+                if (SensorManager.getRotationMatrix(rotMatrix, null, gravity, geomagnetic)) {
+                    computeTiltCompensatedAzimuth(rotMatrix);
+                }
+            }
+        } else if (type == Sensor.TYPE_MAGNETIC_FIELD && hasCompass) {
+            final float alpha = 0.2f;
+            if (!hasMagSample) {
+                System.arraycopy(event.values, 0, geomagnetic, 0, 3);
+                hasMagSample = true;
+            } else {
+                geomagnetic[0] += alpha * (event.values[0] - geomagnetic[0]);
+                geomagnetic[1] += alpha * (event.values[1] - geomagnetic[1]);
+                geomagnetic[2] += alpha * (event.values[2] - geomagnetic[2]);
+            }
+            if (rotationSensor == null && hasGravitySample) {
+                if (SensorManager.getRotationMatrix(rotMatrix, null, gravity, geomagnetic)) {
+                    computeTiltCompensatedAzimuth(rotMatrix);
+                }
+            }
+        } else if (type == Sensor.TYPE_ROTATION_VECTOR && hasCompass) {
+            SensorManager.getRotationMatrixFromVector(rotMatrix, event.values);
+            computeTiltCompensatedAzimuth(rotMatrix);
+        }
+
+        long now = System.currentTimeMillis();
+        if (webPageReady && webView != null && (now - lastSensorPushMs) >= SENSOR_PUSH_INTERVAL_MS) {
+            lastSensorPushMs = now;
+            final String azArg = (hasCompass && !Float.isNaN(latestAzimuth))
+                    ? String.format(Locale.US, "%.2f", latestAzimuth)
+                    : "null";
+            final String leanArg = !Float.isNaN(latestLeanDeg)
+                    ? String.format(Locale.US, "%.1f", latestLeanDeg)
+                    : "null";
+            webView.post(() -> {
+                if (webView != null) {
+                    webView.evaluateJavascript(
+                            "window.__onNativeSensors && window.__onNativeSensors(" + azArg + "," + leanArg + ");",
+                            null
+                    );
+                }
+            });
+        }
+    }
+
+    @Override
+    public void onAccuracyChanged(Sensor sensor, int accuracy) {
+        // Handled smoothly by GPS-priority heading fusion
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        registerSensors();
+    }
+
+    @Override
+    protected void onPause() {
+        unregisterSensors();
+        super.onPause();
     }
 
     private void openExternalUri(Uri uri) {
@@ -228,6 +454,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        unregisterSensors();
         if (webView != null) {
             webView.destroy();
         }
@@ -235,6 +462,17 @@ public class MainActivity extends Activity {
     }
 
     private final class CockpitBridge {
+        @JavascriptInterface
+        public String getSensorCaps() {
+            return String.format(
+                    Locale.US,
+                    "{\"native\":true,\"hasCompass\":%b,\"hasGyro\":%b,\"hasAccel\":%b}",
+                    hasCompass,
+                    hasGyro,
+                    hasAccel
+            );
+        }
+
         @JavascriptInterface
         public void share(final String title, final String text) {
             runOnUiThread(() -> {
