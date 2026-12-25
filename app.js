@@ -1,9 +1,10 @@
-// MotoCockpit Pro TFT v12 — Peak Motorcycle HMI
-// - Google Maps Platform (3D Navigation Mode, TWO_WHEELER, Voice Guidance, Glove Zoom +/-)
-// - On-Map Weather & Relative Wind HUD + Animated Wind Streamlines + Contextual Hazard Alerts
-// - Fuel Tank Range Estimator (linked to Trip A) + Sunset Daylight Countdown + Riding Wind Chill + Slope %
-// - Auto "En Marcha" Anti-Distraction Mode + Peripheral Speed Halo + 1s Long-Press Trip Reset
-// - Orientation-Compensated Compass & Visual Lean Angle Gauge + Full Day/Night Consistency
+// MotoCockpit Pro TFT v13 — Liquid Glass & Zero-Slop HMI
+// - Dynamic Island state machine (Status / Hazards / Speed Alert / 3D Turn-by-Turn + Voice Waveform & Iridescent Glow)
+// - Morphing Liquid Search & POI Bar (0.44s edge refraction transition)
+// - Hardware-Coupled Side Feedback Pill for instant tactile confirmation
+// - Adaptive Liquid Glass Tint & Accent Presets + Reduced Motion Support
+// - Smooth 60fps interpolated speedometer, Fuel Range Estimator, Sunset Countdown,
+//   Wind Streamlines, Orientation-Compensated Compass & Peak Lean Memory
 
 (() => {
   'use strict';
@@ -18,7 +19,22 @@
     TRIP_A: 'moto_trip_a',
     TRIP_B: 'moto_trip_b',
     THEME: 'moto_theme',
-    LEAN_ZERO: 'moto_lean_zero'
+    LEAN_ZERO: 'moto_lean_zero',
+    GLASS_TINT: 'moto_glass_tint',
+    ACCENT: 'moto_accent',
+    REDUCED_MOTION: 'moto_reduced_motion'
+  };
+
+  const ICONS = {
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+    warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+    voice: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>',
+    voiceOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>',
+    theme: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2"/></svg>',
+    nav: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>',
+    wind: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/></svg>',
+    fuel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M15 10h2a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2v0a2 2 0 0 0 2-2V9.8a2 2 0 0 0-.6-1.4L19 5"/><path d="M6 10h6"/></svg>',
+    sos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
   };
 
   const state = {
@@ -32,11 +48,17 @@
     tripB: loadTrip(STORAGE_KEYS.TRIP_B),
     theme: localStorage.getItem(STORAGE_KEYS.THEME) || 'night',
     leanZero: Number(localStorage.getItem(STORAGE_KEYS.LEAN_ZERO) || 0),
+    glassTint: Number(localStorage.getItem(STORAGE_KEYS.GLASS_TINT) || 78),
+    accent: localStorage.getItem(STORAGE_KEYS.ACCENT) || 'cyan',
+    reducedMotion: localStorage.getItem(STORAGE_KEYS.REDUCED_MOTION) === 'true',
+
     currentLean: 0,
+    maxLeanDeg: 0,
 
     lat: null,
     lng: null,
     speedKmh: 0,
+    displaySpeedKmh: 0,
     maxSpeedKmh: 0,
     headingDeg: 0,
     headingSource: 'GPS',
@@ -52,10 +74,13 @@
     nav3DMode: false,
     windOverlayEnabled: true,
     voiceEnabled: true,
+    isSpeaking: false,
+    searchOpen: false,
     demoMode: false,
     demoTimer: null,
 
     weather: null,
+    hazardState: null, // { text, level: 'warn' | 'danger' }
     sunsetIso: null,
     lastWeatherFetch: 0,
     lastElevFetch: 0,
@@ -91,12 +116,134 @@
 
   const $ = (id) => document.getElementById(id);
 
+  // ---------------- HARDWARE-COUPLED SIDE FEEDBACK PILL ----------------
+  function showFeedback(title, sub = '', tone = 'default', iconKey = 'check') {
+    const pill = $('sideFeedbackPill');
+    if (!pill) return;
+    $('sideFeedbackIcon').innerHTML = ICONS[iconKey] || ICONS.check;
+    $('sideFeedbackTitle').textContent = title;
+    $('sideFeedbackSub').textContent = sub;
+
+    pill.classList.remove('tone-ok', 'tone-warn', 'tone-danger', 'visible');
+    if (tone === 'ok') pill.classList.add('tone-ok');
+    if (tone === 'warn') pill.classList.add('tone-warn');
+    if (tone === 'danger') pill.classList.add('tone-danger');
+
+    void pill.offsetWidth;
+    pill.classList.add('visible');
+
+    clearTimeout(showFeedback._t);
+    showFeedback._t = setTimeout(() => {
+      pill.classList.remove('visible');
+    }, 2800);
+  }
+
   function showToast(msg) {
-    const el = $('toast');
-    el.textContent = msg;
-    el.classList.remove('hidden');
-    clearTimeout(showToast._t);
-    showToast._t = setTimeout(() => el.classList.add('hidden'), 3000);
+    showFeedback(msg, '', 'default', 'check');
+  }
+
+  // ---------------- DYNAMIC ISLAND STATE MACHINE ----------------
+  let glowAngle = 0;
+  let glowRaf = null;
+
+  function tickIridescentGlow() {
+    if (!state.isSpeaking || state.reducedMotion) {
+      glowRaf = null;
+      return;
+    }
+    glowAngle = (glowAngle + 2.4) % 360;
+    const island = $('dynamicIsland');
+    if (island) island.style.setProperty('--glow-angle', `${glowAngle}deg`);
+    glowRaf = requestAnimationFrame(tickIridescentGlow);
+  }
+
+  function setIslandSpeaking(active) {
+    state.isSpeaking = active;
+    const island = $('dynamicIsland');
+    const wave = $('voiceWave');
+    if (island) island.classList.toggle('island-speaking', active);
+    if (wave) wave.classList.toggle('hidden', !active);
+    if (active && !glowRaf && !state.reducedMotion) {
+      tickIridescentGlow();
+    }
+  }
+
+  function updateDynamicIsland() {
+    const island = $('dynamicIsland');
+    const compact = island?.querySelector('.island-compact');
+    const nav = $('navTurnCard');
+    const chip = $('islandAlertChip');
+    if (!island) return;
+
+    const navActive = Boolean(state.activeRoute);
+    island.classList.toggle('island-nav-active', navActive);
+    if (compact) compact.classList.toggle('hidden', navActive);
+    if (nav) nav.classList.toggle('hidden', !navActive);
+
+    // Priority alert inside Dynamic Island: Overspeed > Weather Hazard
+    let alertInfo = null;
+    if (state.speedKmh > state.speedLimit) {
+      const factor = state.unit === 'mph' ? 0.621371 : 1;
+      const limitLabel = Math.round(state.speedLimit * factor);
+      alertInfo = { text: `LÍMITE ${limitLabel}`, level: 'danger' };
+    } else if (state.hazardState) {
+      alertInfo = state.hazardState;
+    }
+
+    island.classList.remove('island-alert-warn', 'island-alert-danger');
+    if (alertInfo) {
+      island.classList.add(alertInfo.level === 'danger' ? 'island-alert-danger' : 'island-alert-warn');
+      if (chip) {
+        chip.textContent = alertInfo.text;
+        chip.className = `island-alert-chip ${alertInfo.level === 'danger' ? 'chip-danger' : ''}`;
+      }
+    } else if (chip) {
+      chip.classList.add('hidden');
+    }
+  }
+
+  // ---------------- MORPHING LIQUID SEARCH BAR (0.44s) ----------------
+  function setSearchOpen(open) {
+    state.searchOpen = open;
+    const bar = $('liquidBar');
+    const trigger = $('btnToggleSearch');
+    if (!bar) return;
+
+    bar.classList.toggle('search-open', open);
+    if (trigger) trigger.setAttribute('aria-expanded', String(open));
+
+    if (open) {
+      setTimeout(() => {
+        const input = $('fallbackSearchInput') || bar.querySelector('gmp-place-autocomplete');
+        if (input && typeof input.focus === 'function') input.focus();
+      }, 150);
+    }
+  }
+
+  // ---------------- ADAPTIVE LIQUID GLASS TINT, ACCENT & MOTION ----------------
+  function applyGlassAppearance() {
+    const alpha = Math.max(0.45, Math.min(0.96, state.glassTint / 100));
+    document.documentElement.style.setProperty('--glass-alpha', alpha.toFixed(2));
+    document.body.dataset.accent = state.accent;
+    document.body.classList.toggle('reduced-motion', state.reducedMotion);
+
+    const valEl = $('glassTintValue');
+    if (valEl) valEl.textContent = `${Math.round(alpha * 100)}%`;
+
+    document.querySelectorAll('.accent-swatches .swatch').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.accent === state.accent);
+    });
+  }
+
+  function updateUnitSegmentedUI(unitVal) {
+    const seg = $('unitSegmented');
+    if (!seg) return;
+    seg.dataset.selected = unitVal;
+    seg.querySelectorAll('.seg-opt').forEach((btn) => {
+      const isAct = btn.dataset.unit === unitVal;
+      btn.classList.toggle('active', isAct);
+      btn.setAttribute('aria-checked', String(isAct));
+    });
   }
 
   function getScreenAngle() {
@@ -116,6 +263,9 @@
       const u = new SpeechSynthesisUtterance(text);
       u.lang = 'es-ES';
       u.rate = 1.05;
+      u.onstart = () => setIslandSpeaking(true);
+      u.onend = () => setIslandSpeaking(false);
+      u.onerror = () => setIslandSpeaking(false);
       window.speechSynthesis.speak(u);
     } catch (_) {}
   }
@@ -125,7 +275,7 @@
     $('mapPlaceholder').classList.remove('hidden');
     $('mapErrorText').innerHTML =
       '<strong>Google Maps rechazó la API Key.</strong> Verificá que <em>Maps JavaScript API</em> esté activa o usá una Maps Demo Key.';
-    showToast('Error de autenticación en Google Maps API Key');
+    showFeedback('API Key rechazada', 'Verificá Google Maps JS API', 'danger', 'warn');
   };
 
   // ---------------- CLOCK, SUNSET COUNTDOWN, BATTERY & WAKE LOCK ----------------
@@ -222,6 +372,7 @@
       state.slowSince = 0;
       if (!state.isRidingUI) {
         state.isRidingUI = true;
+        if (state.searchOpen) setSearchOpen(false);
         document.body.classList.add('riding-mode');
       }
     } else if (kmh < 5) {
@@ -328,18 +479,28 @@
     );
   }
 
-  // ---------------- ORIENTATION-COMPENSATED COMPASS & LEAN ANGLE ----------------
+  // ---------------- ORIENTATION-COMPENSATED COMPASS & PEAK LEAN ----------------
   function renderLeanVisual(lean) {
-    $('leanValue').textContent = `${Math.abs(lean)}°${lean < -2 ? 'I' : lean > 2 ? 'D' : ''}`;
+    const absLean = Math.abs(lean);
+    if (absLean > state.maxLeanDeg) {
+      state.maxLeanDeg = absLean;
+      const peakEl = $('leanPeakTag');
+      if (peakEl) peakEl.textContent = `MÁX ${state.maxLeanDeg}°`;
+    }
+
+    $('leanValue').textContent = `${absLean}°${lean < -2 ? 'I' : lean > 2 ? 'D' : ''}`;
     const pct = 50 + (lean / 60) * 44;
-    $('leanBarIndicator').style.left = `${pct.toFixed(1)}%`;
+    const dot = $('leanBarIndicator');
+    dot.style.left = `${pct.toFixed(1)}%`;
+
+    const color = absLean >= 42 ? 'var(--danger)' : absLean >= 28 ? 'var(--warn)' : 'var(--accent)';
+    dot.style.borderColor = color;
 
     const fill = $('leanBarFill');
     const absLen = Math.abs(pct - 50);
     fill.style.left = `${Math.min(50, pct).toFixed(1)}%`;
     fill.style.width = `${absLen.toFixed(1)}%`;
-    fill.style.background =
-      Math.abs(lean) >= 42 ? 'var(--danger)' : Math.abs(lean) >= 28 ? 'var(--warn)' : 'var(--accent)';
+    fill.style.background = color;
   }
 
   function handleOrientationEvent(ev) {
@@ -389,14 +550,14 @@
     if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
       try {
         const res = await DeviceOrientationEvent.requestPermission();
-        if (res === 'granted') showToast('Brújula activada');
+        if (res === 'granted') showFeedback('Brújula activada', 'Sensor de orientación listo', 'ok', 'nav');
       } catch (_) {}
     } else {
-      showToast(`Rumbo por ${state.headingSource} (${Math.round(state.headingDeg)}°)`);
+      showFeedback(`Rumbo ${degToCardinal(state.headingDeg)} (${Math.round(state.headingDeg)}°)`, `Fuente: ${state.headingSource}`, 'default', 'nav');
     }
   }
 
-  // ---------------- OPEN-METEO WEATHER, SUNSET & CONTEXTUAL HAZARD ALERTS ----------------
+  // ---------------- OPEN-METEO WEATHER, SUNSET & CONTEXTUAL HAZARDS ----------------
   async function fetchFallbackElevation(lat, lng) {
     state.lastElevFetch = Date.now();
     try {
@@ -447,7 +608,10 @@
     $('compassNeedle').style.transform = `rotate(${h}deg)`;
 
     const w = state.weather;
-    if (!w) return;
+    if (!w) {
+      updateDynamicIsland();
+      return;
+    }
 
     const rel = ((w.wind_direction_10m - state.headingDeg) % 360 + 360) % 360;
     const rad = (rel * Math.PI) / 180;
@@ -486,7 +650,7 @@
     badge.textContent = label;
     badge.className = `wind-badge ${cls}`;
 
-    // Peripheral color border on Weather HUD
+    // Wind vector semantic color inside radar
     const hud = $('mapWeatherHud');
     hud.classList.remove('wind-safe', 'wind-warn', 'wind-danger');
     if (gusts >= 42 || crosswind >= 32) {
@@ -497,20 +661,18 @@
       hud.classList.add('wind-safe');
     }
 
-    // Contextual Hazard Pill (ONLY shown when dangerous!)
-    const hazard = $('hazardAlertPill');
+    // Contextual Hazard State routed into Dynamic Island
     if (w.temperature_2m <= 4) {
-      hazard.textContent = `❄ RIESGO HIELO (${Math.round(w.temperature_2m)}°C)`;
-      hazard.className = 'hazard-pill';
+      state.hazardState = { text: `❄ HIELO ${Math.round(w.temperature_2m)}°C`, level: 'danger' };
     } else if (gusts >= 42 || crosswind >= 32) {
-      hazard.textContent = `⚠ VIENTO LATERAL / RÁFAGAS ${Math.round(gusts)} km/h`;
-      hazard.className = 'hazard-pill warn-amber';
+      state.hazardState = { text: `⚠ RÁFAGAS ${Math.round(gusts)} km/h`, level: 'warn' };
     } else if (w.weather_code >= 51) {
-      hazard.textContent = w.weather_code >= 95 ? '⛈ TORMENTA EN ZONA' : '🌧 CALZADA HÚMEDA / LLUVIA';
-      hazard.className = 'hazard-pill warn-amber';
+      state.hazardState = { text: w.weather_code >= 95 ? '⛈ TORMENTA' : '🌧 LLUVIA', level: 'warn' };
     } else {
-      hazard.classList.add('hidden');
+      state.hazardState = null;
     }
+
+    updateDynamicIsland();
   }
 
   // ---------------- ANIMATED WIND STREAMLINES ON MAP ----------------
@@ -537,7 +699,7 @@
     resize();
     window.addEventListener('resize', resize);
 
-    for (let i = 0; i < 44; i++) {
+    for (let i = 0; i < 42; i++) {
       windParticles.push({ x: Math.random(), y: Math.random(), age: Math.random() * 60, maxAge: 45 + Math.random() * 45 });
     }
 
@@ -552,24 +714,24 @@
       const spdKmh = Math.max(2, state.weather.wind_speed_10m || 0);
       const toDeg = getWindBlowingToCanvasDeg();
       const rad = ((toDeg - 90) * Math.PI) / 180;
-      const stepPx = Math.min(5.2, 0.8 + spdKmh * 0.085);
-      const lenPx = Math.min(38, 12 + spdKmh * 0.45);
+      const stepPx = (state.reducedMotion ? 0.35 : 1) * Math.min(5.0, 0.8 + spdKmh * 0.08);
+      const lenPx = Math.min(36, 12 + spdKmh * 0.42);
       const vx = Math.cos(rad) * stepPx;
       const vy = Math.sin(rad) * stepPx;
 
       const isDay = state.theme === 'day';
       const colorBase =
         spdKmh >= 40
-          ? '220, 38, 38'
+          ? '255, 69, 58'
           : spdKmh >= 20
           ? isDay
             ? '217, 119, 6'
-            : '245, 158, 11'
+            : '255, 159, 10'
           : isDay
-          ? '2, 132, 199'
-          : '0, 229, 255';
+          ? '0, 122, 255'
+          : '0, 212, 255';
 
-      ctx.lineWidth = spdKmh >= 35 ? 2.2 : 1.7;
+      ctx.lineWidth = spdKmh >= 35 ? 2.1 : 1.6;
       ctx.lineCap = 'round';
 
       for (const p of windParticles) {
@@ -584,7 +746,7 @@
         }
 
         const life = Math.sin((p.age / p.maxAge) * Math.PI);
-        const alpha = Math.min(0.82, (0.3 + spdKmh * 0.01) * life);
+        const alpha = Math.min(0.78, (0.28 + spdKmh * 0.009) * life);
         const px = p.x * w;
         const py = p.y * h;
         const tx = px - Math.cos(rad) * lenPx;
@@ -601,9 +763,9 @@
         ctx.stroke();
 
         if (spdKmh >= 12) {
-          ctx.fillStyle = `rgba(${colorBase}, ${(alpha * 0.95).toFixed(2)})`;
+          ctx.fillStyle = `rgba(${colorBase}, ${(alpha * 0.92).toFixed(2)})`;
           ctx.beginPath();
-          ctx.arc(px, py, 1.5, 0, Math.PI * 2);
+          ctx.arc(px, py, 1.4, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -612,7 +774,34 @@
     if (!windAnimFrame) draw();
   }
 
-  // ---------------- TELEMETRY & PERIPHERAL SPEED / FUEL RENDER ----------------
+  // ---------------- SMOOTH 60FPS SPEED INTERPOLATION + TELEMETRY ----------------
+  let speedRaf = null;
+
+  function startSpeedSmoothLoop() {
+    const tick = () => {
+      const diff = state.speedKmh - state.displaySpeedKmh;
+      if (state.reducedMotion || Math.abs(diff) < 0.25) {
+        state.displaySpeedKmh = state.speedKmh;
+      } else {
+        state.displaySpeedKmh += diff * 0.14;
+      }
+
+      const factor = state.unit === 'mph' ? 0.621371 : 1;
+      const shown = Math.round(state.displaySpeedKmh * factor);
+      const speedEl = $('speedValue');
+      if (speedEl && speedEl.textContent !== String(shown)) {
+        speedEl.textContent = String(shown);
+      }
+
+      const ratio = Math.min(1, state.displaySpeedKmh / 200);
+      const arc = $('speedArcFill');
+      if (arc) arc.style.strokeDashoffset = (380 * (1 - ratio)).toFixed(1);
+
+      speedRaf = requestAnimationFrame(tick);
+    };
+    if (!speedRaf) tick();
+  }
+
   function formatDuration(sec) {
     const s = Math.floor(sec);
     const hrs = Math.floor(s / 3600);
@@ -627,16 +816,12 @@
     const unitSpeed = state.unit === 'mph' ? 'mph' : 'km/h';
     const unitDist = state.unit === 'mph' ? 'mi' : 'km';
 
-    $('speedValue').textContent = Math.round(state.speedKmh * factor);
     $('speedUnit').textContent = unitSpeed;
     $('maxSpeedValue').textContent = Math.round(state.maxSpeedKmh * factor);
     const avgKmh = state.tripA.movingSec > 5 ? state.tripA.distKm / (state.tripA.movingSec / 3600) : 0;
     $('avgSpeedValue').textContent = Math.round(avgKmh * factor);
 
-    const ratio = Math.min(1, state.speedKmh / 200);
-    $('speedArcFill').style.strokeDashoffset = String(380 * (1 - ratio));
-
-    // Peripheral Speed Alert Halo
+    // Clean semantic speed warning bar (no harsh pulsing box-shadow slop)
     const speedCard = $('speedCard');
     speedCard.classList.remove('speed-warn', 'speed-danger');
     if (state.speedKmh > state.speedLimit) {
@@ -662,11 +847,23 @@
     if (state.altitudeM !== null) {
       $('altitudeValue').textContent = state.altitudeM;
       const gradeEl = $('gradeBadge');
+      const altSub = $('altTrendSub');
       if (Math.abs(state.gradePct) >= 2 && state.speedKmh >= 10) {
         gradeEl.textContent = `${state.gradePct > 0 ? '+' : ''}${state.gradePct}%`;
         gradeEl.classList.remove('hidden');
+        if (altSub) {
+          altSub.textContent =
+            state.gradePct >= 6
+              ? 'Subida pronunciada'
+              : state.gradePct > 0
+              ? 'Ascenso suave'
+              : state.gradePct <= -6
+              ? 'Bajada pronunciada'
+              : 'Descenso suave';
+        }
       } else {
         gradeEl.classList.add('hidden');
+        if (altSub) altSub.textContent = 'Nivel de ruta';
       }
     }
 
@@ -760,9 +957,9 @@
       const motoPin = document.createElement('div');
       motoPin.id = 'motoNavArrow';
       motoPin.innerHTML = `
-        <div style="width:34px;height:34px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 8px #00e5ff);">
+        <div style="width:34px;height:34px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 2px 8px rgba(0,212,255,0.65));">
           <svg viewBox="0 0 32 32" width="32" height="32">
-            <polygon points="16,2 28,28 16,22 4,28" fill="#00e5ff" stroke="#000" stroke-width="2.2" stroke-linejoin="round"/>
+            <polygon points="16,2 28,28 16,22 4,28" fill="#00d4ff" stroke="#000" stroke-width="2.2" stroke-linejoin="round"/>
           </svg>
         </div>`;
       state.motoMarker = new AdvancedMarkerElement({
@@ -775,7 +972,6 @@
       console.warn('Marker error:', err);
     }
 
-    // Re-attach active route polylines if theme switched mid-route
     if (state.routePolylines.length) {
       state.routePolylines.forEach((p) => p.setMap(state.map));
     }
@@ -805,10 +1001,11 @@
           const place = placePrediction.toPlace();
           await place.fetchFields({ fields: ['displayName', 'location', 'formattedAddress'] });
           if (place.location) {
+            setSearchOpen(false);
             computeMotoRoute(place.location, place.displayName || place.formattedAddress || 'Destino');
           }
         } catch (_) {
-          showToast('Error al seleccionar destino');
+          showFeedback('Error de destino', 'Intentá nuevamente', 'danger', 'warn');
         }
       });
     } catch (err) {
@@ -816,7 +1013,7 @@
     }
 
     state.mapsLoaded = true;
-    showToast('Google Maps conectado ✓');
+    showFeedback('Google Maps activo', 'Mapas vectoriales 3D listos', 'ok', 'nav');
   }
 
   function setNav3DMode(enabled) {
@@ -831,11 +1028,12 @@
       state.map.setTilt(60);
       state.map.setHeading(state.headingDeg);
       if (state.lat !== null) state.map.panTo({ lat: state.lat, lng: state.lng });
-      showToast('Modo Navegación 3D');
+      showFeedback('Navegación 3D', 'Cámara siguiendo rumbo', 'ok', 'nav');
     } else {
       state.map.setTilt(0);
       state.map.setHeading(0);
       state.map.setZoom(15);
+      showFeedback('Vista 2D Norte', 'Mapa plano restaurado', 'default', 'nav');
     }
     updateMotoArrowRotation();
   }
@@ -861,15 +1059,15 @@
   function maneuverSvg(maneuver) {
     const m = String(maneuver || '').toUpperCase();
     if (m.includes('LEFT')) {
-      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>';
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>';
     }
     if (m.includes('RIGHT')) {
-      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>';
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>';
     }
     if (m.includes('UTURN')) {
-      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
     }
-    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
   }
 
   function updateActiveNavigation() {
@@ -906,7 +1104,7 @@
 
   async function computeMotoRoute(destinationLatLng, destLabel) {
     if (!state.mapsLoaded) {
-      $('settingsModal').classList.remove('hidden');
+      openSettingsModal();
       return;
     }
     const origin = state.lat && state.lng ? { lat: state.lat, lng: state.lng } : state.map.getCenter();
@@ -916,7 +1114,7 @@
       const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
 
       clearRoute();
-      showToast(`Calculando ruta hacia ${destLabel}…`);
+      showFeedback('Calculando ruta', destLabel, 'default', 'nav');
 
       let result;
       let usedMode = 'MOTO';
@@ -941,12 +1139,12 @@
 
       const route = result && result.routes && result.routes[0];
       if (!route) {
-        showToast('No se encontró ruta');
+        showFeedback('Sin ruta disponible', 'Probá otro destino', 'warn', 'warn');
         return;
       }
 
       state.routePolylines = route.createPolylines({
-        polylineOptions: { strokeColor: '#00e5ff', strokeWeight: 7, strokeOpacity: 0.92 }
+        polylineOptions: { strokeColor: '#00d4ff', strokeWeight: 7, strokeOpacity: 0.92 }
       });
       state.routePolylines.forEach((p) => p.setMap(state.map));
 
@@ -987,15 +1185,15 @@
       $('navManeuverIcon').innerHTML = maneuverSvg(firstStep?.navigationInstruction?.maneuver);
 
       $('mapSearchOverlay').classList.add('hidden');
-      $('navTurnCard').classList.remove('hidden');
       $('routeFooter').classList.remove('hidden');
       $('mapWeatherHud').classList.add('shifted-up');
 
+      updateDynamicIsland();
       setNav3DMode(true);
       updateActiveNavigation();
     } catch (err) {
       console.error(err);
-      showToast('Error al calcular ruta');
+      showFeedback('Error al calcular ruta', 'Revisá tu conexión o API Key', 'danger', 'warn');
     }
   }
 
@@ -1007,16 +1205,17 @@
       state.destMarker = null;
     }
     state.activeRoute = null;
-    $('navTurnCard').classList.add('hidden');
+    setIslandSpeaking(false);
     $('routeFooter').classList.add('hidden');
     $('mapSearchOverlay').classList.remove('hidden');
     $('mapWeatherHud').classList.remove('shifted-up');
+    updateDynamicIsland();
     if (state.nav3DMode) setNav3DMode(false);
   }
 
   async function searchNearbyPOI(type) {
     if (!state.mapsLoaded) {
-      $('settingsModal').classList.remove('hidden');
+      openSettingsModal();
       return;
     }
     const center = state.lat && state.lng ? { lat: state.lat, lng: state.lng } : state.map.getCenter();
@@ -1035,28 +1234,31 @@
       });
 
       if (!places || !places.length) {
-        showToast('Sin resultados cercanos');
+        showFeedback('Sin resultados', 'No hay lugares a 5 km', 'warn', 'warn');
         return;
       }
 
       places.forEach((pl) => {
-        const pin = new PinElement({ background: '#f59e0b', borderColor: '#000', glyphColor: '#000' });
+        const pin = new PinElement({ background: '#ff9f0a', borderColor: '#000', glyphColor: '#000' });
         const marker = new AdvancedMarkerElement({ map: state.map, position: pl.location, content: pin, title: pl.displayName });
         marker.addListener('click', () => computeMotoRoute(pl.location, pl.displayName));
         state.poiMarkers.push(marker);
       });
-      showToast(`${places.length} lugares (tocá un pin para navegar)`);
+      showFeedback(`${places.length} lugares cerca`, 'Tocá un pin para navegar', 'ok', 'fuel');
     } catch (_) {
-      showToast('Error buscando lugares');
+      showFeedback('Error buscando POIs', 'Intentá nuevamente', 'danger', 'warn');
     }
   }
 
-  // ---------------- THEME SYNC (UI + GOOGLE MAP COLOR SCHEME!) ----------------
+  // ---------------- THEME SYNC (UI + GOOGLE MAP COLOR SCHEME) ----------------
   function applyTheme(theme, rebuildMap = false) {
     state.theme = theme;
     document.body.classList.toggle('theme-day', theme === 'day');
     document.body.classList.toggle('theme-night', theme !== 'day');
     localStorage.setItem(STORAGE_KEYS.THEME, theme);
+
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', theme === 'day' ? '#ebeff5' : '#000000');
 
     $('themeIcon').innerHTML =
       theme === 'day'
@@ -1068,13 +1270,20 @@
     }
   }
 
-  // ---------------- DEMO MODE ----------------
+  // ---------------- DEMO MODE (with live Liquid Glass telemetry preview) ----------------
   function toggleDemoMode() {
     state.demoMode = !state.demoMode;
     $('btnDemoMode').classList.toggle('active', state.demoMode);
 
     if (state.demoMode) {
-      showToast('Modo Demo activado');
+      // Hide setup card during demo if no map loaded so wind streamlines shine over atmospheric backdrop
+      const placeholder = $('mapPlaceholder');
+      if (!state.mapsLoaded && placeholder) {
+        placeholder.style.zIndex = '2';
+        placeholder.querySelector('.setup-glass')?.classList.add('hidden');
+      }
+
+      showFeedback('Modo Demo activo', 'Telemetría y viento simulados', 'ok', 'nav');
       let simLat = state.lat || -34.6037;
       let simLng = state.lng || -58.3816;
       let tick = 0;
@@ -1086,9 +1295,9 @@
         renderWeather();
       }
 
-      state.demoTimer = setInterval(() => {
+      const emitDemoTick = () => {
         tick += 1;
-        const speedMs = (84 + Math.sin(tick * 0.22) * 34) / 3.6;
+        const speedMs = (84 + Math.sin(tick * 0.28) * 34) / 3.6;
         const heading = (tick * 6) % 360;
         simLat += Math.cos((heading * Math.PI) / 180) * 0.0002;
         simLng += Math.sin((heading * Math.PI) / 180) * 0.0002;
@@ -1106,27 +1315,80 @@
             accuracy: 5
           }
         });
-      }, 1000);
+      };
+
+      emitDemoTick();
+      state.demoTimer = setInterval(emitDemoTick, 1000);
     } else {
       clearInterval(state.demoTimer);
       state.isRidingUI = false;
+      state.speedKmh = 0;
       document.body.classList.remove('riding-mode');
-      showToast('Modo Demo desactivado');
+      const placeholder = $('mapPlaceholder');
+      if (!state.mapsLoaded && placeholder) {
+        placeholder.style.zIndex = '4';
+        placeholder.querySelector('.setup-glass')?.classList.remove('hidden');
+      }
+      renderTelemetry();
+      showFeedback('Modo Demo detenido', 'Esperando señal GPS real', 'default', 'check');
     }
+  }
+
+  // ---------------- SETTINGS SHEET OPEN / CLOSE ----------------
+  let pendingUnit = state.unit;
+  let settingsSnapshot = null;
+
+  function openSettingsModal() {
+    pendingUnit = state.unit;
+    settingsSnapshot = {
+      glassTint: state.glassTint,
+      accent: state.accent,
+      reducedMotion: state.reducedMotion
+    };
+    $('apiKeyInput').value = state.apiKey;
+    $('speedLimitInput').value = state.speedLimit;
+    $('fuelRangeInput').value = state.fuelRangeKm;
+    $('odoInput').value = state.odoKm.toFixed(1);
+    $('autoRideToggle').checked = state.autoRideMode;
+    $('glassTintSlider').value = String(state.glassTint);
+    $('reduceMotionToggle').checked = state.reducedMotion;
+    updateUnitSegmentedUI(pendingUnit);
+    applyGlassAppearance();
+
+    const modal = $('settingsModal');
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeSettingsModal(revertPreview = true) {
+    if (revertPreview && settingsSnapshot) {
+      state.glassTint = settingsSnapshot.glassTint;
+      state.accent = settingsSnapshot.accent;
+      state.reducedMotion = settingsSnapshot.reducedMotion;
+      applyGlassAppearance();
+    }
+    settingsSnapshot = null;
+    const modal = $('settingsModal');
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden', 'true');
   }
 
   // ---------------- EVENTS ----------------
   function bindEvents() {
     applyTheme(state.theme, false);
+    applyGlassAppearance();
 
     $('btnTheme').addEventListener('click', () => {
-      applyTheme(state.theme === 'night' ? 'day' : 'night', true);
+      const next = state.theme === 'night' ? 'day' : 'night';
+      applyTheme(next, true);
+      showFeedback(next === 'day' ? 'Tema Día' : 'Tema Noche OLED', 'Superficie Liquid Glass adaptada', 'default', 'theme');
     });
 
     $('btnFullscreen').addEventListener('click', () => {
       if (!document.fullscreenElement) {
         document.documentElement.requestFullscreen().catch(() => {});
         requestWakeLock();
+        showFeedback('Pantalla completa', 'Wake Lock activado', 'ok', 'check');
       } else {
         document.exitFullscreen().catch(() => {});
       }
@@ -1134,7 +1396,7 @@
 
     $('btnSos').addEventListener('click', async () => {
       if (state.lat === null) {
-        showToast('Aún no hay ubicación GPS');
+        showFeedback('Sin señal GPS', 'Esperando ubicación actual', 'warn', 'sos');
         return;
       }
       const link = `https://maps.google.com/?q=${state.lat.toFixed(6)},${state.lng.toFixed(6)}`;
@@ -1146,17 +1408,31 @@
         } catch (_) {}
       }
       navigator.clipboard?.writeText(text);
-      showToast('Enlace SOS copiado');
+      showFeedback('Ubicación SOS copiada', 'Lista para compartir', 'danger', 'sos');
     });
 
     $('btnDemoMode').addEventListener('click', toggleDemoMode);
+    $('btnStartDemoOverlay')?.addEventListener('click', toggleDemoMode);
     $('btnCompassPerm').addEventListener('click', requestSensorPermission);
+
+    // Liquid Morphing Search Bar
+    $('btnToggleSearch').addEventListener('click', () => setSearchOpen(!state.searchOpen));
+    $('btnCloseSearch').addEventListener('click', () => setSearchOpen(false));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if ($('settingsModal').classList.contains('open')) closeSettingsModal();
+        else if (state.searchOpen) setSearchOpen(false);
+      }
+    });
 
     $('btnCalibrateLean').addEventListener('click', () => {
       state.leanZero = state.leanZero + state.currentLean;
+      state.maxLeanDeg = 0;
       localStorage.setItem(STORAGE_KEYS.LEAN_ZERO, String(state.leanZero));
+      const peakEl = $('leanPeakTag');
+      if (peakEl) peakEl.textContent = '0°';
       renderLeanVisual(0);
-      showToast('Inclinómetro calibrado a 0°');
+      showFeedback('Inclinómetro a 0°', 'Memoria máx reiniciada', 'ok', 'check');
     });
 
     // Glove-safe 1s Long-Press Trip resets
@@ -1164,14 +1440,14 @@
       state.tripA = { distKm: 0, movingSec: 0 };
       saveTrips();
       renderTelemetry();
-      showToast('Trip A reiniciado · Tanque 100%');
+      showFeedback('Trip A reiniciado', 'Autonomía restablecida al 100%', 'ok', 'fuel');
     });
 
     attachLongPress($('tripBCell'), () => {
       state.tripB = { distKm: 0, movingSec: 0 };
       saveTrips();
       renderTelemetry();
-      showToast('Trip B reiniciado');
+      showFeedback('Trip B reiniciado', 'Parcial en 0.0', 'ok', 'check');
     });
 
     // Tap Fuel Bar to search nearby gas stations
@@ -1192,7 +1468,12 @@
       state.windOverlayEnabled = !state.windOverlayEnabled;
       $('btnWindOverlay').classList.toggle('active', state.windOverlayEnabled);
       $('mapWeatherHud').classList.toggle('hidden', !state.windOverlayEnabled);
-      showToast(state.windOverlayEnabled ? 'Clima y viento visibles' : 'Capa de viento oculta');
+      showFeedback(
+        state.windOverlayEnabled ? 'Capa de viento' : 'Viento oculto',
+        state.windOverlayEnabled ? 'HUD y partículas activos' : 'Mapa limpio',
+        'default',
+        'wind'
+      );
     });
 
     $('btnOpenNativeMaps').addEventListener('click', () => {
@@ -1206,13 +1487,28 @@
     $('btnVoiceToggle').addEventListener('click', () => {
       state.voiceEnabled = !state.voiceEnabled;
       $('btnVoiceToggle').classList.toggle('active', state.voiceEnabled);
-      showToast(state.voiceEnabled ? 'Voz activada' : 'Voz silenciada');
+      if (!state.voiceEnabled) {
+        try { window.speechSynthesis?.cancel(); } catch (_) {}
+        setIslandSpeaking(false);
+      }
+      showFeedback(
+        state.voiceEnabled ? 'Voz activada' : 'Silencio',
+        state.voiceEnabled ? 'Indicaciones en español' : 'Guía solo visual',
+        state.voiceEnabled ? 'ok' : 'warn',
+        state.voiceEnabled ? 'voice' : 'voiceOff'
+      );
     });
 
     $('btnRecenter').addEventListener('click', () => {
       state.followMoto = !state.followMoto;
       $('btnRecenter').classList.toggle('active', state.followMoto);
       if (state.followMoto) updateMapPosition();
+      showFeedback(
+        state.followMoto ? 'Siguiendo moto' : 'Mapa libre',
+        state.followMoto ? 'Centrado automático' : 'Desplazamiento manual',
+        'default',
+        'nav'
+      );
     });
 
     $('btnTraffic').addEventListener('click', () => {
@@ -1235,55 +1531,93 @@
       btn.addEventListener('click', () => searchNearbyPOI(btn.dataset.poi));
     });
 
-    const openSettings = () => {
-      $('apiKeyInput').value = state.apiKey;
-      $('speedUnitSelect').value = state.unit;
-      $('speedLimitInput').value = state.speedLimit;
-      $('fuelRangeInput').value = state.fuelRangeKm;
-      $('odoInput').value = state.odoKm.toFixed(1);
-      $('autoRideToggle').checked = state.autoRideMode;
-      $('settingsModal').classList.remove('hidden');
-    };
+    // Settings Sheet Controls
+    $('btnSearchFallback').addEventListener('click', openSettingsModal);
+    $('btnSettings').addEventListener('click', openSettingsModal);
+    $('btnOpenKeyModal').addEventListener('click', openSettingsModal);
+    $('btnCloseSettings').addEventListener('click', closeSettingsModal);
+    $('btnCancelSettings').addEventListener('click', closeSettingsModal);
+    $('settingsModal').addEventListener('click', (e) => {
+      if (e.target === $('settingsModal')) closeSettingsModal();
+    });
 
-    $('btnSearchFallback').addEventListener('click', openSettings);
-    $('btnSettings').addEventListener('click', openSettings);
-    $('btnOpenKeyModal').addEventListener('click', openSettings);
-    $('btnCloseSettings').addEventListener('click', () => $('settingsModal').classList.add('hidden'));
+    // Segmented Unit Switcher
+    $('unitSegmented').addEventListener('click', (e) => {
+      const opt = e.target.closest('.seg-opt');
+      if (!opt) return;
+      pendingUnit = opt.dataset.unit;
+      updateUnitSegmentedUI(pendingUnit);
+    });
 
+    // Live Glass Tint Slider
+    $('glassTintSlider').addEventListener('input', (e) => {
+      state.glassTint = Number(e.target.value);
+      applyGlassAppearance();
+    });
+
+    // Live Accent Swatches
+    document.querySelectorAll('.accent-swatches .swatch').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.accent = btn.dataset.accent;
+        applyGlassAppearance();
+      });
+    });
+
+    // Live Reduced Motion Switch
+    $('reduceMotionToggle').addEventListener('change', (e) => {
+      state.reducedMotion = e.target.checked;
+      applyGlassAppearance();
+    });
+
+    // Save Button with Spinner Morph (glass-kit Publish micro-interaction)
     $('btnSaveSettings').addEventListener('click', () => {
-      const newKey = $('apiKeyInput').value.trim();
-      state.unit = $('speedUnitSelect').value;
-      state.speedLimit = Number($('speedLimitInput').value || 110);
-      state.fuelRangeKm = Number($('fuelRangeInput').value || 260);
-      state.odoKm = Number($('odoInput').value || 0);
-      state.autoRideMode = $('autoRideToggle').checked;
+      const saveBtn = $('btnSaveSettings');
+      saveBtn.classList.add('loading');
 
-      localStorage.setItem(STORAGE_KEYS.UNIT, state.unit);
-      localStorage.setItem(STORAGE_KEYS.SPEED_LIMIT, String(state.speedLimit));
-      localStorage.setItem(STORAGE_KEYS.FUEL_RANGE, String(state.fuelRangeKm));
-      localStorage.setItem(STORAGE_KEYS.AUTO_RIDE, String(state.autoRideMode));
-      saveTrips();
-      renderTelemetry();
+      setTimeout(() => {
+        const newKey = $('apiKeyInput').value.trim();
+        state.unit = pendingUnit;
+        state.speedLimit = Number($('speedLimitInput').value || 110);
+        state.fuelRangeKm = Number($('fuelRangeInput').value || 260);
+        state.odoKm = Number($('odoInput').value || 0);
+        state.autoRideMode = $('autoRideToggle').checked;
+        state.glassTint = Number($('glassTintSlider').value || 78);
+        state.reducedMotion = $('reduceMotionToggle').checked;
 
-      const keyChanged = newKey !== state.apiKey;
-      if (keyChanged) {
-        state.apiKey = newKey;
-        localStorage.setItem(STORAGE_KEYS.API_KEY, newKey);
-        if (state.mapsBootstrapped) {
-          window.location.reload();
-          return;
+        localStorage.setItem(STORAGE_KEYS.UNIT, state.unit);
+        localStorage.setItem(STORAGE_KEYS.SPEED_LIMIT, String(state.speedLimit));
+        localStorage.setItem(STORAGE_KEYS.FUEL_RANGE, String(state.fuelRangeKm));
+        localStorage.setItem(STORAGE_KEYS.AUTO_RIDE, String(state.autoRideMode));
+        localStorage.setItem(STORAGE_KEYS.GLASS_TINT, String(state.glassTint));
+        localStorage.setItem(STORAGE_KEYS.ACCENT, state.accent);
+        localStorage.setItem(STORAGE_KEYS.REDUCED_MOTION, String(state.reducedMotion));
+
+        saveTrips();
+        applyGlassAppearance();
+        renderTelemetry();
+
+        const keyChanged = newKey !== state.apiKey;
+        if (keyChanged) {
+          state.apiKey = newKey;
+          localStorage.setItem(STORAGE_KEYS.API_KEY, newKey);
+          if (state.mapsBootstrapped) {
+            window.location.reload();
+            return;
+          }
         }
-      }
 
-      $('settingsModal').classList.add('hidden');
-      if (state.apiKey && !state.mapsLoaded) {
-        loadGoogleMaps().catch((err) => {
-          console.error(err);
-          showToast(err.message || 'Error al cargar Google Maps');
-        });
-      } else {
-        showToast('Configuración guardada');
-      }
+        saveBtn.classList.remove('loading');
+        closeSettingsModal(false);
+
+        if (state.apiKey && !state.mapsLoaded) {
+          loadGoogleMaps().catch((err) => {
+            console.error(err);
+            showFeedback('Error Google Maps', err.message || 'No pudo cargar', 'danger', 'warn');
+          });
+        } else {
+          showFeedback('Ajustes guardados', 'Tablero actualizado', 'ok', 'check');
+        }
+      }, state.reducedMotion ? 30 : 260);
     });
   }
 
@@ -1294,12 +1628,13 @@
     initWindMapCanvas();
     initDeviceOrientation();
     startGeolocation();
+    startSpeedSmoothLoop();
     renderTelemetry();
 
     if (state.apiKey) {
       loadGoogleMaps().catch((err) => {
         console.error(err);
-        showToast(err.message || 'Error al cargar Google Maps');
+        showFeedback('Error Google Maps', err.message || 'No pudo cargar', 'danger', 'warn');
       });
     }
   });
