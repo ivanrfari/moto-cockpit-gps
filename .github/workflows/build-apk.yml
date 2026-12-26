@@ -38,20 +38,20 @@ jobs:
         run: gradle assembleRelease
 
       - name: Prepare named APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk MotoCockpit-Pro-TFT-v21.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk MotoCockpit-Pro-TFT-v22.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MotoCockpit-Pro-TFT-v21-APK
-          path: MotoCockpit-Pro-TFT-v21.apk
+          name: MotoCockpit-Pro-TFT-v22-APK
+          path: MotoCockpit-Pro-TFT-v22.apk
 
-      - name: Attach APK to GitHub Release v21.0
+      - name: Attach APK to GitHub Release v22.0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v21.0 >/dev/null 2>&1; then
-            gh release upload v21.0 MotoCockpit-Pro-TFT-v21.apk --clobber
+          if gh release view v22.0 >/dev/null 2>&1; then
+            gh release upload v22.0 MotoCockpit-Pro-TFT-v22.apk --clobber
           else
-            gh release create v21.0 MotoCockpit-Pro-TFT-v21.apk --title "MotoCockpit Pro TFT v21.0 Voge 300DS (Android APK)" --generate-notes
+            gh release create v22.0 MotoCockpit-Pro-TFT-v22.apk --title "MotoCockpit Pro TFT v22.0 Voge 300DS Fluid (Android APK)" --generate-notes
           fi

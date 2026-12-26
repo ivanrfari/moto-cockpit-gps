@@ -3455,12 +3455,16 @@ body[data-layout="mapfull"] .voge-model-badge {
   display: none !important;
 }
 
-/* 28-Segment Progressive LED Racing Arch (full-width superbike aspect) */
+/* 28-Segment Progressive LED Racing Arch (zero collision with LÍM / TÉRM) */
 .voge-arc {
   width: 100%;
-  max-width: 248px;
+  max-width: 198px;
   height: auto;
   max-height: 100%;
+}
+.map-container {
+  will-change: transform;
+  contain: strict;
 }
 .arc-inner-ring {
   fill: none;
