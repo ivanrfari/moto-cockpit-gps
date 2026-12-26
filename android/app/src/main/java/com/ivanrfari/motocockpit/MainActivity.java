@@ -89,6 +89,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     private AudioFocusRequest ttsFocusRequest;
     private AudioFocusRequest ttsPauseFocusRequest;
     private boolean ttsPauseMusic = false;
+    private int autoVolBaseLevel = -1;
+    private int autoVolCurrentBoost = 0;
 
     // Native Sensor Fusion (works on devices with full IMU AND budget devices like Moto G05 without compass/gyro)
     private SensorManager sensorManager;
@@ -113,6 +115,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     private float latestAzimuth = Float.NaN;
     private float latestLeanDeg = Float.NaN;
     private float latestLongG = 0f;
+    private float latestPeakTotalG = 1f;
     private long lastSensorPushMs = 0L;
 
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
@@ -361,6 +364,13 @@ public class MainActivity extends Activity implements SensorEventListener {
     public void onSensorChanged(SensorEvent event) {
         int type = event.sensor.getType();
         if (type == Sensor.TYPE_ACCELEROMETER) {
+            final float ax = event.values[0];
+            final float ay = event.values[1];
+            final float az = event.values[2];
+            final float totalG = (float) (Math.sqrt(ax * ax + ay * ay + az * az) / 9.80665);
+            if (totalG > latestPeakTotalG) {
+                latestPeakTotalG = totalG;
+            }
             final float alpha = 0.22f;
             if (!hasGravitySample) {
                 System.arraycopy(event.values, 0, gravity, 0, 3);
@@ -412,10 +422,12 @@ public class MainActivity extends Activity implements SensorEventListener {
                     ? String.format(Locale.US, "%.1f", latestLeanDeg)
                     : "null";
             final String gArg = String.format(Locale.US, "%.2f", latestLongG);
+            final String peakArg = String.format(Locale.US, "%.2f", latestPeakTotalG);
+            latestPeakTotalG = 1f;
             webView.post(() -> {
                 if (webView != null) {
                     webView.evaluateJavascript(
-                            "window.__onNativeSensors && window.__onNativeSensors(" + azArg + "," + leanArg + "," + gArg + ");",
+                            "window.__onNativeSensors && window.__onNativeSensors(" + azArg + "," + leanArg + "," + gArg + "," + peakArg + ");",
                             null
                     );
                 }
@@ -941,8 +953,58 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
     }
 
+    // #28 Speed-Compensated Auto-Volume (AudioManager STREAM_MUSIC)
+    private void adjustAutoVolumeNative(final int boostSteps) {
+        try {
+            if (audioManager == null) {
+                audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            }
+            if (audioManager == null) return;
+            int clamped = Math.max(0, Math.min(3, boostSteps));
+            int cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
+            int max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            if (autoVolBaseLevel < 0 || clamped == 0) {
+                if (autoVolCurrentBoost == 0) {
+                    autoVolBaseLevel = cur;
+                } else {
+                    int targetBase = Math.max(0, Math.min(max, autoVolBaseLevel));
+                    if (cur != targetBase) {
+                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetBase, 0);
+                    }
+                }
+                autoVolCurrentBoost = 0;
+                return;
+            }
+            if (clamped == autoVolCurrentBoost) return;
+            int target = Math.max(0, Math.min(max, autoVolBaseLevel + clamped));
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0);
+            autoVolCurrentBoost = clamped;
+        } catch (Exception ignored) {
+        }
+    }
+
+    // #8 Crash Detection Emergency SOS SMS / Share
+    private void sendEmergencySmsNative(final String phone, final String body) {
+        try {
+            String cleanPhone = phone == null ? "" : phone.trim();
+            if (!cleanPhone.isEmpty()) {
+                Intent smsIntent = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(cleanPhone)));
+                smsIntent.putExtra("sms_body", body);
+                startActivity(smsIntent);
+            } else {
+                Intent sendIntent = new Intent(Intent.ACTION_SEND);
+                sendIntent.setType("text/plain");
+                sendIntent.putExtra(Intent.EXTRA_SUBJECT, "SOS Caída MotoCockpit");
+                sendIntent.putExtra(Intent.EXTRA_TEXT, body);
+                startActivity(Intent.createChooser(sendIntent, "Enviar alerta SOS"));
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
     @Override
     protected void onDestroy() {
+        adjustAutoVolumeNative(0);
         stopForegroundServiceSafe();
         unregisterSensors();
         stopNativeSpeech();
@@ -962,7 +1024,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         public String getSensorCaps() {
             return String.format(
                     Locale.US,
-                    "{\"native\":true,\"hasCompass\":%b,\"hasGyro\":%b,\"hasAccel\":%b,\"hasTts\":true,\"hasMedia\":true,\"hasOfflineCache\":true,\"hasThermal\":true,\"hasBrightness\":true,\"hasBgService\":true}",
+                    "{\"native\":true,\"hasCompass\":%b,\"hasGyro\":%b,\"hasAccel\":%b,\"hasTts\":true,\"hasMedia\":true,\"hasOfflineCache\":true,\"hasThermal\":true,\"hasBrightness\":true,\"hasBgService\":true,\"hasAutoVol\":true}",
                     hasCompass,
                     hasGyro,
                     hasAccel
@@ -982,6 +1044,16 @@ public class MainActivity extends Activity implements SensorEventListener {
         @JavascriptInterface
         public void setTtsPauseMusic(final boolean pause) {
             ttsPauseMusic = pause;
+        }
+
+        @JavascriptInterface
+        public void adjustAutoVolume(final int boostSteps) {
+            runOnUiThread(() -> adjustAutoVolumeNative(boostSteps));
+        }
+
+        @JavascriptInterface
+        public void sendEmergencySms(final String phone, final String body) {
+            runOnUiThread(() -> sendEmergencySmsNative(phone, body));
         }
 
         @JavascriptInterface
