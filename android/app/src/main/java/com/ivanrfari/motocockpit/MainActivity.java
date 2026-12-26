@@ -600,6 +600,28 @@ public class MainActivity extends Activity implements SensorEventListener {
         notifyWebTtsState(false);
     }
 
+    private boolean isMusicActiveNative() {
+        try {
+            AudioManager am = audioManager != null
+                    ? audioManager
+                    : (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            return am != null && am.isMusicActive();
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private void notifyWebMediaState(final boolean playing) {
+        runOnUiThread(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript(
+                        "if(window.__onNativeMediaState){window.__onNativeMediaState(" + playing + ");}",
+                        null
+                );
+            }
+        });
+    }
+
     private void dispatchMediaKey(final String action) {
         try {
             AudioManager am = audioManager != null
@@ -617,6 +639,10 @@ public class MainActivity extends Activity implements SensorEventListener {
             long eventTime = SystemClock.uptimeMillis();
             am.dispatchMediaKeyEvent(new KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, keyCode, 0));
             am.dispatchMediaKeyEvent(new KeyEvent(eventTime, eventTime, KeyEvent.ACTION_UP, keyCode, 0));
+            if (webView != null) {
+                webView.postDelayed(() -> notifyWebMediaState(isMusicActiveNative()), 350);
+                webView.postDelayed(() -> notifyWebMediaState(isMusicActiveNative()), 850);
+            }
         } catch (Exception ignored) {
         }
     }
@@ -684,6 +710,11 @@ public class MainActivity extends Activity implements SensorEventListener {
         @JavascriptInterface
         public void mediaCommand(final String action) {
             runOnUiThread(() -> dispatchMediaKey(action));
+        }
+
+        @JavascriptInterface
+        public boolean isMusicPlaying() {
+            return isMusicActiveNative();
         }
 
         @JavascriptInterface
