@@ -2581,6 +2581,732 @@ body.theme-day .maplibregl-ctrl-attrib.maplibregl-compact {
   color: var(--muted);
 }
 
+/* ==========================================================================
+   v20 TOURING EDITION — RED-NIGHT, AURA, RAIN LOCK, BEELINE, 3 LAYOUTS, G-FORCE, MEDIA
+   ========================================================================== */
+
+/* #19 Aviation Red-Night Vision Theme (Zero Glare on Unlit Highways) */
+body.theme-rednight {
+  --bg: #000000;
+  --surface: #0b0303;
+  --surface-grad: linear-gradient(168deg, rgba(28, 7, 7, 0.96) 0%, rgba(10, 2, 2, 0.99) 100%);
+  --surface-2: rgba(255, 69, 58, 0.12);
+  --surface-hover: rgba(255, 69, 58, 0.22);
+  --glass-bg: rgba(14, 3, 3, 0.92);
+  --glass-border: rgba(255, 88, 66, 0.34);
+  --glass-specular: rgba(255, 130, 100, 0.26);
+  --card-border: rgba(255, 88, 66, 0.30);
+  --card-specular: rgba(255, 120, 96, 0.22);
+  --divider: rgba(255, 88, 66, 0.22);
+  --text: #ffe4dc;
+  --text-secondary: #ffbfb0;
+  --muted: #cc7a6b;
+  --accent: #ff5533;
+  --accent-ink: #1a0300;
+  --accent-soft: rgba(255, 85, 51, 0.22);
+  --accent-ring: rgba(255, 85, 51, 0.44);
+  --arc-track: rgba(255, 88, 66, 0.20);
+  --ok: #ff9f43;
+  --nav-green: #ff9f43;
+  --warn: #ffb340;
+  --danger: #ff3b30;
+  --island-bg: #080202;
+  --island-border: rgba(255, 88, 66, 0.36);
+  --island-text: #ffe4dc;
+  --island-muted: #cc7a6b;
+}
+
+/* #21 Peripheral Vision Edge Aura */
+.peripheral-aura {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s var(--ease-out), box-shadow 0.25s var(--ease-out);
+}
+.peripheral-aura.aura-warn {
+  opacity: 1;
+  box-shadow: inset 0 0 38px 6px rgba(255, 170, 29, 0.48);
+}
+.peripheral-aura.aura-danger {
+  opacity: 1;
+  box-shadow: inset 0 0 46px 9px rgba(255, 59, 48, 0.65);
+  animation: auraPulse 1.1s ease-in-out infinite;
+}
+.peripheral-aura.aura-ice {
+  opacity: 1;
+  box-shadow: inset 0 0 40px 6px rgba(0, 212, 255, 0.44);
+}
+@keyframes auraPulse {
+  0%, 100% { opacity: 0.95; }
+  50% { opacity: 0.48; }
+}
+
+/* #20 Rain Touch Lock Overlay */
+.rain-lock-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(0, 0, 0, 0.08);
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 12px;
+  pointer-events: auto;
+  touch-action: none;
+}
+.rain-unlock-pill {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent);
+  border-color: var(--accent);
+  cursor: pointer;
+}
+.rain-unlock-pill svg { width: 16px; height: 16px; flex-shrink: 0; }
+.rain-unlock-pill .hold-progress {
+  position: absolute;
+  inset: 0;
+  width: 0;
+  background: var(--accent-soft);
+  transition: width 2s linear;
+  pointer-events: none;
+}
+.rain-unlock-pill.holding .hold-progress { width: 100%; }
+
+/* #4 Chained Next Maneuver Strip inside Dynamic Island */
+.island-next-strip {
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+.next-lbl {
+  font-family: var(--font-display);
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #ffb340;
+}
+.next-arrow {
+  font-size: 0.92rem;
+  color: #ffffff;
+  font-weight: 700;
+}
+.next-text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* #6 Beeline Offline Compass Arrow Overlay */
+.beeline-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  background: radial-gradient(circle at 50% 58%, rgba(0, 229, 255, 0.16), var(--bg) 70%), var(--bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 138px 18px 14px;
+  text-align: center;
+}
+.beeline-ring {
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  border: 2.5px solid var(--card-border);
+  background: var(--surface-grad);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45), inset 0 0 28px var(--accent-soft);
+}
+.beeline-arrow-svg {
+  width: 82px;
+  height: 82px;
+  transition: transform 0.18s linear;
+  filter: drop-shadow(0 0 14px var(--accent));
+}
+.beeline-dist {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1;
+}
+.beeline-dest {
+  font-size: 0.74rem;
+  color: var(--muted);
+  margin-top: 2px;
+  max-width: 280px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.beeline-exit {
+  height: 30px;
+  padding: 0 14px;
+  font-size: 0.72rem;
+}
+@media (max-height: 430px) and (orientation: landscape) {
+  .beeline-overlay { padding: 138px 16px 10px; gap: 5px; justify-content: space-between; }
+  .beeline-ring { width: 80px; height: 80px; }
+  .beeline-arrow-svg { width: 56px; height: 56px; }
+  .beeline-dist { font-size: 1.38rem; }
+}
+
+/* Keep turn distance crisp on a single line */
+.nav-step-dist {
+  white-space: nowrap;
+}
+
+/* Subtle dark scrollbars for search results & modals (zero bright white bars) */
+.search-results-panel,
+.modal-body {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+.search-results-panel {
+  overflow-x: hidden !important;
+}
+.search-results-panel::-webkit-scrollbar,
+.modal-body::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.search-results-panel::-webkit-scrollbar-track,
+.modal-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+.search-results-panel::-webkit-scrollbar-thumb,
+.modal-body::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+}
+body.theme-day .search-results-panel::-webkit-scrollbar-thumb,
+body.theme-day .modal-body::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.24);
+}
+
+/* #13 Rain 2h Forecast Chip inside Weather HUD */
+.rain-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.22);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  color: #7dd3fc;
+  font-family: var(--font-display);
+  font-size: 0.64rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+body.theme-day .rain-chip {
+  background: rgba(2, 132, 199, 0.14);
+  border-color: rgba(2, 132, 199, 0.45);
+  color: #0369a1;
+}
+
+/* #28 Low-Fuel On-Route Detour Banner */
+.fuel-route-banner {
+  position: absolute;
+  left: max(10px, env(safe-area-inset-left));
+  top: calc(max(8px, env(safe-area-inset-top)) + 86px);
+  z-index: 9;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 14px;
+  border-color: rgba(255, 170, 29, 0.75) !important;
+  color: var(--text);
+  cursor: pointer;
+  max-width: calc(100% - 76px);
+}
+.frb-text {
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.frb-cta {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--warn);
+  color: #000000;
+  font-family: var(--font-display);
+  font-size: 0.68rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+/* #27 Native Media Playback Mini-Pill */
+.media-pill {
+  position: absolute;
+  left: 50%;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 7;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 5px;
+  border-radius: 999px;
+  transition: opacity 0.22s var(--ease-out), transform 0.25s var(--spring-control);
+}
+.media-pill.media-hidden-route {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(10px);
+}
+.media-btn {
+  width: 34px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.16s, transform 0.2s var(--spring-control);
+}
+.media-btn:hover { background: var(--surface-hover); }
+.media-btn:active { transform: scale(0.9); }
+.media-btn svg { width: 16px; height: 16px; }
+.media-btn.media-play {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+@media (max-height: 430px) and (orientation: landscape) {
+  .media-pill { left: auto; right: 58px; transform: none; }
+  .media-pill.media-hidden-route { transform: translateY(10px); }
+}
+
+/* #2 Alternative Routes + #12/#14 Destination Weather & Night Arrival inside Route Footer */
+.route-footer-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.route-alt-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.route-alt-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--divider);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-size: 0.66rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.route-alt-chip.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.route-meta-alerts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+.route-meta-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--divider);
+  color: var(--text);
+}
+.route-meta-pill.tone-warn {
+  background: rgba(255, 170, 29, 0.18);
+  border-color: rgba(255, 170, 29, 0.55);
+  color: var(--warn);
+}
+.route-meta-pill.tone-danger {
+  background: rgba(255, 59, 48, 0.22);
+  border-color: rgba(255, 59, 48, 0.6);
+  color: var(--danger);
+}
+.route-meta-pill.tone-night {
+  background: rgba(99, 102, 241, 0.22);
+  border-color: rgba(129, 140, 248, 0.55);
+  color: #a5b4fc;
+}
+body.theme-day .route-meta-pill.tone-night {
+  color: #3730a3;
+}
+
+/* #7 Favorites & #3 Waypoint Row Actions inside Search Results Panel */
+.fav-quick-row {
+  display: flex;
+  gap: 6px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--divider);
+}
+.fav-quick-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 11px;
+  border: 1px solid var(--card-border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.fav-quick-btn:active { transform: scale(0.95); }
+.fav-quick-btn.is-set {
+  border-color: var(--accent-ring);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.sr-row-wrap {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  border-bottom: 1px solid var(--divider);
+}
+.sr-row-wrap:last-child { border-bottom: none; }
+.sr-row-wrap .search-result-item {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  overflow: hidden;
+  border-bottom: none;
+  padding: 8px 8px 8px 10px;
+}
+.sr-row-wrap .sr-copy {
+  min-width: 0;
+  overflow: hidden;
+}
+.sr-side-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding-right: 6px;
+  flex-shrink: 0;
+}
+.sr-mini-act {
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid var(--card-border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sr-mini-act.wp-btn {
+  border-color: rgba(50, 226, 98, 0.5);
+  color: var(--ok);
+}
+
+/* #22 Layout Switcher Button & 3 Cockpit Layouts */
+.mini-layout-btn {
+  width: 24px;
+  height: 22px;
+  border-radius: 7px;
+  border: 1px solid var(--divider);
+  background: var(--surface-2);
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  margin-right: 2px;
+  position: relative;
+  z-index: 3;
+}
+.mini-layout-btn:active { transform: scale(0.9); }
+
+.q-icon-btn {
+  flex: 0 0 38px;
+  padding: 0;
+}
+
+/* #33 G-Force & Sprint Performance Card (hidden in Balanced riding, prominent in Sport) */
+.card-perf {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px !important;
+}
+.perf-g-col {
+  flex: 1.3;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.g-bar-track {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+  border: 1px solid var(--divider);
+}
+.g-bar-center {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--text);
+  opacity: 0.55;
+}
+.g-bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 0%;
+  background: var(--ok);
+  border-radius: 999px;
+  transition: left 0.08s linear, width 0.08s linear, background-color 0.15s;
+}
+.g-sub-row {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-display);
+  font-size: 0.64rem;
+  font-weight: 700;
+}
+.perf-sprint-col {
+  flex: 0.9;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+}
+.sprint-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+}
+.sprint-row b {
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  color: var(--accent);
+}
+
+/* Layout: SPORT / PURO TFT (Zero-overlap precision fit on 802x360) */
+body[data-layout="sport"] .cockpit {
+  grid-template-columns: 1.02fr 1.48fr;
+}
+body[data-layout="sport"] .cluster-zone {
+  grid-template-rows: 1.45fr 0.62fr auto auto auto;
+  gap: 5px;
+}
+body[data-layout="sport"] .card-perf {
+  display: flex;
+}
+body[data-layout="sport"] .card-speed-hero {
+  padding: 6px 10px 6px !important;
+  gap: 2px;
+}
+body[data-layout="sport"] .card-speed-hero .card-head {
+  position: relative;
+  z-index: 4;
+}
+body[data-layout="sport"] .speed-gauge-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+  margin: 0;
+  padding: 0 2px;
+}
+body[data-layout="sport"] .speed-arc {
+  display: none;
+}
+body[data-layout="sport"] .speed-center {
+  position: static;
+  transform: none;
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+}
+body[data-layout="sport"] .speed-num {
+  font-size: 3.1rem;
+  line-height: 0.92;
+}
+body[data-layout="sport"] .speed-unit {
+  font-size: 0.72rem;
+}
+body[data-layout="sport"] .speed-flank-chip {
+  position: static;
+  transform: none;
+  flex-shrink: 0;
+}
+body[data-layout="sport"] .card-lean,
+body[data-layout="sport"] .card-alt {
+  padding: 4px 10px !important;
+  overflow: hidden;
+  gap: 2px;
+}
+body[data-layout="sport"] .lean-readout b,
+body[data-layout="sport"] .alt-readout b {
+  font-size: 1.08rem;
+  line-height: 1;
+}
+body[data-layout="sport"] .alt-sub {
+  display: none;
+}
+body[data-layout="sport"] .card-trips-bar {
+  padding: 4px 8px !important;
+}
+body[data-layout="sport"] .action-dock {
+  padding: 3px !important;
+}
+body[data-layout="sport"] .action-dock .q-btn {
+  height: 32px !important;
+}
+/* Compact left map HUD in Sport mode so zero elements collide on narrowed pane */
+body[data-layout="sport"] .poi-chip[data-poi="car_repair"] {
+  display: none;
+}
+body[data-layout="sport"] .island-compact {
+  gap: 4px;
+  padding: 4px 8px;
+  font-size: 0.68rem;
+}
+body[data-layout="sport"] .cap-bat {
+  display: none;
+}
+body[data-layout="sport"] .map-weather-hud {
+  padding: 5px 8px;
+  gap: 0;
+}
+body[data-layout="sport"] .map-weather-hud .mwh-radar,
+body[data-layout="sport"] .map-weather-hud .mwh-sub {
+  display: none;
+}
+body[data-layout="sport"] .media-pill {
+  right: 54px;
+  padding: 2px 4px;
+}
+body[data-layout="sport"] .media-btn {
+  width: 30px;
+  height: 30px;
+}
+
+/* Layout: MAPA FULL */
+body[data-layout="mapfull"] .cockpit {
+  grid-template-columns: 3.1fr 1fr;
+}
+body[data-layout="mapfull"] .cluster-zone {
+  grid-template-rows: 1fr auto;
+}
+body[data-layout="mapfull"] .mid-pair,
+body[data-layout="mapfull"] .card-trips-bar,
+body[data-layout="mapfull"] .card-perf,
+body[data-layout="mapfull"] .speed-flank-chip,
+body[data-layout="mapfull"] .speed-mini-stats .mini-stat-btn,
+body[data-layout="mapfull"] .speed-mini-stats .mini-stat,
+body[data-layout="mapfull"] .speed-mini-stats .dot-sep,
+body[data-layout="mapfull"] .action-dock .q-btn span {
+  display: none !important;
+}
+body[data-layout="mapfull"] .heading-pill {
+  padding: 3px 7px;
+  font-size: 0.7rem;
+}
+body[data-layout="mapfull"] .speed-arc { max-width: 146px; }
+body[data-layout="mapfull"] .speed-num { font-size: 2.85rem; }
+
+/* #25 Traffic-Light Stopped Mode Subtle Enhancements */
+body.stopped-mode .media-pill {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42), 0 0 0 1px var(--accent-ring);
+}
+
+/* #29 Refuel Modal */
+.modal-card-sm {
+  max-width: 340px;
+}
+.refuel-presets {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.refuel-chip {
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--card-border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.refuel-chip.active,
+.refuel-chip:active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 /* REDUCED MOTION SUPPORT (glass-kit "Does it reduce motion?") */
 body.reduced-motion *,
 body.reduced-motion *::before,
