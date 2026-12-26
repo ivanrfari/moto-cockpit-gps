@@ -37,13 +37,31 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
+import android.content.IntentFilter;
+import android.os.BatteryManager;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
 import androidx.webkit.WebViewAssetLoader;
 
+import org.json.JSONArray;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends Activity implements SensorEventListener {
 
@@ -57,12 +75,20 @@ public class MainActivity extends Activity implements SensorEventListener {
     private String pendingGeoOrigin;
     private long lastBackPressMs = 0L;
 
+    // Native Offline Vector Tile Disk Cache (#1) & Background Prefetcher
+    private File tileCacheDir;
+    private final ExecutorService tileExecutor = Executors.newFixedThreadPool(4);
+    private final AtomicBoolean prefetchRunning = new AtomicBoolean(false);
+    private boolean fgServiceStarted = false;
+
     // Native Android Navigation TextToSpeech (WebView's speechSynthesis is disabled on Android)
     private TextToSpeech tts;
     private boolean ttsReady = false;
     private String pendingSpeech = null;
     private AudioManager audioManager;
     private AudioFocusRequest ttsFocusRequest;
+    private AudioFocusRequest ttsPauseFocusRequest;
+    private boolean ttsPauseMusic = false;
 
     // Native Sensor Fusion (works on devices with full IMU AND budget devices like Moto G05 without compass/gyro)
     private SensorManager sensorManager;
@@ -111,8 +137,14 @@ public class MainActivity extends Activity implements SensorEventListener {
             getWindow().setAttributes(lp);
         }
 
+        tileCacheDir = new File(getFilesDir(), "tile_cache");
+        if (!tileCacheDir.exists()) {
+            tileCacheDir.mkdirs();
+        }
+
         initNativeSensors();
         initNativeTts();
+        startForegroundServiceIfPermitted();
 
         webView = new WebView(this);
         webView.setBackgroundColor(Color.BLACK);
@@ -145,7 +177,16 @@ public class MainActivity extends Activity implements SensorEventListener {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                return assetLoader.shouldInterceptRequest(request.getUrl());
+                Uri uri = request.getUrl();
+                WebResourceResponse local = assetLoader.shouldInterceptRequest(uri);
+                if (local != null) return local;
+                if (uri != null && "GET".equalsIgnoreCase(request.getMethod())) {
+                    String host = uri.getHost();
+                    if (isCacheableTileHost(host)) {
+                        return serveOrCacheTile(uri.toString());
+                    }
+                }
+                return null;
             }
 
             @Override
@@ -428,11 +469,16 @@ public class MainActivity extends Activity implements SensorEventListener {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_LOCATION && pendingGeoCallback != null) {
+        if (requestCode == REQ_LOCATION) {
             boolean granted = hasLocationPermission();
-            pendingGeoCallback.invoke(pendingGeoOrigin, granted, granted);
-            pendingGeoCallback = null;
-            pendingGeoOrigin = null;
+            if (granted) {
+                startForegroundServiceIfPermitted();
+            }
+            if (pendingGeoCallback != null) {
+                pendingGeoCallback.invoke(pendingGeoOrigin, granted, granted);
+                pendingGeoCallback = null;
+                pendingGeoOrigin = null;
+            }
         }
     }
 
@@ -500,6 +546,12 @@ public class MainActivity extends Activity implements SensorEventListener {
                 .setOnAudioFocusChangeListener(focusChange -> { })
                 .build();
 
+        ttsPauseFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(navAudioAttrs)
+                .setAcceptsDelayedFocusGain(false)
+                .setOnAudioFocusChangeListener(focusChange -> { })
+                .build();
+
         tts = new TextToSpeech(getApplicationContext(), status -> {
             if (status == TextToSpeech.SUCCESS && tts != null) {
                 tts.setAudioAttributes(navAudioAttrs);
@@ -553,8 +605,9 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     private void abandonTtsFocus() {
         try {
-            if (audioManager != null && ttsFocusRequest != null) {
-                audioManager.abandonAudioFocusRequest(ttsFocusRequest);
+            if (audioManager != null) {
+                if (ttsFocusRequest != null) audioManager.abandonAudioFocusRequest(ttsFocusRequest);
+                if (ttsPauseFocusRequest != null) audioManager.abandonAudioFocusRequest(ttsPauseFocusRequest);
             }
         } catch (Exception ignored) {
         }
@@ -579,8 +632,11 @@ public class MainActivity extends Activity implements SensorEventListener {
             return;
         }
         try {
-            if (audioManager != null && ttsFocusRequest != null) {
-                audioManager.requestAudioFocus(ttsFocusRequest);
+            if (audioManager != null) {
+                AudioFocusRequest req = (ttsPauseMusic && ttsPauseFocusRequest != null)
+                        ? ttsPauseFocusRequest
+                        : ttsFocusRequest;
+                if (req != null) audioManager.requestAudioFocus(req);
             }
             String uid = "moto_nav_" + System.currentTimeMillis();
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, uid);
@@ -598,6 +654,220 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
         abandonTtsFocus();
         notifyWebTtsState(false);
+    }
+
+    // ---------------- FOREGROUND SERVICE (#3) ----------------
+    private void startForegroundServiceIfPermitted() {
+        if (fgServiceStarted || !hasLocationPermission()) return;
+        try {
+            Intent svc = new Intent(this, CockpitForegroundService.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(svc);
+            } else {
+                startService(svc);
+            }
+            fgServiceStarted = true;
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void stopForegroundServiceSafe() {
+        if (!fgServiceStarted) return;
+        try {
+            stopService(new Intent(this, CockpitForegroundService.class));
+        } catch (Exception ignored) {
+        }
+        fgServiceStarted = false;
+    }
+
+    // ---------------- THERMAL MONITOR (#2) & BRIGHTNESS (#15) ----------------
+    private float getBatteryTempCNative() {
+        try {
+            Intent bat = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (bat != null) {
+                int tenths = bat.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1);
+                if (tenths > 0) return tenths / 10.0f;
+            }
+        } catch (Exception ignored) {
+        }
+        return -1f;
+    }
+
+    private void setScreenBrightnessNative(final float level) {
+        try {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.screenBrightness = level < 0f
+                    ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                    : Math.max(0.12f, Math.min(1.0f, level));
+            getWindow().setAttributes(lp);
+        } catch (Exception ignored) {
+        }
+    }
+
+    // ---------------- NATIVE OFFLINE TILE DISK CACHE (#1) ----------------
+    private boolean isCacheableTileHost(String host) {
+        if (host == null) return false;
+        String h = host.toLowerCase(Locale.US);
+        return h.equals("tiles.openfreemap.org") || h.endsWith(".basemaps.cartocdn.com");
+    }
+
+    private String hashUrlKey(String urlStr) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] dig = md.digest(urlStr.getBytes("UTF-8"));
+            StringBuilder sb = new StringBuilder(32);
+            for (int i = 0; i < 16; i++) {
+                sb.append(String.format(Locale.US, "%02x", dig[i]));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return String.valueOf(urlStr.hashCode());
+        }
+    }
+
+    private String guessMimeType(String urlStr) {
+        String low = urlStr.toLowerCase(Locale.US);
+        if (low.contains(".pbf") || low.contains(".mvt")) return "application/x-protobuf";
+        if (low.contains(".png")) return "image/png";
+        if (low.contains(".webp")) return "image/webp";
+        if (low.contains(".jpg") || low.contains(".jpeg")) return "image/jpeg";
+        if (low.contains("/styles/") || low.endsWith(".json") || low.contains("planet")) return "application/json";
+        return "application/octet-stream";
+    }
+
+    private WebResourceResponse buildCorsResponse(byte[] data, String mime) {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Access-Control-Allow-Origin", "*");
+        headers.put("Cache-Control", "public, max-age=604800");
+        return new WebResourceResponse(mime, "UTF-8", 200, "OK", headers, new ByteArrayInputStream(data));
+    }
+
+    private byte[] downloadAndCacheTile(String urlStr, File cacheFile) {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            conn.setConnectTimeout(6500);
+            conn.setReadTimeout(8000);
+            conn.setRequestProperty("User-Agent", "MotoCockpitPro/23.0");
+            int code = conn.getResponseCode();
+            if (code == 200) {
+                InputStream is = conn.getInputStream();
+                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = is.read(buf)) > 0) {
+                    bos.write(buf, 0, n);
+                }
+                is.close();
+                byte[] bytes = bos.toByteArray();
+                if (bytes.length > 0 && tileCacheDir != null) {
+                    try (FileOutputStream fos = new FileOutputStream(cacheFile)) {
+                        fos.write(bytes);
+                    } catch (Exception ignored) {
+                    }
+                }
+                return bytes;
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+        return null;
+    }
+
+    private WebResourceResponse serveOrCacheTile(String urlStr) {
+        if (tileCacheDir == null) return null;
+        File cacheFile = new File(tileCacheDir, hashUrlKey(urlStr));
+        String mime = guessMimeType(urlStr);
+        if (cacheFile.exists() && cacheFile.length() > 0) {
+            try (FileInputStream fis = new FileInputStream(cacheFile)) {
+                byte[] bytes = new byte[(int) cacheFile.length()];
+                int offset = 0;
+                while (offset < bytes.length) {
+                    int read = fis.read(bytes, offset, bytes.length - offset);
+                    if (read < 0) break;
+                    offset += read;
+                }
+                return buildCorsResponse(bytes, mime);
+            } catch (Exception ignored) {
+            }
+        }
+        byte[] downloaded = downloadAndCacheTile(urlStr, cacheFile);
+        if (downloaded != null) {
+            return buildCorsResponse(downloaded, mime);
+        }
+        return null;
+    }
+
+    private void notifyOfflineProgress(final int done, final int total, final double mb, final boolean finished) {
+        if (webView == null || !webPageReady) return;
+        webView.post(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript(
+                        String.format(Locale.US,
+                                "window.__onOfflineProgress && window.__onOfflineProgress(%d,%d,%.1f,%b);",
+                                done, total, mb, finished),
+                        null
+                );
+            }
+        });
+    }
+
+    private String getOfflineCacheStatsJson() {
+        int count = 0;
+        long bytes = 0L;
+        if (tileCacheDir != null && tileCacheDir.exists()) {
+            File[] files = tileCacheDir.listFiles();
+            if (files != null) {
+                count = files.length;
+                for (File f : files) bytes += f.length();
+            }
+        }
+        double mb = bytes / (1024.0 * 1024.0);
+        return String.format(Locale.US, "{\"count\":%d,\"mb\":%.1f}", count, mb);
+    }
+
+    private void clearOfflineCacheFiles() {
+        if (tileCacheDir != null && tileCacheDir.exists()) {
+            File[] files = tileCacheDir.listFiles();
+            if (files != null) {
+                for (File f : files) {
+                    f.delete();
+                }
+            }
+        }
+    }
+
+    private void prefetchTilesAsync(final String urlsJson) {
+        if (!prefetchRunning.compareAndSet(false, true)) return;
+        tileExecutor.execute(() -> {
+            try {
+                JSONArray arr = new JSONArray(urlsJson);
+                int total = arr.length();
+                int done = 0;
+                long totalBytes = 0L;
+                for (int i = 0; i < total; i++) {
+                    String u = arr.optString(i, "");
+                    if (!u.isEmpty() && tileCacheDir != null) {
+                        File f = new File(tileCacheDir, hashUrlKey(u));
+                        if (f.exists() && f.length() > 0) {
+                            totalBytes += f.length();
+                        } else {
+                            byte[] b = downloadAndCacheTile(u, f);
+                            if (b != null) totalBytes += b.length;
+                        }
+                    }
+                    done++;
+                    if (done % 4 == 0 || done == total) {
+                        notifyOfflineProgress(done, total, totalBytes / (1024.0 * 1024.0), done == total);
+                    }
+                }
+            } catch (Exception ignored) {
+                notifyOfflineProgress(0, 0, 0.0, true);
+            } finally {
+                prefetchRunning.set(false);
+            }
+        });
     }
 
     private boolean isMusicActiveNative() {
@@ -673,8 +943,10 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     @Override
     protected void onDestroy() {
+        stopForegroundServiceSafe();
         unregisterSensors();
         stopNativeSpeech();
+        tileExecutor.shutdownNow();
         if (tts != null) {
             tts.shutdown();
             tts = null;
@@ -690,7 +962,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         public String getSensorCaps() {
             return String.format(
                     Locale.US,
-                    "{\"native\":true,\"hasCompass\":%b,\"hasGyro\":%b,\"hasAccel\":%b,\"hasTts\":true,\"hasMedia\":true}",
+                    "{\"native\":true,\"hasCompass\":%b,\"hasGyro\":%b,\"hasAccel\":%b,\"hasTts\":true,\"hasMedia\":true,\"hasOfflineCache\":true,\"hasThermal\":true,\"hasBrightness\":true,\"hasBgService\":true}",
                     hasCompass,
                     hasGyro,
                     hasAccel
@@ -708,6 +980,11 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
 
         @JavascriptInterface
+        public void setTtsPauseMusic(final boolean pause) {
+            ttsPauseMusic = pause;
+        }
+
+        @JavascriptInterface
         public void mediaCommand(final String action) {
             runOnUiThread(() -> dispatchMediaKey(action));
         }
@@ -715,6 +992,31 @@ public class MainActivity extends Activity implements SensorEventListener {
         @JavascriptInterface
         public boolean isMusicPlaying() {
             return isMusicActiveNative();
+        }
+
+        @JavascriptInterface
+        public float getBatteryTempC() {
+            return getBatteryTempCNative();
+        }
+
+        @JavascriptInterface
+        public void setScreenBrightness(final float level) {
+            runOnUiThread(() -> setScreenBrightnessNative(level));
+        }
+
+        @JavascriptInterface
+        public void prefetchOfflineTiles(final String urlsJson) {
+            prefetchTilesAsync(urlsJson);
+        }
+
+        @JavascriptInterface
+        public String getOfflineCacheStats() {
+            return getOfflineCacheStatsJson();
+        }
+
+        @JavascriptInterface
+        public void clearOfflineCache() {
+            clearOfflineCacheFiles();
         }
 
         @JavascriptInterface

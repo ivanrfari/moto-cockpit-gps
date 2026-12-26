@@ -37,7 +37,13 @@
     RADAR_CACHE: 'moto_radar_cache',
     FAVORITES: 'moto_favorites_v20',
     RECENTS: 'moto_recents_v20',
-    ROUTE_CACHE: 'moto_route_cache_v20'
+    ROUTE_CACHE: 'moto_route_cache_v20',
+    AUTO_SPEED_LIMIT: 'moto_auto_speed_limit',
+    ECO_THERMAL: 'moto_eco_thermal',
+    TTS_PAUSE_MUSIC: 'moto_tts_pause_music',
+    MAP_DIM: 'moto_map_dim',
+    BRIGHTNESS_IDX: 'moto_brightness_idx',
+    BEELINE_SUBMODE: 'moto_beeline_submode'
   };
 
   const ICONS = {
@@ -118,6 +124,19 @@
     autoRideMode: localStorage.getItem(STORAGE_KEYS.AUTO_RIDE) !== 'false',
     autoTheme: localStorage.getItem(STORAGE_KEYS.AUTO_THEME) !== 'false',
     autoZoom: localStorage.getItem(STORAGE_KEYS.AUTO_ZOOM) !== 'false',
+    autoSpeedLimit: localStorage.getItem(STORAGE_KEYS.AUTO_SPEED_LIMIT) !== 'false',
+    ecoThermalEnabled: localStorage.getItem(STORAGE_KEYS.ECO_THERMAL) !== 'false',
+    ecoThermalActive: false,
+    batteryTempC: null,
+    ttsPauseMusic: localStorage.getItem(STORAGE_KEYS.TTS_PAUSE_MUSIC) === 'true',
+    mapDimLevel: Number(localStorage.getItem(STORAGE_KEYS.MAP_DIM) || 0),
+    brightnessIdx: Number(localStorage.getItem(STORAGE_KEYS.BRIGHTNESS_IDX) || 0),
+    beelineSubmode: localStorage.getItem(STORAGE_KEYS.BEELINE_SUBMODE) || 'route',
+    lastRoadLimitFetchTime: 0,
+    lastRoadLimitCenter: null,
+    manualLimitUntil: 0,
+    roundaboutZoomActive: false,
+    offlineDownloading: false,
     mediaBarEnabled: localStorage.getItem(STORAGE_KEYS.MEDIA_BAR) !== 'false',
     mediaPlaying: true,
     layoutMode: localStorage.getItem(STORAGE_KEYS.LAYOUT) || 'balanced',
@@ -1083,6 +1102,7 @@
     if (state.radarsEnabled) {
       fetchSpeedCameras(latitude, longitude, false);
     }
+    fetchRoadSpeedLimit(latitude, longitude);
   }
 
   function startGeolocation() {
@@ -1532,7 +1552,7 @@
     let lastWindFrame = 0;
     const draw = (now) => {
       windAnimFrame = requestAnimationFrame(draw);
-      if (document.hidden || state.mapInteracting) return;
+      if (document.hidden || state.mapInteracting || state.beelineMode || state.ecoThermalActive) return;
       // 30fps cap for wind overlay keeps 60fps GPU budget free for MapLibre panning/gliding
       if (now - lastWindFrame < 33) return;
       lastWindFrame = now;
@@ -1791,16 +1811,20 @@
       }
 
       if (state.mapsLoaded && state.map && (posMoved || headingMoved)) {
-        if (posMoved && state.motoMarker && state.displayLng !== null) {
-          state.motoMarker.setLngLat([state.displayLng, state.displayLat]);
-        }
-        if (state.followMoto && !state.mapInteracting && state.displayLng !== null) {
-          const camOpts = { center: [state.displayLng, state.displayLat] };
-          if (isMapHeadingUp()) {
-            camOpts.bearing = state.displayHeadingDeg;
-            state.lastMapHeadingApplied = state.displayHeadingDeg;
+        if (state.beelineMode) {
+          updateBeelineView();
+        } else {
+          if (posMoved && state.motoMarker && state.displayLng !== null) {
+            state.motoMarker.setLngLat([state.displayLng, state.displayLat]);
           }
-          state.map.jumpTo(camOpts);
+          if (state.followMoto && !state.mapInteracting && state.displayLng !== null) {
+            const camOpts = { center: [state.displayLng, state.displayLat] };
+            if (isMapHeadingUp()) {
+              camOpts.bearing = state.displayHeadingDeg;
+              state.lastMapHeadingApplied = state.displayHeadingDeg;
+            }
+            state.map.jumpTo(camOpts);
+          }
         }
       }
     };
@@ -2129,6 +2153,10 @@
             ? '$'
             : type === 'rail'
             ? 'X'
+            : type === 'bump'
+            ? 'B'
+            : type === 'unpaved'
+            ? '~'
             : r.maxspeed
             ? String(r.maxspeed)
             : 'R';
@@ -2310,7 +2338,7 @@
         });
       }
 
-      // 2. OSM Speed Cameras, Tolls (#10) & Rail Crossings (#11) GPU layers
+      // 2. OSM Speed Cameras, Tolls, Rail Crossings, Speed Bumps & Unpaved (#4) GPU layers
       const radarData = buildRadarsGeoJson();
       if (!map.getSource('radars-source')) {
         map.addSource('radars-source', { type: 'geojson', data: radarData });
@@ -2332,6 +2360,8 @@
               ['get', 'type'],
               'toll', 'rgba(245, 158, 11, 0.28)',
               'rail', 'rgba(249, 115, 22, 0.28)',
+              'bump', 'rgba(234, 179, 8, 0.26)',
+              'unpaved', 'rgba(180, 83, 9, 0.28)',
               'rgba(255, 59, 48, 0.28)'
             ],
             'circle-blur': 0.35
@@ -2350,13 +2380,17 @@
               'case',
               ['==', ['get', 'type'], 'toll'], '#f59e0b',
               ['==', ['get', 'type'], 'rail'], '#f97316',
+              ['==', ['get', 'type'], 'bump'], '#eab308',
+              ['==', ['get', 'type'], 'unpaved'], '#b45309',
               ['get', 'hasLimit'], '#ffffff',
               '#ff3b30'
             ],
             'circle-stroke-color': [
               'case',
               ['==', ['get', 'type'], 'toll'], '#111827',
+              ['==', ['get', 'type'], 'bump'], '#111827',
               ['==', ['get', 'type'], 'rail'], '#ffffff',
+              ['==', ['get', 'type'], 'unpaved'], '#fde68a',
               ['get', 'hasLimit'], '#ff3b30',
               '#ffffff'
             ],
@@ -2381,6 +2415,7 @@
             'text-color': [
               'case',
               ['==', ['get', 'type'], 'toll'], '#0a0a0a',
+              ['==', ['get', 'type'], 'bump'], '#0a0a0a',
               ['get', 'hasLimit'], '#0a0a0a',
               '#ffffff'
             ]
@@ -2406,7 +2441,7 @@
     });
   }
 
-  // ---------------- OSM ROAD HAZARDS ENGINE: RADARS + TOLLS (#10) + RAIL CROSSINGS (#11) ----------------
+  // ---------------- OSM ROAD HAZARDS ENGINE: RADARS + TOLLS + RAIL + BUMPS + UNPAVED (#4) ----------------
   function parseMaxSpeed(raw) {
     if (!raw) return 0;
     const m = String(raw).match(/\d+/);
@@ -2429,28 +2464,35 @@
     try {
       const latS = lat.toFixed(5);
       const lngS = lng.toFixed(5);
-      const ql = `[out:json][timeout:11];(node["highway"="speed_camera"](around:12000,${latS},${lngS});node["barrier"="toll_booth"](around:12000,${latS},${lngS});node["railway"="level_crossing"](around:8000,${latS},${lngS}););out body 180;`;
+      const ql = `[out:json][timeout:11];(node["highway"="speed_camera"](around:12000,${latS},${lngS});node["barrier"="toll_booth"](around:12000,${latS},${lngS});node["railway"="level_crossing"](around:8000,${latS},${lngS});node["traffic_calming"~"bump|hump|table|dip"](around:3500,${latS},${lngS});way["highway"]["surface"~"unpaved|gravel|dirt|sand"](around:3500,${latS},${lngS}););out center 220;`;
       const data = await queryOverpass(ql, 10500);
       if (data && Array.isArray(data.elements)) {
         state.radars = data.elements
-          .filter((el) => typeof el.lat === 'number' && typeof el.lon === 'number')
           .map((el) => {
+            const elLat = typeof el.lat === 'number' ? el.lat : el.center?.lat;
+            const elLng = typeof el.lon === 'number' ? el.lon : el.center?.lon;
+            if (typeof elLat !== 'number' || typeof elLng !== 'number') return null;
             const tags = el.tags || {};
             const type =
               tags.barrier === 'toll_booth'
                 ? 'toll'
                 : tags.railway === 'level_crossing'
                 ? 'rail'
+                : tags.traffic_calming
+                ? 'bump'
+                : tags.surface
+                ? 'unpaved'
                 : 'radar';
             return {
               id: `${type}_${el.id}`,
               type,
-              lat: el.lat,
-              lng: el.lon,
+              lat: elLat,
+              lng: elLng,
               maxspeed: type === 'radar' ? parseMaxSpeed(tags.maxspeed) : 0,
-              name: tags.name || tags.operator || tags.ref || ''
+              name: tags.name || tags.operator || tags.ref || tags.surface || ''
             };
-          });
+          })
+          .filter(Boolean);
         state.lastRadarFetchCenter = { lat, lng };
         state.lastRadarFetchTime = Date.now();
         try {
@@ -2462,6 +2504,41 @@
     } finally {
       state.radarFetching = false;
     }
+  }
+
+  // #9 Automatic OSM Road MaxSpeed Detection
+  async function fetchRoadSpeedLimit(lat, lng) {
+    if (!state.autoSpeedLimit || state.isOffline || state.speedKmh < 12) return;
+    const now = Date.now();
+    if (now < state.manualLimitUntil) return;
+    if (now - state.lastRoadLimitFetchTime < 25000) return;
+    if (state.lastRoadLimitCenter && haversineKm(state.lastRoadLimitCenter.lat, state.lastRoadLimitCenter.lng, lat, lng) < 0.35) {
+      return;
+    }
+    state.lastRoadLimitFetchTime = now;
+    state.lastRoadLimitCenter = { lat, lng };
+
+    try {
+      const ql = `[out:json][timeout:6];way["highway"]["maxspeed"](around:45,${lat.toFixed(5)},${lng.toFixed(5)});out tags 4;`;
+      const data = await queryOverpass(ql, 5500);
+      if (data && Array.isArray(data.elements) && data.elements.length) {
+        for (const el of data.elements) {
+          const lim = parseMaxSpeed(el.tags?.maxspeed);
+          if (lim >= 20 && lim <= 140) {
+            if (lim !== state.speedLimit) {
+              state.speedLimit = lim;
+              localStorage.setItem(STORAGE_KEYS.SPEED_LIMIT, String(lim));
+              renderTelemetry();
+              $('btnQuickLimit')?.classList.add('auto-limit');
+              showFeedback(`Máxima OSM: ${lim} km/h`, el.tags?.name || 'Límite de vía actualizado', 'default', 'check');
+            } else {
+              $('btnQuickLimit')?.classList.add('auto-limit');
+            }
+            break;
+          }
+        }
+      }
+    } catch (_) {}
   }
 
   function evaluateRadarProximity() {
@@ -2478,7 +2555,8 @@
 
     for (const r of state.radars) {
       const type = r.type || 'radar';
-      const maxRangeM = type === 'toll' ? 800 : type === 'rail' ? 260 : 550;
+      const maxRangeM =
+        type === 'toll' ? 800 : type === 'rail' ? 260 : type === 'bump' ? 160 : type === 'unpaved' ? 300 : 550;
       const distM = haversineKm(state.lat, state.lng, r.lat, r.lng) * 1000;
       if (distM > maxRangeM) continue;
 
@@ -2488,8 +2566,7 @@
         if (diff > 75) continue;
       }
 
-      // Prioritize radars slightly when equidistant with rail/toll
-      const priorityScore = distM + (type === 'radar' ? 0 : 80);
+      const priorityScore = distM + (type === 'radar' ? 0 : type === 'bump' ? 120 : 80);
       if (priorityScore < bestScore) {
         bestScore = priorityScore;
         closest = { ...r, type, distM };
@@ -2518,6 +2595,14 @@
       level = roundedDist <= 120 ? 'danger' : 'warn';
       text = `VÍAS TREN ${roundedDist}m`;
       speech = `Precaución, paso a nivel con vías de tren a ${roundedDist} metros`;
+    } else if (closest.type === 'bump') {
+      level = roundedDist <= 70 ? 'danger' : 'warn';
+      text = `LOMO BURRO ${roundedDist}m`;
+      speech = `Lomo de burro a ${roundedDist} metros`;
+    } else if (closest.type === 'unpaved') {
+      level = roundedDist <= 120 ? 'danger' : 'warn';
+      text = `RIPIO / TIERRA ${roundedDist}m`;
+      speech = `Precaución, fin de asfalto o ripio a ${roundedDist} metros`;
     } else {
       const overLimit = closest.maxspeed
         ? state.speedKmh > closest.maxspeed + 3
@@ -2546,7 +2631,8 @@
 
     const now = Date.now();
     const lastSpoken = state.radarSpokenAt[closest.id] || 0;
-    const speakRange = closest.type === 'toll' ? 650 : closest.type === 'rail' ? 240 : 450;
+    const speakRange =
+      closest.type === 'toll' ? 650 : closest.type === 'rail' ? 240 : closest.type === 'bump' ? 130 : closest.type === 'unpaved' ? 260 : 450;
     if (roundedDist <= speakRange && state.speedKmh >= 15 && now - lastSpoken > 90000) {
       state.radarSpokenAt[closest.id] = now;
       speakSpanish(speech);
@@ -2878,35 +2964,236 @@
     strip.classList.remove('hidden');
   }
 
-  // #6 Beeline Offline Compass Arrow Mode
+  // AUTHENTIC BEELINE MOTO II OLED INSTRUMENT (Schematic Route Geometry + Compass Mode)
+  function setBeelineSubmode(mode, notify = true) {
+    state.beelineSubmode = mode === 'compass' ? 'compass' : 'route';
+    localStorage.setItem(STORAGE_KEYS.BEELINE_SUBMODE, state.beelineSubmode);
+    const btn = $('btnBeelineSubmode');
+    if (btn) {
+      btn.textContent = state.beelineSubmode === 'compass' ? 'Brújula' : 'Ruta';
+      btn.classList.toggle('active', state.beelineSubmode === 'compass');
+    }
+    if (state.beelineMode) updateBeelineView();
+    if (notify) {
+      triggerHaptic('tap');
+      showFeedback(
+        state.beelineSubmode === 'compass' ? 'Beeline II · Brújula' : 'Beeline II · Ruta',
+        state.beelineSubmode === 'compass' ? 'Flecha libre directa al destino' : 'Cruces esquemáticos y progreso',
+        'ok',
+        'nav'
+      );
+    }
+  }
+
   function setBeelineMode(active, notify = true) {
     state.beelineMode = Boolean(active) && Boolean(state.activeRoute?.destLatLng);
+    document.body.classList.toggle('beeline-active', state.beelineMode);
     $('beelineOverlay')?.classList.toggle('hidden', !state.beelineMode);
     $('btnBeelineToggle')?.classList.toggle('active', state.beelineMode);
+    setBeelineSubmode(state.beelineSubmode, false);
     if (state.beelineMode) {
       updateBeelineView();
-      if (notify) showFeedback('Modo Flecha Beeline', 'Rumbo directo sin depender del mapa', 'ok', 'nav');
+      if (notify) showFeedback('Beeline Moto II activo', 'Modo minimalista OLED · Menos calor y batería', 'ok', 'nav');
     } else if (notify && state.activeRoute) {
       showFeedback('Vista Mapa activa', 'Volviendo a OpenStreetMap', 'default', 'nav');
     }
+  }
+
+  function renderBeeline2Canvas(ar, origin, step, activeDistM, relDestDeg) {
+    const canvas = $('beeline2Canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width;
+    const H = canvas.height;
+    const cx = W / 2;
+    const cy = H / 2;
+    ctx.clearRect(0, 0, W, H);
+
+    // Sub-mode 1: Classic Beeline Compass Arrow
+    if (state.beelineSubmode === 'compass' || !ar.pathLngLat || ar.pathLngLat.length < 2) {
+      ctx.save();
+      ctx.translate(cx, cy - 10);
+      ctx.rotate((relDestDeg * Math.PI) / 180);
+      // Iconic minimalist white Beeline compass arrow
+      ctx.beginPath();
+      ctx.moveTo(0, -48);
+      ctx.lineTo(28, 34);
+      ctx.lineTo(0, 18);
+      ctx.lineTo(-28, 34);
+      ctx.closePath();
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#ff5a1f';
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    // Sub-mode 2: Authentic Beeline Moto II Schematic Junction / Route Geometry
+    const coords = ar.pathLngLat;
+    const nearest = findNearestPathVertex(origin.lat, origin.lng, coords);
+    const startIdx = Math.max(0, nearest.idx);
+    const headRad = (state.displayHeadingDeg * Math.PI) / 180;
+    const cosH = Math.cos(headRad);
+    const sinH = Math.sin(headRad);
+    const cosLat = Math.cos((origin.lat * Math.PI) / 180);
+    const scalePxPerM = 0.42; // ~210m lookahead fits nicely in circular dial
+    const riderX = cx;
+    const riderY = cy + 20;
+
+    // Project lat/lng into heading-up screen coordinates
+    const toScreen = (lat, lng) => {
+      const northM = (lat - origin.lat) * 111320;
+      const eastM = (lng - origin.lng) * 111320 * cosLat;
+      const fwdM = northM * cosH + eastM * sinH;
+      const rightM = eastM * cosH - northM * sinH;
+      return [riderX + rightM * scalePxPerM, riderY - fwdM * scalePxPerM];
+    };
+
+    // Clip inside inner circle above readout
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 84, 0, Math.PI * 2);
+    ctx.clip();
+
+    // Collect trailing & upcoming route vertices
+    const pts = [];
+    const backIdx = Math.max(0, startIdx - 3);
+    for (let i = backIdx; i < coords.length; i++) {
+      const pt = toScreen(coords[i][1], coords[i][0]);
+      pts.push(pt);
+      if (i > startIdx + 2) {
+        const distFromRider = Math.hypot(pt[0] - riderX, pt[1] - riderY);
+        if (distFromRider > 105) break;
+      }
+    }
+
+    // Subtle schematic junction cross-lines at upcoming maneuver point
+    if (step) {
+      const mPt = toScreen(step.endLat, step.endLng);
+      const m = String(step.maneuver || '').toUpperCase();
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      if (m.includes('ROUNDABOUT') || m.includes('ROTARY')) {
+        ctx.beginPath();
+        ctx.arc(mPt[0], mPt[1], 18, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (m.includes('LEFT') || m.includes('RIGHT') || m.includes('FORK')) {
+        // Draw faint continuing road stub straight ahead so junction reads like Beeline II
+        ctx.beginPath();
+        ctx.moveTo(mPt[0], mPt[1]);
+        ctx.lineTo(mPt[0], mPt[1] - 42);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Draw bold crisp white Beeline II route ribbon
+    if (pts.length >= 2) {
+      // Soft dark-gray outer road shoulder
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.lineWidth = 15;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+
+      // Razor-sharp pure white active route path
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 7.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
+
+    // Orange turn marker dot at next maneuver vertex
+    if (step) {
+      const mPt = toScreen(step.endLat, step.endLng);
+      if (Math.hypot(mPt[0] - cx, mPt[1] - cy) <= 78) {
+        ctx.beginPath();
+        ctx.arc(mPt[0], mPt[1], 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#ff5a1f';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+      }
+    }
+
+    // Rider Voge chevron at bottom-center of schematic
+    ctx.beginPath();
+    ctx.moveTo(riderX, riderY - 12);
+    ctx.lineTo(riderX + 10, riderY + 9);
+    ctx.lineTo(riderX, riderY + 3);
+    ctx.lineTo(riderX - 10, riderY + 9);
+    ctx.closePath();
+    ctx.fillStyle = '#00e5ff';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#000000';
+    ctx.stroke();
+
+    ctx.restore();
   }
 
   function updateBeelineView() {
     const ar = state.activeRoute;
     if (!ar || !ar.destLatLng) return;
     const origin = getActiveCenter();
-    const distKm = haversineKm(origin.lat, origin.lng, ar.destLatLng.lat, ar.destLatLng.lng);
-    const brg = bearingDeg(origin.lat, origin.lng, ar.destLatLng.lat, ar.destLatLng.lng);
+    const step = ar.steps?.[ar.stepIndex] || null;
+    const targetLat = state.beelineSubmode === 'route' && step ? step.endLat : ar.destLatLng.lat;
+    const targetLng = state.beelineSubmode === 'route' && step ? step.endLng : ar.destLatLng.lng;
+
+    const activeDistM = haversineKm(origin.lat, origin.lng, targetLat, targetLng) * 1000;
+    const destDistKm = haversineKm(origin.lat, origin.lng, ar.destLatLng.lat, ar.destLatLng.lng);
+    const brg = bearingDeg(origin.lat, origin.lng, targetLat, targetLng);
     const relDeg = normalizeDeg(brg - state.displayHeadingDeg);
-    const arrow = $('beelineArrowSvg');
-    if (arrow) arrow.style.transform = `rotate(${relDeg.toFixed(1)}deg)`;
+
+    // Orbiting Beeline orange perimeter dot
+    const orbit = $('bl2OrbitGroup');
+    if (orbit) orbit.setAttribute('transform', `rotate(${relDeg.toFixed(1)} 110 110)`);
+
+    // Circular turn-progress arc (fills up from 0% -> 100% as you approach the turn)
+    const progArc = $('bl2ProgressArc');
+    if (progArc) {
+      const stepTotal = Math.max(120, step?.distanceMeters || 400);
+      const frac = Math.max(0.04, Math.min(1, 1 - activeDistM / stepTotal));
+      const circum = 603.2;
+      progArc.style.strokeDashoffset = (circum * (1 - frac)).toFixed(1);
+    }
+
+    // Render schematic junction or compass arrow on canvas
+    renderBeeline2Canvas(ar, origin, step, activeDistM, relDeg);
 
     const factor = state.unit === 'mph' ? 0.621371 : 1;
     const unitDist = state.unit === 'mph' ? 'mi' : 'km';
-    const distVal = distKm * factor;
-    const distStr = distVal < 1 ? `${Math.round(distKm * 1000)} m` : `${distVal.toFixed(1)} ${unitDist}`;
+    const distKmShow = state.beelineSubmode === 'compass' ? destDistKm : activeDistM / 1000;
+    const distVal = distKmShow * factor;
+    const distStr = distVal < 1
+      ? `${Math.max(10, Math.round((distKmShow * 1000) / 10) * 10)} m`
+      : `${distVal.toFixed(1)} ${unitDist}`;
+
     if ($('beelineDist')) $('beelineDist').textContent = distStr;
-    if ($('beelineDest')) $('beelineDest').textContent = `${ar.destLabel} · ${degToCardinal(brg)}`;
+    if ($('beelineDest')) {
+      $('beelineDest').textContent =
+        state.beelineSubmode === 'compass'
+          ? `${ar.destLabel} · ${degToCardinal(brg)}`
+          : step?.instruction || ar.destLabel;
+    }
+    if ($('bl2Eta')) $('bl2Eta').textContent = ar.etaStr || '--:--';
+    if ($('bl2Rem')) {
+      const remT = $('routeRemTime')?.textContent || '-- min';
+      const remD = $('routeRemDist')?.textContent || `${(destDistKm * factor).toFixed(1)} ${unitDist}`;
+      $('bl2Rem').textContent = `${remT} · ${remD}`;
+    }
   }
 
   // Distance from point to active polyline (for #1 Off-Route Auto-Reroute & #9 Sharp Curve Ahead)
@@ -3090,6 +3377,21 @@
     updateChainedNextStep(ar);
     updatePeripheralAura();
 
+    // #10 Roundabout & Fork Intelligent Auto-Zoom (<180m -> zoom 17.6, restores after clearing)
+    if (state.map && state.followMoto && !state.mapInteracting && !state.beelineMode && state.autoZoom && Date.now() - state.lastManualZoomTime > 5000) {
+      const mUpper = String(step.maneuver || '').toUpperCase();
+      const isComplexJunction = mUpper.includes('ROUNDABOUT') || mUpper.includes('ROTARY') || mUpper.includes('FORK') || mUpper.includes('RAMP');
+      if (isComplexJunction && activeDistM <= 180) {
+        if (!state.roundaboutZoomActive) {
+          state.roundaboutZoomActive = true;
+          state.map.zoomTo(17.6, { duration: state.reducedMotion ? 0 : 500 });
+        }
+      } else if (state.roundaboutZoomActive) {
+        state.roundaboutZoomActive = false;
+        state.lastAutoZoomBucket = null;
+      }
+    }
+
     // Dynamically update total remaining distance & ETA
     let remMeters = activeDistM;
     for (let i = ar.stepIndex + 1; i < ar.steps.length; i++) {
@@ -3106,6 +3408,16 @@
     $('navEtaBadge').textContent = ar.navStarted ? `${remMins} min · ${remKm} km · ${etaStr}` : `Llegada ${etaStr}`;
     ar.etaStr = etaStr;
     updateSpeedContextChip(etaStr);
+
+    // Arrival check (#13 Post-Trip Summary)
+    if (ar.stepIndex >= ar.steps.length - 1 && activeDistM <= 45 && !ar.arrivedShown) {
+      ar.arrivedShown = true;
+      speakSpanish(`Llegaste a ${ar.destLabel}`);
+      triggerHaptic('confirm');
+      if (state.tripA.distKm >= 0.3) {
+        openTripSummaryModal(`Llegaste a ${ar.destLabel}`);
+      }
+    }
 
     // 2-stage natural GPS voice guidance (advance notice + 85m final turn call)
     const spokenDist = activeDistM >= 1000
@@ -3437,9 +3749,61 @@
 
     updateDynamicIsland();
     checkRouteWeatherAndSunset(destLat, destLng, primary.pathLngLat, primary.totalMs);
+    fetchRouteElevationProfile(primary.pathLngLat);
     if (!opts.silentReroute && !opts.forceBeeline) {
       const altTxt = candidates.length > 1 ? ` · ${candidates.length} opciones` : '';
       showFeedback(`Ruta lista (${km} km)`, `Llegada ${etaStr}${altTxt}`, 'ok', 'nav');
+    }
+  }
+
+  // #16 Route Elevation Profile Sparkline via Open-Meteo Elevation API (zero API keys)
+  async function fetchRouteElevationProfile(pathLngLat) {
+    const wrap = $('routeElevWrap');
+    const svg = $('routeElevSvg');
+    const meta = $('routeElevMeta');
+    if (!wrap || !svg || !meta || !Array.isArray(pathLngLat) || pathLngLat.length < 2 || state.isOffline) {
+      wrap?.classList.add('hidden');
+      return;
+    }
+    try {
+      const sampleCount = Math.min(16, pathLngLat.length);
+      const lats = [];
+      const lngs = [];
+      for (let i = 0; i < sampleCount; i++) {
+        const idx = Math.min(pathLngLat.length - 1, Math.round((i / (sampleCount - 1)) * (pathLngLat.length - 1)));
+        lats.push(pathLngLat[idx][1].toFixed(4));
+        lngs.push(pathLngLat[idx][0].toFixed(4));
+      }
+      const url = `https://api.open-meteo.com/v1/elevation?latitude=${lats.join(',')}&longitude=${lngs.join(',')}`;
+      const res = await fetch(url);
+      if (!res.ok) return;
+      const data = await res.json();
+      const elevs = Array.isArray(data.elevation) ? data.elevation.filter((v) => typeof v === 'number') : [];
+      if (elevs.length < 2) return;
+
+      const minE = Math.min(...elevs);
+      const maxE = Math.max(...elevs);
+      const span = Math.max(12, maxE - minE);
+      let climb = 0;
+      for (let i = 1; i < elevs.length; i++) {
+        if (elevs[i] > elevs[i - 1]) climb += elevs[i] - elevs[i - 1];
+      }
+
+      const W = 180;
+      const H = 24;
+      const pts = elevs.map((e, i) => {
+        const x = ((i / (elevs.length - 1)) * W).toFixed(1);
+        const y = (H - 3 - ((e - minE) / span) * (H - 6)).toFixed(1);
+        return `${x},${y}`;
+      });
+      const areaPts = `0,${H} ${pts.join(' ')} ${W},${H}`;
+      svg.innerHTML = `
+        <polygon points="${areaPts}" fill="rgba(0, 229, 255, 0.22)" />
+        <polyline points="${pts.join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />`;
+      meta.textContent = `▲ +${Math.round(climb)}m · Máx ${Math.round(maxE)}m`;
+      wrap.classList.remove('hidden');
+    } catch (_) {
+      wrap.classList.add('hidden');
     }
   }
 
@@ -3488,6 +3852,7 @@
     state.routeMetaAlerts = [];
     state.sharpCurveAlert = null;
     state.offRouteCount = 0;
+    state.roundaboutZoomActive = false;
     setBeelineMode(false, false);
 
     if (state.map) {
@@ -3510,6 +3875,7 @@
     $('routeFooter')?.classList.add('hidden');
     $('routeAltRow')?.classList.add('hidden');
     $('routeMetaAlerts')?.classList.add('hidden');
+    $('routeElevWrap')?.classList.add('hidden');
     $('navNextStepStrip')?.classList.add('hidden');
     $('mapSearchOverlay')?.classList.remove('hidden');
     $('mapWeatherHud')?.classList.remove('shifted-up');
@@ -3811,6 +4177,329 @@
     showFeedback('Música', label, 'default', 'music');
   }
 
+  // ---------------- v23 OFFLINE MAPS (#1), THERMAL (#2), BT INTERCOM (#6), MAP DIM (#8), BRIGHTNESS (#15), SUMMARY (#13) ----------------
+  let cachedOpenFreeMapTemplate = null;
+
+  function latLngToTile(lat, lng, z) {
+    const latRad = (lat * Math.PI) / 180;
+    const n = Math.pow(2, z);
+    const x = Math.floor(((lng + 180) / 360) * n);
+    const y = Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n);
+    return { x, y };
+  }
+
+  async function fetchOpenFreeMapTileTemplate() {
+    if (cachedOpenFreeMapTemplate) return cachedOpenFreeMapTemplate;
+    try {
+      const res = await fetch('https://tiles.openfreemap.org/planet', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.tiles) && data.tiles[0]) {
+          cachedOpenFreeMapTemplate = data.tiles[0];
+          return cachedOpenFreeMapTemplate;
+        }
+      }
+    } catch (_) {}
+    return 'https://tiles.openfreemap.org/planet/{z}/{x}/{y}.pbf';
+  }
+
+  function buildOfflineTileUrls(mode, templateUrl) {
+    const urls = new Set();
+    const addZoomBox = (minLat, maxLat, minLng, maxLng, z, cap) => {
+      const nw = latLngToTile(maxLat, minLng, z);
+      const se = latLngToTile(minLat, maxLng, z);
+      for (let x = nw.x; x <= se.x; x++) {
+        for (let y = nw.y; y <= se.y; y++) {
+          if (urls.size >= cap) return;
+          urls.add(
+            templateUrl
+              .replace('{z}', String(z))
+              .replace('{x}', String(x))
+              .replace('{y}', String(y))
+          );
+        }
+      }
+    };
+
+    if (mode === 'route' && state.activeRoute?.pathLngLat?.length >= 2) {
+      const pts = state.activeRoute.pathLngLat;
+      const step = Math.max(1, Math.floor(pts.length / 26));
+      for (let i = 0; i < pts.length; i += step) {
+        const [lng, lat] = pts[i];
+        const pad = 0.025; // ~2.7 km corridor
+        for (const z of [11, 12, 13, 14]) {
+          addZoomBox(lat - pad, lat + pad, lng - pad, lng + pad, z, 130);
+        }
+      }
+      const last = pts[pts.length - 1];
+      if (last) {
+        for (const z of [12, 13, 14]) {
+          addZoomBox(last[1] - 0.02, last[1] + 0.02, last[0] - 0.02, last[0] + 0.02, z, 135);
+        }
+      }
+    } else {
+      const c = getActiveCenter();
+      // ~12 km radius around current position
+      const dLat = 12 / 111.32;
+      const dLng = 12 / (111.32 * Math.max(0.25, Math.cos((c.lat * Math.PI) / 180)));
+      for (const z of [11, 12, 13, 14]) {
+        addZoomBox(c.lat - dLat, c.lat + dLat, c.lng - dLng, c.lng + dLng, z, 105);
+      }
+    }
+    return Array.from(urls);
+  }
+
+  async function refreshOfflineStats() {
+    const el = $('offlineCacheStats');
+    if (!el) return;
+    if (window.AndroidCockpit && typeof window.AndroidCockpit.getOfflineCacheStats === 'function') {
+      try {
+        const info = JSON.parse(window.AndroidCockpit.getOfflineCacheStats());
+        el.textContent = `${info.files || 0} tiles · ${Number(info.mb || 0).toFixed(1)} MB`;
+        return;
+      } catch (_) {}
+    }
+    if ('caches' in window) {
+      try {
+        const cache = await caches.open('moto-offline-tiles-v1');
+        const keys = await cache.keys();
+        const estMb = (keys.length * 0.045).toFixed(1);
+        el.textContent = `${keys.length} tiles · ~${estMb} MB`;
+        return;
+      } catch (_) {}
+    }
+    el.textContent = '0 tiles · 0.0 MB';
+  }
+
+  window.__onOfflineProgress = (done, total, mb, finished) => {
+    const wrap = $('offlineProgressWrap');
+    const bar = $('offlineProgressBar');
+    const stats = $('offlineCacheStats');
+    const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+    if (wrap) wrap.classList.toggle('hidden', Boolean(finished));
+    if (bar) bar.style.width = `${pct}%`;
+    if (stats) stats.textContent = finished ? `${done} tiles · ${Number(mb || 0).toFixed(1)} MB` : `Descargando ${done}/${total} (${pct}%)`;
+    if (finished) {
+      state.offlineDownloading = false;
+      refreshOfflineStats();
+      triggerHaptic('confirm');
+      showFeedback('Mapa offline listo', `${done} tiles guardados (${Number(mb || 0).toFixed(1)} MB)`, 'ok', 'check');
+    }
+  };
+
+  async function startOfflineDownload(mode = 'area') {
+    if (state.offlineDownloading) {
+      showFeedback('Descarga en curso', 'Esperá a que finalice la descarga actual', 'warn', 'nav');
+      return;
+    }
+    if (mode === 'route' && !state.activeRoute?.pathLngLat?.length) {
+      showFeedback('Sin ruta activa', 'Calculá una ruta antes de guardarla offline', 'warn', 'nav');
+      return;
+    }
+    if (state.isOffline) {
+      showFeedback('Sin internet', 'Conectate a Wi-Fi o datos para descargar el mapa', 'warn', 'nav');
+      return;
+    }
+
+    state.offlineDownloading = true;
+    const wrap = $('offlineProgressWrap');
+    const bar = $('offlineProgressBar');
+    if (wrap) wrap.classList.remove('hidden');
+    if (bar) bar.style.width = '4%';
+    showFeedback(
+      mode === 'route' ? 'Guardando ruta offline' : 'Descargando zona (12 km)',
+      'Preparando tiles vectoriales OpenFreeMap…',
+      'default',
+      'nav'
+    );
+
+    const template = await fetchOpenFreeMapTileTemplate();
+    const urls = buildOfflineTileUrls(mode, template);
+    if (!urls.length) {
+      state.offlineDownloading = false;
+      if (wrap) wrap.classList.add('hidden');
+      return;
+    }
+
+    if (window.AndroidCockpit && typeof window.AndroidCockpit.prefetchOfflineTiles === 'function') {
+      window.AndroidCockpit.prefetchOfflineTiles(JSON.stringify(urls));
+      return;
+    }
+
+    // Web Cache API fallback for GitHub Pages / desktop preview
+    let done = 0;
+    try {
+      const cache = 'caches' in window ? await caches.open('moto-offline-tiles-v1') : null;
+      const batchSize = 6;
+      for (let i = 0; i < urls.length; i += batchSize) {
+        const chunk = urls.slice(i, i + batchSize);
+        await Promise.all(
+          chunk.map(async (u) => {
+            try {
+              const res = await fetch(u, { mode: 'cors' });
+              if (res.ok && cache) await cache.put(u, res.clone());
+            } catch (_) {}
+            done += 1;
+          })
+        );
+        window.__onOfflineProgress(done, urls.length, (done * 0.045).toFixed(1), false);
+      }
+      window.__onOfflineProgress(done, urls.length, (done * 0.045).toFixed(1), true);
+    } catch (_) {
+      state.offlineDownloading = false;
+      if (wrap) wrap.classList.add('hidden');
+      showFeedback('Error offline', 'No se pudo completar la descarga', 'warn', 'warn');
+    }
+  }
+
+  async function clearOfflineTiles() {
+    if (window.AndroidCockpit && typeof window.AndroidCockpit.clearOfflineCache === 'function') {
+      window.AndroidCockpit.clearOfflineCache();
+    }
+    if ('caches' in window) {
+      try { await caches.delete('moto-offline-tiles-v1'); } catch (_) {}
+    }
+    await refreshOfflineStats();
+    triggerHaptic('tap');
+    showFeedback('Caché borrada', 'Espacio offline liberado', 'default', 'check');
+  }
+
+  // #2 Real Battery Thermal Monitor + Auto Anti-Heat Eco Mode (>= 42°C)
+  function setEcoThermalActive(active, notify = false) {
+    const next = Boolean(active);
+    if (state.ecoThermalActive === next) return;
+    state.ecoThermalActive = next;
+    document.body.classList.toggle('eco-thermal', next);
+    if (next) {
+      if (state.mapOrientMode === 'nav3d') applyMapOrientMode('heading2d', false);
+      if (notify) {
+        showFeedback('Modo Eco Térmico', 'Celular caliente (≥42°C) · reduciendo GPU', 'warn', 'warn');
+      }
+    } else if (notify) {
+      showFeedback('Temperatura normal', 'Rendimiento gráfico completo restablecido', 'ok', 'check');
+    }
+  }
+
+  function pollThermalState() {
+    const badge = $('thermalBadge');
+    if (!badge) return;
+    let tempC = null;
+    if (window.AndroidCockpit && typeof window.AndroidCockpit.getBatteryTempC === 'function') {
+      try {
+        const val = Number(window.AndroidCockpit.getBatteryTempC());
+        if (Number.isFinite(val) && val > 0 && val < 95) tempC = val;
+      } catch (_) {}
+    }
+    state.batteryTempC = tempC;
+    if (tempC === null) {
+      badge.classList.add('hidden');
+      return;
+    }
+    badge.classList.remove('hidden');
+    badge.textContent = `🌡 ${Math.round(tempC)}°`;
+    badge.classList.toggle('warm', tempC >= 38 && tempC < 42);
+    badge.classList.toggle('hot', tempC >= 42);
+
+    if (state.ecoThermalEnabled) {
+      if (tempC >= 42 && !state.ecoThermalActive) {
+        setEcoThermalActive(true, true);
+      } else if (tempC <= 39.5 && state.ecoThermalActive) {
+        setEcoThermalActive(false, true);
+      }
+    } else if (state.ecoThermalActive) {
+      setEcoThermalActive(false, false);
+    }
+  }
+
+  // #6 BT Intercom TTS Music Pause vs Ducking Sync
+  function syncTtsPausePref() {
+    if (window.AndroidCockpit && typeof window.AndroidCockpit.setTtsPauseMusic === 'function') {
+      try {
+        window.AndroidCockpit.setTtsPauseMusic(Boolean(state.ttsPauseMusic));
+      } catch (_) {}
+    }
+  }
+
+  // #8 Mountain Pass / Total Night Map Dimmer (0% -> 35% -> 60%)
+  function applyMapDim(level, notify = false) {
+    const allowed = [0, 35, 60];
+    const next = allowed.includes(Number(level)) ? Number(level) : 0;
+    state.mapDimLevel = next;
+    localStorage.setItem(STORAGE_KEYS.MAP_DIM, String(next));
+    const overlay = $('mapDimOverlay');
+    if (overlay) overlay.style.opacity = String(next / 100);
+    $('btnMapDim')?.classList.toggle('active', next > 0);
+    if (notify) {
+      triggerHaptic('tap');
+      showFeedback(
+        next === 0 ? 'Mapa brillo normal' : `Mapa atenuado ${next}%`,
+        next === 0 ? 'Sin filtro nocturno' : 'Ideal para ruta oscura o paso de montaña',
+        'default',
+        'theme'
+      );
+    }
+  }
+
+  // #15 Quick Screen Brightness Control (Auto -> 100% -> 60% -> 25%)
+  const BRIGHTNESS_LEVELS = [
+    { val: -1, label: 'Brillo Automático', sub: 'Controlado por Android' },
+    { val: 1.0, label: 'Brillo 100% Sol', sub: 'Máxima visibilidad diurna' },
+    { val: 0.6, label: 'Brillo 60%', sub: 'Equilibrio visibilidad y calor' },
+    { val: 0.25, label: 'Brillo 25% Noche', sub: 'Sin encandilamiento nocturno' }
+  ];
+
+  function applyBrightnessIdx(idx, notify = false) {
+    const safeIdx = ((Number(idx) % BRIGHTNESS_LEVELS.length) + BRIGHTNESS_LEVELS.length) % BRIGHTNESS_LEVELS.length;
+    state.brightnessIdx = safeIdx;
+    localStorage.setItem(STORAGE_KEYS.BRIGHTNESS_IDX, String(safeIdx));
+    const preset = BRIGHTNESS_LEVELS[safeIdx];
+    $('btnBrightness')?.classList.toggle('active', safeIdx !== 0);
+    if (window.AndroidCockpit && typeof window.AndroidCockpit.setScreenBrightness === 'function') {
+      try {
+        window.AndroidCockpit.setScreenBrightness(preset.val);
+      } catch (_) {}
+    }
+    if (notify) {
+      triggerHaptic('tap');
+      showFeedback(preset.label, preset.sub, 'default', 'theme');
+    }
+  }
+
+  // #13 Post-Trip Summary Modal
+  function openTripSummaryModal(subtitle = 'Voge 300DS · Telemetría registrada') {
+    const modal = $('tripSummaryModal');
+    if (!modal) return;
+    const isMph = state.unit === 'mph';
+    const distFactor = isMph ? 0.621371 : 1;
+    const distUnit = isMph ? 'mi' : 'km';
+    const spdUnit = isMph ? 'mph' : 'km/h';
+    const distKm = state.tripA.distKm || 0;
+    const sec = Math.max(0, Math.round(state.tripA.movingSec || 0));
+    const hrs = Math.floor(sec / 3600);
+    const mins = Math.floor((sec % 3600) / 60);
+    const timeStr = hrs > 0 ? `${hrs}h ${String(mins).padStart(2, '0')}m` : `${mins}m ${String(sec % 60).padStart(2, '0')}s`;
+    const avgKmh = sec >= 10 ? (distKm / (sec / 3600)) : 0;
+
+    if ($('tripSummarySub')) $('tripSummarySub').textContent = subtitle;
+    if ($('sumDist')) $('sumDist').textContent = `${(distKm * distFactor).toFixed(1)} ${distUnit}`;
+    if ($('sumTime')) $('sumTime').textContent = timeStr;
+    if ($('sumMaxSpd')) $('sumMaxSpd').textContent = `${Math.round(state.maxSpeedKmh * distFactor)} ${spdUnit}`;
+    if ($('sumAvgSpd')) $('sumAvgSpd').textContent = `${Math.round(avgKmh * distFactor)} ${spdUnit}`;
+    if ($('sumLean')) $('sumLean').textContent = `${Math.round(state.maxLeanLeft)}°I · ${Math.round(state.maxLeanRight)}°D`;
+    if ($('sumG')) $('sumG').textContent = `${state.maxBrakeG.toFixed(1)}G / ${state.maxAccelG.toFixed(1)}G`;
+
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+    triggerHaptic('confirm');
+  }
+
+  function closeTripSummaryModal() {
+    const modal = $('tripSummaryModal');
+    if (!modal) return;
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden', 'true');
+  }
+
   // ---------------- SETTINGS SHEET OPEN / CLOSE ----------------
   let pendingUnit = state.unit;
   let pendingHeadingMode = state.headingMode;
@@ -3827,6 +4516,9 @@
     if ($('radarsToggle')) $('radarsToggle').checked = state.radarsEnabled;
     if ($('autoThemeToggle')) $('autoThemeToggle').checked = state.autoTheme;
     if ($('autoZoomToggle')) $('autoZoomToggle').checked = state.autoZoom;
+    if ($('autoSpeedLimitToggle')) $('autoSpeedLimitToggle').checked = state.autoSpeedLimit;
+    if ($('ecoThermalToggle')) $('ecoThermalToggle').checked = state.ecoThermalEnabled;
+    if ($('ttsPauseMusicToggle')) $('ttsPauseMusicToggle').checked = state.ttsPauseMusic;
     if ($('mediaBarToggle')) $('mediaBarToggle').checked = state.mediaBarEnabled;
     $('speedLimitInput').value = state.speedLimit;
     $('fuelRangeInput').value = state.fuelRangeKm;
@@ -3840,6 +4532,7 @@
     updateSegmentedUI('headingSegmented', 'heading', pendingHeadingMode);
     updateSensorStatusHint();
     applyGlassAppearance();
+    refreshOfflineStats();
 
     const modal = $('settingsModal');
     modal.classList.add('open');
@@ -3865,6 +4558,10 @@
     applyLayoutMode(state.layoutMode, false);
     applyGlassAppearance();
     applyMapOrientMode(state.mapOrientMode, false);
+    applyMapDim(state.mapDimLevel, false);
+    applyBrightnessIdx(state.brightnessIdx, false);
+    syncTtsPausePref();
+    setBeelineSubmode(state.beelineSubmode, false);
     syncMediaPillVisibility();
     $('btnRadars')?.classList.toggle('active', state.radarsEnabled);
 
@@ -3888,13 +4585,66 @@
       applyLayoutMode(next, true);
     });
 
+    // Quick Screen Brightness (#15): Auto -> 100% -> 60% -> 25%
+    $('btnBrightness')?.addEventListener('click', () => {
+      applyBrightnessIdx((state.brightnessIdx + 1) % BRIGHTNESS_LEVELS.length, true);
+    });
+
+    // Mountain Pass / Night Map Dimmer (#8): 0% -> 35% -> 60%
+    $('btnMapDim')?.addEventListener('click', () => {
+      const next = state.mapDimLevel === 0 ? 35 : state.mapDimLevel === 35 ? 60 : 0;
+      applyMapDim(next, true);
+    });
+
     // Rain Touch Lock (#20): 1-tap engage, 2s hold to unlock
     $('btnRainLock')?.addEventListener('click', () => setRainLock(true));
     attachLongPress($('rainUnlockBtn'), () => setRainLock(false), 2000);
 
-    // Beeline Offline Arrow Mode (#6)
+    // Beeline Moto II Mode (Ruta / Brújula)
     $('btnBeelineToggle')?.addEventListener('click', () => setBeelineMode(!state.beelineMode, true));
     $('btnExitBeeline')?.addEventListener('click', () => setBeelineMode(false, true));
+    $('btnBeelineSubmode')?.addEventListener('click', () => {
+      setBeelineSubmode(state.beelineSubmode === 'route' ? 'compass' : 'route', true);
+    });
+
+    // Offline Maps (#1)
+    $('btnDownloadRouteOffline')?.addEventListener('click', () => startOfflineDownload('route'));
+    $('btnOfflineArea')?.addEventListener('click', () => startOfflineDownload('area'));
+    $('btnOfflineRoute')?.addEventListener('click', () => startOfflineDownload('route'));
+    $('btnOfflineClear')?.addEventListener('click', () => clearOfflineTiles());
+
+    // BT Intercom Voice Test (#6)
+    $('btnTestVoice')?.addEventListener('click', () => {
+      const pauseToggle = $('ttsPauseMusicToggle');
+      if (pauseToggle) {
+        state.ttsPauseMusic = pauseToggle.checked;
+        syncTtsPausePref();
+      }
+      const prevVoice = state.voiceEnabled;
+      state.voiceEnabled = true;
+      speakSpanish('Prueba de intercomunicador Bluetooth. En trescientos metros, girá a la derecha.');
+      state.voiceEnabled = prevVoice;
+      showFeedback('Prueba de voz', 'Emitiendo aviso por intercomunicador', 'ok', 'voice');
+    });
+
+    // Post-Trip Summary Modal (#13)
+    $('btnCloseTripSummary')?.addEventListener('click', closeTripSummaryModal);
+    $('btnSumOk')?.addEventListener('click', closeTripSummaryModal);
+    $('tripSummaryModal')?.addEventListener('click', (e) => {
+      if (e.target === $('tripSummaryModal')) closeTripSummaryModal();
+    });
+    $('btnSumResetTrip')?.addEventListener('click', () => {
+      state.tripA = { distKm: 0, movingSec: 0 };
+      state.maxSpeedKmh = 0;
+      state.maxLeanLeft = 0;
+      state.maxLeanRight = 0;
+      state.maxBrakeG = 0;
+      state.maxAccelG = 0;
+      saveTrips();
+      renderTelemetry();
+      closeTripSummaryModal();
+      showFeedback('Trip A reiniciado', 'Listo para el próximo viaje', 'ok', 'check');
+    });
 
     // Native Media Controls (#27)
     $('btnMediaPrev')?.addEventListener('click', () => dispatchMedia('prev'));
@@ -4097,7 +4847,8 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        if ($('refuelModal')?.classList.contains('open')) closeRefuelModal();
+        if ($('tripSummaryModal')?.classList.contains('open')) closeTripSummaryModal();
+        else if ($('refuelModal')?.classList.contains('open')) closeRefuelModal();
         else if ($('settingsModal').classList.contains('open')) closeSettingsModal(true);
         else if (state.searchOpen) setSearchOpen(false);
         else hideSearchResults();
@@ -4120,12 +4871,14 @@
       const presetsKmh = [60, 80, 100, 110, 130];
       const next = presetsKmh.find((p) => p > state.speedLimit) || presetsKmh[0];
       state.speedLimit = next;
+      state.manualLimitUntil = Date.now() + 180000;
+      $('btnQuickLimit')?.classList.remove('auto-limit');
       localStorage.setItem(STORAGE_KEYS.SPEED_LIMIT, String(next));
       renderTelemetry();
       triggerHaptic('tap');
       const factor = state.unit === 'mph' ? 0.621371 : 1;
       const unitLbl = state.unit === 'mph' ? 'mph' : 'km/h';
-      showFeedback(`Límite ${Math.round(next * factor)} ${unitLbl}`, 'Alerta visual actualizada', 'default', 'check');
+      showFeedback(`Límite ${Math.round(next * factor)} ${unitLbl}`, 'Manual (3 min sin sobrescribir OSM)', 'default', 'check');
     });
 
     $('btnResetMaxSpeed')?.addEventListener('click', () => {
@@ -4258,7 +5011,14 @@
       initOsmMap();
     });
 
-    $('btnClearRoute').addEventListener('click', () => clearRoute(true));
+    $('btnClearRoute').addEventListener('click', () => {
+      const hadTrip = state.activeRoute?.active && state.tripA.distKm >= 0.3;
+      const destLbl = state.activeRoute?.destLabel || 'Viaje finalizado';
+      clearRoute(true);
+      if (hadTrip) {
+        openTripSummaryModal(`Ruta finalizada · ${destLbl}`);
+      }
+    });
 
     document.querySelectorAll('.poi-chip').forEach((btn) => {
       btn.addEventListener('click', () => searchNearbyPOI(btn.dataset.poi));
@@ -4319,6 +5079,9 @@
         state.autoRideMode = $('autoRideToggle').checked;
         if ($('autoThemeToggle')) state.autoTheme = $('autoThemeToggle').checked;
         if ($('autoZoomToggle')) state.autoZoom = $('autoZoomToggle').checked;
+        if ($('autoSpeedLimitToggle')) state.autoSpeedLimit = $('autoSpeedLimitToggle').checked;
+        if ($('ecoThermalToggle')) state.ecoThermalEnabled = $('ecoThermalToggle').checked;
+        if ($('ttsPauseMusicToggle')) state.ttsPauseMusic = $('ttsPauseMusicToggle').checked;
         if ($('mediaBarToggle')) state.mediaBarEnabled = $('mediaBarToggle').checked;
         state.glassTint = Number($('glassTintSlider').value || 84);
         state.reducedMotion = $('reduceMotionToggle').checked;
@@ -4331,10 +5094,18 @@
         localStorage.setItem(STORAGE_KEYS.AUTO_RIDE, String(state.autoRideMode));
         localStorage.setItem(STORAGE_KEYS.AUTO_THEME, String(state.autoTheme));
         localStorage.setItem(STORAGE_KEYS.AUTO_ZOOM, String(state.autoZoom));
+        localStorage.setItem(STORAGE_KEYS.AUTO_SPEED_LIMIT, String(state.autoSpeedLimit));
+        localStorage.setItem(STORAGE_KEYS.ECO_THERMAL, String(state.ecoThermalEnabled));
+        localStorage.setItem(STORAGE_KEYS.TTS_PAUSE_MUSIC, String(state.ttsPauseMusic));
         localStorage.setItem(STORAGE_KEYS.MEDIA_BAR, String(state.mediaBarEnabled));
         localStorage.setItem(STORAGE_KEYS.GLASS_TINT, String(state.glassTint));
         localStorage.setItem(STORAGE_KEYS.ACCENT, state.accent);
         localStorage.setItem(STORAGE_KEYS.REDUCED_MOTION, String(state.reducedMotion));
+
+        if (!state.ecoThermalEnabled && state.ecoThermalActive) {
+          setEcoThermalActive(false, false);
+        }
+        syncTtsPausePref();
 
         if (nextRadars !== state.radarsEnabled) {
           setRadarsEnabled(nextRadars, false);
@@ -4361,6 +5132,7 @@
       if (!document.hidden) {
         requestWakeLockSilent();
         syncNativeMediaState();
+        pollThermalState();
       }
     });
   }
@@ -4374,6 +5146,12 @@
     startGeolocation();
     startSmoothTelemetryLoop();
     renderTelemetry();
+
+    // #2 Real Battery Thermal Monitor polling (every 15s)
+    pollThermalState();
+    setInterval(() => {
+      if (!document.hidden) pollThermalState();
+    }, 15000);
 
     // Sync real Android music active state (Play when playing, Pause when paused)
     syncNativeMediaState();
