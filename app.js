@@ -949,6 +949,15 @@
         state.isRidingUI = true;
         if (state.searchOpen) setSearchOpen(false);
         hideSearchResults();
+        const pop = $('mapToolsPopover');
+        if (pop && !pop.classList.contains('hidden')) {
+          pop.classList.add('hidden');
+          const tBtn = $('btnMapTools');
+          if (tBtn) {
+            tBtn.classList.remove('active');
+            tBtn.setAttribute('aria-expanded', 'false');
+          }
+        }
         document.body.classList.add('riding-mode');
       }
     } else if (kmh < 5) {
@@ -2270,7 +2279,7 @@
 
       try {
         if (layer.type === 'background') {
-          map.setPaintProperty(id, 'background-color', isDay ? '#eef3f9' : isRed ? '#050000' : '#060a12');
+          map.setPaintProperty(id, 'background-color', isDay ? '#eef3f9' : isRed ? '#050000' : '#070b12');
           continue;
         }
 
@@ -2310,11 +2319,11 @@
             } else if (low.includes('motorway')) {
               map.setPaintProperty(id, 'line-color', low.includes('subtle') ? '#38bdf8' : '#60a5fa');
             } else if (low.includes('major') || low.includes('trunk') || low.includes('primary')) {
-              map.setPaintProperty(id, 'line-color', low.includes('subtle') ? '#64748b' : '#94a3b8');
+              map.setPaintProperty(id, 'line-color', low.includes('subtle') ? '#94a3b8' : '#cbd5e1');
             } else if (low.includes('secondary') || low.includes('tertiary')) {
-              map.setPaintProperty(id, 'line-color', '#64748b');
+              map.setPaintProperty(id, 'line-color', '#94a3b8');
             } else if (low.includes('minor') || low.includes('street')) {
-              map.setPaintProperty(id, 'line-color', '#3e4f68');
+              map.setPaintProperty(id, 'line-color', '#475569');
             }
           }
           continue;
@@ -2383,8 +2392,9 @@
       // 1. Active Route GeoJSON source + theme-tuned high-contrast dual-stroke layers
       const isDay = state.theme === 'day' && !state.mapTypeSatellite;
       const isRed = state.theme === 'rednight' && !state.mapTypeSatellite;
-      const casingColor = isDay ? '#001a4d' : isRed ? '#2a0000' : '#02101a';
-      const lineColor = isDay ? '#0055ff' : isRed ? '#ff3b30' : '#00e5ff';
+      const casingColor = isDay ? '#FFFFFF' : isRed ? '#1A0000' : '#000000';
+      const casingWidth = isDay ? 13.5 : 13;
+      const lineColor = isDay ? '#0055FF' : isRed ? '#FF3B30' : '#38BDF8';
 
       const routeData = state.activeRouteGeoJson || { type: 'FeatureCollection', features: [] };
       if (!map.getSource('route-source')) {
@@ -2399,7 +2409,7 @@
           type: 'line',
           source: 'route-source',
           layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: { 'line-color': casingColor, 'line-width': 11, 'line-opacity': 0.88 }
+          paint: { 'line-color': casingColor, 'line-width': casingWidth, 'line-opacity': 0.94 }
         });
       }
       if (!map.getLayer('route-line')) {
@@ -2408,7 +2418,7 @@
           type: 'line',
           source: 'route-source',
           layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: { 'line-color': lineColor, 'line-width': 6.4, 'line-opacity': 0.98 }
+          paint: { 'line-color': lineColor, 'line-width': 7.5, 'line-opacity': 1 }
         });
       }
 
@@ -5008,6 +5018,25 @@
       applyMapDim(next, true);
     });
 
+    // Progressive-Disclosure Map Tools Popover (HIG / M3)
+    const toggleMapTools = (forceOpen) => {
+      const pop = $('mapToolsPopover');
+      const btn = $('btnMapTools');
+      if (!pop || !btn) return;
+      const open = typeof forceOpen === 'boolean' ? forceOpen : pop.classList.contains('hidden');
+      pop.classList.toggle('hidden', !open);
+      btn.classList.toggle('active', open);
+      btn.setAttribute('aria-expanded', String(open));
+    };
+    $('btnMapTools')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleMapTools();
+      triggerHaptic('tap');
+    });
+    $('mapContainer')?.addEventListener('pointerdown', () => {
+      if (!$('mapToolsPopover')?.classList.contains('hidden')) toggleMapTools(false);
+    });
+
     // Rain Touch Lock (#20): 1-tap engage, 2s hold to unlock
     $('btnRainLock')?.addEventListener('click', () => setRainLock(true));
     attachLongPress($('rainUnlockBtn'), () => setRainLock(false), 2000);
@@ -5262,6 +5291,7 @@
         if ($('tripSummaryModal')?.classList.contains('open')) closeTripSummaryModal();
         else if ($('refuelModal')?.classList.contains('open')) closeRefuelModal();
         else if ($('settingsModal').classList.contains('open')) closeSettingsModal(true);
+        else if (!$('mapToolsPopover')?.classList.contains('hidden')) toggleMapTools(false);
         else if (state.searchOpen) setSearchOpen(false);
         else hideSearchResults();
       }

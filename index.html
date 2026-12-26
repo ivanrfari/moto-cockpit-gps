@@ -14,10 +14,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="./styles.css?v=24" />
+  <link rel="stylesheet" href="./styles.css?v=25" />
 </head>
 <body class="theme-night" data-accent="cyan" data-layout="balanced" data-skin="voge">
-  <!-- MOTOCOCKPIT PRO TFT v24 — SAFETY, SKINS & WEATHER PRO EDITION -->
+  <!-- MOTOCOCKPIT PRO TFT v25 — HIG + MATERIAL 3 + CARBON DESIGN SYSTEM -->
   <div id="peripheralAura" class="peripheral-aura" aria-hidden="true"></div>
 
   <!-- CRASH DETECTION 30s SOS COUNTDOWN MODAL (#8) -->
@@ -316,37 +316,44 @@
         </div>
       </div>
 
-      <!-- GLOVE-FRIENDLY LIQUID GLASS MAP CONTROLS (44px+ targets) -->
+      <!-- GLOVE-FRIENDLY PROGRESSIVE-DISCLOSURE MAP CONTROLS (HIG / M3) -->
       <div class="map-fabs">
         <div class="zoom-stack glass-surface">
           <button id="btnZoomIn" class="zoom-btn" type="button" title="Acercar" aria-label="Acercar mapa">+</button>
           <div class="h-div"></div>
           <button id="btnZoomOut" class="zoom-btn" type="button" title="Alejar" aria-label="Alejar mapa">−</button>
         </div>
-        <button id="btnNav3D" class="map-fab glass-surface active" type="button" title="Orientación mapa: Rumbo 2D / 3D / Norte">R↑</button>
         <button id="btnRecenter" class="map-fab glass-surface active" type="button" title="Seguir moto" aria-label="Seguir moto">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="8"/></svg>
         </button>
-        <button id="btnWindOverlay" class="map-fab glass-surface active hide-riding" type="button" title="Capa de viento" aria-label="Capa de viento">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/></svg>
-        </button>
-        <button id="btnRadars" class="map-fab glass-surface active hide-riding" type="button" title="Radares, peajes, vías, lomos y ripio (OSM)" aria-label="Alertas viales OSM">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-        </button>
-        <button id="btnMapDim" class="map-fab glass-surface hide-riding" type="button" title="Atenuar mapa (Paso de Montaña / Noche Total)" aria-label="Atenuar mapa">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-        </button>
-        <button id="btnMapType" class="map-fab glass-surface hide-riding" type="button" title="Satélite" aria-label="Vista satélite">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
-        </button>
+        <div class="map-tools-anchor hide-riding">
+          <button id="btnMapTools" class="map-fab glass-surface" type="button" title="Capas y herramientas del mapa" aria-label="Herramientas del mapa" aria-expanded="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+          </button>
+          <div id="mapToolsPopover" class="map-tools-popover glass-surface hidden" role="toolbar" aria-label="Capas del mapa">
+            <button id="btnNav3D" class="map-fab glass-surface active" type="button" title="Orientación mapa: Rumbo 2D / 3D / Norte">R↑</button>
+            <button id="btnWindOverlay" class="map-fab glass-surface active" type="button" title="Capa de viento" aria-label="Capa de viento">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/></svg>
+            </button>
+            <button id="btnRadars" class="map-fab glass-surface active" type="button" title="Radares, peajes, vías, lomos y ripio (OSM)" aria-label="Alertas viales OSM">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            </button>
+            <button id="btnMapDim" class="map-fab glass-surface" type="button" title="Atenuar mapa (Paso de Montaña / Noche Total)" aria-label="Atenuar mapa">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            </button>
+            <button id="btnMapType" class="map-fab glass-surface" type="button" title="Satélite" aria-label="Vista satélite">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+            </button>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- ==================== RIGHT: VOGE 300DS SUPER-SPORT TFT CLUSTER ==================== -->
+    <!-- ==================== RIGHT: VOGE 300DS OEM HIGH-GLANCE TFT CLUSTER ==================== -->
     <section class="cluster-zone" aria-label="Tablero TFT Voge 300DS">
-      <!-- HERO: VOGE 300DS SUPER-SPORT SPEEDOMETER + 28-SEG RACING ARC + SHIFT LED BAR + FUEL RANGE -->
+      <!-- HERO: GIANT 0.4s GLANCE SPEEDOMETER + ROAD-SIGN LIMIT + 24-LED BAR + FUEL RANGE -->
       <div id="speedCard" class="tft-card card-speed-hero voge-sport-cluster">
-        <!-- 12-LED Racing Shift / Speed-Limit Bar -->
+        <!-- 12-LED Shift / Speed-Limit Bar -->
         <div id="vogeShiftBar" class="voge-shift-bar" aria-hidden="true"></div>
 
         <div class="card-head">
@@ -365,11 +372,8 @@
           </button>
         </div>
 
-        <!-- Horizontal 24-LED Racing Bar (visible in Sport layout) -->
-        <div id="sportSpeedBar" class="sport-led-bar" aria-hidden="true"></div>
-
         <div class="speed-gauge-box">
-          <!-- Left Flank: 1-Tap Glove Speed Limit Preset -->
+          <!-- Left Flank: Physical Road-Sign Speed Limit Preset -->
           <button id="btnQuickLimit" class="speed-flank-chip left" type="button" title="Tocá para cambiar límite rápido (60/80/100/110/130)">
             <span class="sf-lbl">LÍM</span>
             <b id="speedLimitVal" class="sf-val">110</b>
@@ -392,14 +396,10 @@
                 </feMerge>
               </filter>
             </defs>
-            <!-- High-Clearance Superbike Racing Bezel & Numeric Scale -->
             <path class="arc-bezel" d="M 46.8 55.1 A 112 112 0 0 1 213.2 55.1" />
             <g id="speedGaugeTicks" class="arc-ticks-group"></g>
-            <!-- Inner stealth dashed ring -->
             <path class="arc-inner-ring" d="M 63.1 69.8 A 90 90 0 0 1 196.9 69.8" />
-            <!-- 28-Segment Progressive LED Racing Blocks -->
             <g id="speedSegments" class="speed-segments-group"></g>
-            <!-- Redline limit zone + crisp racing needle pointer -->
             <path id="speedLimitZone" class="arc-limit-zone" d="M 55.0 62.4 A 101 101 0 0 1 205.0 62.4" />
             <line id="speedLimitTick" class="arc-limit-tick" x1="145" y1="22" x2="149" y2="38" />
             <polygon id="speedNeedlePtr" class="arc-needle-ptr" points="63.1,69.8 69,66 69,73" />
@@ -416,6 +416,9 @@
             <b id="speedCtxVal" class="sf-val">--°</b>
           </div>
         </div>
+
+        <!-- Horizontal 24-LED Speed / Progress Bar (OEM flat blocks) -->
+        <div id="sportSpeedBar" class="sport-led-bar" aria-hidden="true"></div>
 
         <div id="fuelBarWrap" class="fuel-bar-wrap" role="button" tabindex="0" title="Autonomía estimada según Trip A (tocá para buscar nafta)">
           <div class="fuel-head">
@@ -478,7 +481,7 @@
         </button>
       </div>
 
-      <!-- BOTTOM: LONG-PRESS (1s) TRIPS + ODO -->
+      <!-- BOTTOM: LONG-PRESS (1s) TRIPS + ODO (Collapses to TRIP A only in riding-mode) -->
       <div class="tft-card card-trips-bar">
         <div id="tripACell" class="trip-col holdable" role="button" tabindex="0" title="Mantené 1s para cargar combustible y reiniciar Trip A">
           <div class="hold-progress"></div>
@@ -486,18 +489,18 @@
           <div class="trip-val"><b id="tripADist">0.0</b><small>km</small></div>
           <span id="tripATime" class="trip-sub">00:00</span>
         </div>
-        <div class="v-div"></div>
-        <div id="tripBCell" class="trip-col holdable" role="button" tabindex="0" title="Mantené 1s para reiniciar Trip B">
+        <div class="v-div trip-secondary"></div>
+        <div id="tripBCell" class="trip-col holdable trip-secondary" role="button" tabindex="0" title="Mantené 1s para reiniciar Trip B">
           <div class="hold-progress"></div>
           <span class="micro-lbl">TRIP B</span>
           <div class="trip-val"><b id="tripBDist">0.0</b><small>km</small></div>
           <span id="tripBTime" class="trip-sub">00:00</span>
         </div>
-        <div class="v-div"></div>
-        <div class="trip-col">
+        <div class="v-div trip-secondary"></div>
+        <div class="trip-col trip-secondary">
           <span class="micro-lbl">ODO</span>
           <div class="trip-val"><b id="odoValue">0.0</b><small>km</small></div>
-          <span class="trip-sub hold-hint">Mant. 1s ↺</span>
+          <span class="trip-sub hold-hint">Mant. 1s</span>
         </div>
       </div>
 
@@ -591,8 +594,8 @@
     <div class="modal-card glass-surface">
       <div class="modal-head">
         <div>
-          <h2 id="settingsTitle">MotoCockpit Pro v24 · 300DS</h2>
-          <p class="modal-subtitle">Beeline II, Mapas Offline, Anti-Calor y Alertas OSM</p>
+          <h2 id="settingsTitle">MotoCockpit Pro v25 · 300DS</h2>
+          <p class="modal-subtitle">Diseño HIG + Material 3 · Voge 300DS</p>
         </div>
         <button id="btnCloseSettings" class="q-btn modal-close-btn" type="button" aria-label="Cerrar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
@@ -813,6 +816,6 @@
   </div>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script src="./app.js?v=24"></script>
+  <script src="./app.js?v=25"></script>
 </body>
 </html>
