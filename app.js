@@ -155,6 +155,9 @@
     // GPS & Heading Fusion state
     lat: null,
     lng: null,
+    displayLat: null,
+    displayLng: null,
+    mapInteracting: false,
     fallbackCenter: savedLastPos || { lat: -34.6037, lng: -58.3816 },
     gpsAccuracyM: null,
     speedKmh: 0,
@@ -1514,23 +1517,28 @@
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
-      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // DPR=1 on wind streamlines cuts Mali-G52 GPU compositing load by ~3-4x
+      canvas.width = Math.max(1, Math.floor(rect.width));
+      canvas.height = Math.max(1, Math.floor(rect.height));
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
     };
     resize();
     window.addEventListener('resize', resize);
 
-    for (let i = 0; i < 36; i++) {
-      windParticles.push({ x: Math.random(), y: Math.random(), age: Math.random() * 60, maxAge: 45 + Math.random() * 45 });
+    for (let i = 0; i < 20; i++) {
+      windParticles.push({ x: Math.random(), y: Math.random(), age: Math.random() * 60, maxAge: 42 + Math.random() * 40 });
     }
 
-    const draw = () => {
+    let lastWindFrame = 0;
+    const draw = (now) => {
       windAnimFrame = requestAnimationFrame(draw);
-      if (document.hidden) return;
-      const w = canvas.clientWidth;
-      const h = canvas.clientHeight;
+      if (document.hidden || state.mapInteracting) return;
+      // 30fps cap for wind overlay keeps 60fps GPU budget free for MapLibre panning/gliding
+      if (now - lastWindFrame < 33) return;
+      lastWindFrame = now;
+
+      const w = canvas.width;
+      const h = canvas.height;
       ctx.clearRect(0, 0, w, h);
 
       if (!state.windOverlayEnabled || !state.weather || w < 10 || h < 10) return;
@@ -1538,10 +1546,12 @@
       const spdKmh = Math.max(2, state.weather.wind_speed_10m || 0);
       const toDeg = getWindBlowingToCanvasDeg();
       const rad = ((toDeg - 90) * Math.PI) / 180;
-      const stepPx = (state.reducedMotion ? 0.35 : 1) * Math.min(5.0, 0.8 + spdKmh * 0.08);
-      const lenPx = Math.min(36, 12 + spdKmh * 0.42);
-      const vx = Math.cos(rad) * stepPx;
-      const vy = Math.sin(rad) * stepPx;
+      const cosR = Math.cos(rad);
+      const sinR = Math.sin(rad);
+      const stepPx = (state.reducedMotion ? 0.5 : 1.7) * Math.min(5.0, 0.8 + spdKmh * 0.08);
+      const lenPx = Math.min(34, 12 + spdKmh * 0.4);
+      const vx = cosR * stepPx;
+      const vy = sinR * stepPx;
 
       const isDay = state.theme === 'day';
       const colorBase =
@@ -1555,10 +1565,11 @@
           ? '0, 122, 255'
           : '0, 212, 255';
 
-      ctx.lineWidth = spdKmh >= 35 ? 2.1 : 1.6;
+      ctx.lineWidth = spdKmh >= 35 ? 2.0 : 1.5;
       ctx.lineCap = 'round';
 
-      for (const p of windParticles) {
+      for (let i = 0; i < windParticles.length; i++) {
+        const p = windParticles[i];
         p.x += vx / w;
         p.y += vy / h;
         p.age += 1;
@@ -1570,60 +1581,45 @@
         }
 
         const life = Math.sin((p.age / p.maxAge) * Math.PI);
-        const alpha = Math.min(0.78, (0.28 + spdKmh * 0.009) * life);
+        const alpha = Math.min(0.68, (0.24 + spdKmh * 0.008) * life);
         const px = p.x * w;
         const py = p.y * h;
-        const tx = px - Math.cos(rad) * lenPx;
-        const ty = py - Math.sin(rad) * lenPx;
+        const tx = px - cosR * lenPx;
+        const ty = py - sinR * lenPx;
 
-        const grad = ctx.createLinearGradient(tx, ty, px, py);
-        grad.addColorStop(0, `rgba(${colorBase}, 0)`);
-        grad.addColorStop(1, `rgba(${colorBase}, ${alpha.toFixed(2)})`);
-        ctx.strokeStyle = grad;
-
+        ctx.strokeStyle = `rgba(${colorBase}, ${alpha.toFixed(2)})`;
         ctx.beginPath();
         ctx.moveTo(tx, ty);
         ctx.lineTo(px, py);
         ctx.stroke();
-
-        if (spdKmh >= 12) {
-          ctx.fillStyle = `rgba(${colorBase}, ${(alpha * 0.92).toFixed(2)})`;
-          ctx.beginPath();
-          ctx.arc(px, py, 1.4, 0, Math.PI * 2);
-          ctx.fill();
-        }
       }
     };
 
-    if (!windAnimFrame) draw();
+    if (!windAnimFrame) windAnimFrame = requestAnimationFrame(draw);
   }
 
-  // ---------------- SMOOTH 60FPS SPEED & CIRCULAR HEADING INTERPOLATION ----------------
+  // ---------------- SMOOTH 60FPS SPEED, GPS & CIRCULAR HEADING INTERPOLATION ----------------
   let smoothRaf = null;
 
   function applyMapHeadingSmooth(force = false) {
     if (!state.mapsLoaded || !state.map) return;
     updateMotoArrowRotation();
-
-    if (!state.followMoto || !isMapHeadingUp()) return;
-    const now = performance.now();
-    const delta = state.lastMapHeadingApplied === null
-      ? 999
-      : Math.abs(shortestAngleDelta(state.lastMapHeadingApplied, state.displayHeadingDeg));
-
-    if (force || (delta >= 1.0 && now - state.lastMapHeadingTime >= 110)) {
+    if (!state.followMoto || state.mapInteracting || !isMapHeadingUp()) return;
+    if (force) {
       state.lastMapHeadingApplied = state.displayHeadingDeg;
-      state.lastMapHeadingTime = now;
-      state.map.setBearing(state.displayHeadingDeg);
+      state.map.jumpTo({
+        center: state.displayLng !== null ? [state.displayLng, state.displayLat] : undefined,
+        bearing: state.displayHeadingDeg
+      });
     }
   }
 
   const GAUGE_CX = 130;
-  const GAUGE_CY = 138;
-  const GAUGE_R = 108;
-  const GAUGE_START_DEG = 148;
-  const GAUGE_SWEEP_DEG = 116;
-  const GAUGE_LEN = 218.7; // 108 * (116 * PI / 180)
+  const GAUGE_CY = 130;
+  const GAUGE_R = 101;
+  const GAUGE_START_DEG = 138;
+  const GAUGE_SWEEP_DEG = 96;
+  const GAUGE_LEN = 169.2; // 101 * (96 * PI / 180)
   const MAX_GAUGE_KMH = 180; // Tuned for Voge 300DS (dramatic sweep across 40-145 km/h)
   const SEG_COUNT = 28;
   const SPORT_LED_COUNT = 24;
@@ -1645,19 +1641,19 @@
   }
 
   function buildVogeSpeedCluster() {
-    // 1. 28-Segment Wide Sweeping Superbike LED Racing Arch
+    // 1. 28-Segment High-Clearance Superbike LED Racing Arch
     const segGroup = $('speedSegments');
     if (segGroup && !speedSegNodes.length) {
       let html = '';
       const stepDeg = GAUGE_SWEEP_DEG / SEG_COUNT;
-      const gapDeg = 0.95;
+      const gapDeg = 0.85;
       for (let i = 0; i < SEG_COUNT; i++) {
         const ratio = i / (SEG_COUNT - 1);
         const a1 = ((GAUGE_START_DEG - i * stepDeg - gapDeg * 0.5) * Math.PI) / 180;
         const a2 = ((GAUGE_START_DEG - (i + 1) * stepDeg + gapDeg * 0.5) * Math.PI) / 180;
-        const rIn = 100;
+        const rIn = 94;
         // Progressive superbike taper: thicker blocks toward redline
-        const rOut = 114.5 + (ratio > 0.65 ? (ratio - 0.65) * 11 : 0);
+        const rOut = 106.5 + (ratio > 0.65 ? (ratio - 0.65) * 10 : 0);
         const x1 = (GAUGE_CX + rIn * Math.cos(a1)).toFixed(1);
         const y1 = (GAUGE_CY - rIn * Math.sin(a1)).toFixed(1);
         const x2 = (GAUGE_CX + rOut * Math.cos(a1)).toFixed(1);
@@ -1711,8 +1707,8 @@
       const ratio = i / 18;
       const rad = gaugeAngleRad(ratio);
       const isMajor = i % 3 === 0;
-      const rIn = 119;
-      const rOut = isMajor ? 123.5 : 121.5;
+      const rIn = 111;
+      const rOut = isMajor ? 115 : 113.2;
       const x1 = (GAUGE_CX + rIn * Math.cos(rad)).toFixed(1);
       const y1 = (GAUGE_CY - rIn * Math.sin(rad)).toFixed(1);
       const x2 = (GAUGE_CX + rOut * Math.cos(rad)).toFixed(1);
@@ -1720,7 +1716,7 @@
       html += `<line class="${isMajor ? 'tick-major' : 'tick-minor'}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" />`;
 
       if (isMajor) {
-        const rLbl = 131;
+        const rLbl = 121.5;
         const lx = (GAUGE_CX + rLbl * Math.cos(rad)).toFixed(1);
         const ly = (GAUGE_CY - rLbl * Math.sin(rad)).toFixed(1);
         const spdNum = Math.round(ratio * MAX_GAUGE_KMH * factor);
@@ -1754,17 +1750,57 @@
         setSpeedArcVisual(ratio);
       }
 
+      let headingMoved = false;
       if (state.headingInitialized) {
         const hDelta = shortestAngleDelta(state.displayHeadingDeg, state.targetHeadingDeg);
-        if (Math.abs(hDelta) >= 0.2) {
-          if (state.reducedMotion || Math.abs(hDelta) < 0.4) {
+        if (Math.abs(hDelta) >= 0.18) {
+          if (state.reducedMotion || Math.abs(hDelta) < 0.35) {
             state.displayHeadingDeg = state.targetHeadingDeg;
           } else {
-            const gain = Math.abs(hDelta) > 22 ? 0.24 : 0.14;
+            const gain = Math.abs(hDelta) > 22 ? 0.22 : 0.14;
             state.displayHeadingDeg = normalizeDeg(state.displayHeadingDeg + hDelta * gain);
           }
           renderCompassAndWind();
-          applyMapHeadingSmooth(false);
+          updateMotoArrowRotation();
+          headingMoved = true;
+        }
+      }
+
+      // Unified 60fps GPS Position + Bearing Camera Glide (zero easeTo/setBearing fights!)
+      let posMoved = false;
+      if (state.lat !== null && state.lng !== null) {
+        if (state.displayLat === null || state.displayLng === null) {
+          state.displayLat = state.lat;
+          state.displayLng = state.lng;
+          posMoved = true;
+        } else {
+          const dLat = state.lat - state.displayLat;
+          const dLng = state.lng - state.displayLng;
+          const sq = dLat * dLat + dLng * dLng;
+          if (sq > 1e-12) {
+            if (state.reducedMotion || sq > 2.5e-5 || sq < 2e-11) {
+              state.displayLat = state.lat;
+              state.displayLng = state.lng;
+            } else {
+              state.displayLat += dLat * 0.12;
+              state.displayLng += dLng * 0.12;
+            }
+            posMoved = true;
+          }
+        }
+      }
+
+      if (state.mapsLoaded && state.map && (posMoved || headingMoved)) {
+        if (posMoved && state.motoMarker && state.displayLng !== null) {
+          state.motoMarker.setLngLat([state.displayLng, state.displayLat]);
+        }
+        if (state.followMoto && !state.mapInteracting && state.displayLng !== null) {
+          const camOpts = { center: [state.displayLng, state.displayLat] };
+          if (isMapHeadingUp()) {
+            camOpts.bearing = state.displayHeadingDeg;
+            state.lastMapHeadingApplied = state.displayHeadingDeg;
+          }
+          state.map.jumpTo(camOpts);
         }
       }
     };
@@ -1802,8 +1838,8 @@
     const ptr = $('speedNeedlePtr');
     if (ptr) {
       const rad = gaugeAngleRad(clamped);
-      const rTip = 94;
-      const rBase = 101;
+      const rTip = 88.5;
+      const rBase = 95;
       const spread = 0.032;
       const tx = (GAUGE_CX + rTip * Math.cos(rad)).toFixed(1);
       const ty = (GAUGE_CY - rTip * Math.sin(rad)).toFixed(1);
@@ -1846,10 +1882,10 @@
     const tick = $('speedLimitTick');
     if (tick) {
       const rad = gaugeAngleRad(ratio);
-      const x1 = GAUGE_CX + 96 * Math.cos(rad);
-      const y1 = GAUGE_CY - 96 * Math.sin(rad);
-      const x2 = GAUGE_CX + 118 * Math.cos(rad);
-      const y2 = GAUGE_CY - 118 * Math.sin(rad);
+      const x1 = GAUGE_CX + 90 * Math.cos(rad);
+      const y1 = GAUGE_CY - 90 * Math.sin(rad);
+      const x2 = GAUGE_CX + 110 * Math.cos(rad);
+      const y2 = GAUGE_CY - 110 * Math.sin(rad);
       tick.setAttribute('x1', x1.toFixed(1));
       tick.setAttribute('y1', y1.toFixed(1));
       tick.setAttribute('x2', x2.toFixed(1));
@@ -2560,7 +2596,10 @@
       pitch: initPitch,
       bearing: initBearing,
       maxPitch: 65,
-      antialias: true,
+      antialias: false,
+      fadeDuration: 0,
+      renderWorldCopies: false,
+      maxTileCacheSize: 24,
       attributionControl: false
     });
 
@@ -2615,10 +2654,20 @@
     });
 
     state.map.on('dragstart', () => {
+      state.mapInteracting = true;
       if (state.followMoto) {
         state.followMoto = false;
         $('btnRecenter')?.classList.remove('active');
       }
+    });
+    state.map.on('dragend', () => {
+      state.mapInteracting = false;
+    });
+    state.map.on('zoomstart', () => {
+      state.mapInteracting = true;
+    });
+    state.map.on('zoomend', () => {
+      state.mapInteracting = false;
     });
 
     state.map.on('click', (e) => {
@@ -2680,7 +2729,7 @@
     }
 
     if (state.map) {
-      const dur = state.reducedMotion ? 0 : 380;
+      const dur = state.reducedMotion ? 0 : 340;
       const anchor = state.lat !== null ? { lat: state.lat, lng: state.lng } : state.fallbackCenter;
       const targetCenter = anchor ? [anchor.lng, anchor.lat] : undefined;
       if (mode === 'nav3d') {
@@ -2729,28 +2778,30 @@
   function updateMapPosition() {
     if (state.beelineMode) updateBeelineView();
     if (!state.mapsLoaded || !state.map || state.lat === null) return;
-    const lngLat = [state.lng, state.lat];
-    if (state.motoMarker) state.motoMarker.setLngLat(lngLat);
+    // First GPS fix snaps display coordinates immediately; subsequent fixes glide at 60fps in startSmoothTelemetryLoop
+    if (state.displayLat === null || state.displayLng === null) {
+      state.displayLat = state.lat;
+      state.displayLng = state.lng;
+      const lngLat = [state.lng, state.lat];
+      if (state.motoMarker) state.motoMarker.setLngLat(lngLat);
+      if (state.followMoto && !state.mapInteracting) {
+        state.map.jumpTo({
+          center: lngLat,
+          bearing: isMapHeadingUp() ? state.displayHeadingDeg : undefined
+        });
+      }
+    }
     updateMotoArrowRotation();
-    if (state.followMoto) {
-      // #5 Speed-based dynamic Auto-Zoom (paused 5s after manual +/- tap)
-      let targetZoom = undefined;
-      if (state.autoZoom && Date.now() - state.lastManualZoomTime > 5000) {
-        const bucket = state.speedKmh > 85 ? 'fast' : state.speedKmh >= 45 ? 'mid' : 'slow';
-        if (bucket !== state.lastAutoZoomBucket) {
-          state.lastAutoZoomBucket = bucket;
-          targetZoom = bucket === 'fast' ? 14.6 : bucket === 'mid' ? 16.0 : 17.2;
-        }
-      }
-      const easeOpts = { center: lngLat };
-      if (targetZoom !== undefined) easeOpts.zoom = targetZoom;
 
-      if (state.reducedMotion) {
-        state.map.jumpTo(easeOpts);
-      } else {
-        state.map.easeTo({ ...easeOpts, duration: targetZoom !== undefined ? 650 : 280 });
+    // #5 Speed-based dynamic Auto-Zoom (paused 5s after manual +/- tap)
+    if (state.followMoto && !state.mapInteracting && state.autoZoom && Date.now() - state.lastManualZoomTime > 5000) {
+      const bucket = state.speedKmh > 85 ? 'fast' : state.speedKmh >= 45 ? 'mid' : 'slow';
+      if (bucket !== state.lastAutoZoomBucket) {
+        state.lastAutoZoomBucket = bucket;
+        const targetZoom = bucket === 'fast' ? 14.6 : bucket === 'mid' ? 16.0 : 17.2;
+        if (state.reducedMotion) state.map.setZoom(targetZoom);
+        else state.map.zoomTo(targetZoom, { duration: 600 });
       }
-      applyMapHeadingSmooth(false);
     }
   }
 
