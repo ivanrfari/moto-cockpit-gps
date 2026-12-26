@@ -4216,6 +4216,909 @@ body.glove-mode .media-btn {
   height: 40px;
 }
 
+/* ==========================================================================
+   V25.0 OFFICIAL OEM DESIGN SYSTEM (DESIGN.md)
+   Apple HIG (0.4s Glanceability & Progressive Disclosure)
+   + Google Material Design 3 (Supporting-Pane 60/40 & Tonal Elevation)
+   + IBM Carbon Spacing Scale (4 / 8 / 12 / 16 / 24 px)
+   ========================================================================== */
+
+:root {
+  /* Canonical IBM Carbon 4px/8px Spacing Scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+
+  /* Canonical Radii */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* Night OLED Tonal Surface Elevation (Zero Glow / Zero Stripes) */
+  --bg: #000000;
+  --surface-1: #0E1218;
+  --surface-2: #171D26;
+  --surface-3: #212936;
+  --hairline: rgba(255, 255, 255, 0.10);
+  --hairline-strong: rgba(255, 255, 255, 0.20);
+  --surface: var(--surface-1);
+  --surface-grad: var(--surface-1);
+  --glass-bg: rgba(14, 18, 24, 0.94);
+  --glass-border: var(--hairline-strong);
+  --glass-specular: transparent;
+  --glass-inner-rim: transparent;
+  --glass-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  --card-border: var(--hairline);
+  --card-specular: transparent;
+  --divider: var(--hairline);
+  --text: #FFFFFF;
+  --text-secondary: #E2E8F0;
+  --muted: #94A3B8;
+  --nav-green: #15803D;
+  --nav-green-deep: #14532D;
+  --nav-amber: #B45309;
+  --ok: #22C55E;
+  --warn: #F59E0B;
+  --danger: #EF4444;
+  --island-bg: #0E1218;
+  --island-border: var(--hairline-strong);
+}
+
+/* Daylight High-Contrast IPS LCD Tokens (Direct Sunlight) */
+body.theme-day {
+  --bg: #DCE3EC;
+  --surface-1: #FFFFFF;
+  --surface-2: #F1F5F9;
+  --surface-3: #E2E8F0;
+  --hairline: rgba(9, 13, 22, 0.16);
+  --hairline-strong: rgba(9, 13, 22, 0.28);
+  --surface: var(--surface-1);
+  --surface-grad: var(--surface-1);
+  --glass-bg: rgba(255, 255, 255, 0.96);
+  --glass-border: var(--hairline-strong);
+  --glass-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+  --card-border: var(--hairline);
+  --divider: var(--hairline);
+  --text: #090D16;
+  --text-secondary: #1E293B;
+  --muted: #475569;
+  --nav-green: #15803D;
+  --nav-green-deep: #15803D;
+  --nav-amber: #B45309;
+  --ok: #15803D;
+  --warn: #B45309;
+  --danger: #DC2626;
+  --island-bg: #090D16;
+  --island-border: rgba(9, 13, 22, 0.24);
+}
+
+/* Aviation Red-Night Tokens */
+body.theme-rednight {
+  --bg: #000000;
+  --surface-1: #100404;
+  --surface-2: #1C0707;
+  --surface-3: #290B0B;
+  --hairline: rgba(255, 69, 58, 0.22);
+  --hairline-strong: rgba(255, 69, 58, 0.40);
+  --surface: var(--surface-1);
+  --surface-grad: var(--surface-1);
+  --glass-bg: rgba(16, 4, 4, 0.96);
+  --glass-border: var(--hairline-strong);
+  --card-border: var(--hairline);
+  --divider: var(--hairline);
+  --text: #FFD1CC;
+  --text-secondary: #FCA5A5;
+  --muted: #D4726A;
+  --nav-green: #7F1D1D;
+  --nav-green-deep: #5C1111;
+  --nav-amber: #991B1B;
+}
+
+/* Clean Neutral Material 3 Surface (Strip Specular / Glow Noise) */
+.glass-surface {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+/* Canonical 60/40 Supporting-Pane Landscape Split (802x360: ~474px map / ~320px cluster) */
+.cockpit {
+  grid-template-columns: 1.48fr 1fr;
+  gap: var(--space-2);
+  padding: 0;
+  background: var(--bg);
+}
+
+.map-zone {
+  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+  border-right: 1px solid var(--hairline);
+  background: var(--bg);
+}
+
+.cluster-zone {
+  grid-template-rows: 1.8fr 0.92fr auto auto;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) 0;
+}
+
+/* Flat Crisp OEM Cards (Zero Carbon Stripes / Zero Heavy Shadows) */
+.tft-card,
+.voge-sport-cluster,
+body.theme-day .voge-sport-cluster,
+body.theme-rednight .voge-sport-cluster {
+  background: var(--surface-1) !important;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  padding: var(--space-2) var(--space-3);
+  box-shadow: none;
+}
+
+body.theme-day .tft-card,
+body.theme-day .voge-sport-cluster {
+  border-width: 1.5px;
+  border-color: var(--hairline);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+/* ---- HERO SPEEDOMETER: GIANT 72px IDLE / 88px RIDING ---- */
+.card-speed-hero.voge-sport-cluster {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2px;
+  padding: 6px var(--space-3);
+}
+
+.voge-shift-bar {
+  left: var(--space-3);
+  right: var(--space-3);
+  height: 4px;
+  gap: 3px;
+}
+
+.card-speed-hero .card-head {
+  min-height: 22px;
+  gap: var(--space-1);
+}
+
+.mini-layout-btn {
+  width: 24px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--hairline);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+}
+
+.voge-model-badge {
+  font-style: normal;
+  letter-spacing: 0.06em;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 0.625rem;
+}
+
+.heading-pill {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--hairline);
+  background: var(--surface-2);
+  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
+}
+
+/* Replace cramped 88px SVG arc with spacious flex row + full-width 24-LED bar */
+.voge-sport-cluster .speed-arc {
+  display: none !important;
+}
+
+.voge-sport-cluster .speed-gauge-box {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0;
+}
+
+.voge-sport-cluster .speed-center {
+  position: static;
+  transform: none;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.voge-sport-cluster .speed-num {
+  font-size: 4.25rem; /* 68px idle — leaves breathing room for ALTURA SNM */
+  font-style: normal;
+  font-weight: 700;
+  line-height: 0.86;
+  letter-spacing: -0.03em;
+  transform: none;
+  text-shadow: none;
+  color: var(--text);
+}
+
+body.theme-day .voge-sport-cluster .speed-num,
+body.theme-rednight .voge-sport-cluster .speed-num {
+  text-shadow: none;
+}
+
+.voge-sport-cluster .speed-unit {
+  font-size: 0.625rem;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+/* Physical Circular Road-Sign Speed Limit Chip */
+.voge-sport-cluster .speed-flank-chip {
+  position: static;
+  transform: none;
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.voge-sport-cluster .speed-flank-chip.left {
+  width: 52px;
+  height: 52px;
+  min-width: 52px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  border: 3.5px solid #EF4444;
+  border-left: 3.5px solid #EF4444;
+  background: #FFFFFF;
+  color: #090D16;
+  box-shadow: none;
+}
+
+.voge-sport-cluster .speed-flank-chip.left .sf-lbl {
+  font-size: 0.5rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #64748B;
+  line-height: 1;
+}
+
+.voge-sport-cluster .speed-flank-chip.left .sf-val {
+  font-size: 1.125rem; /* 18px bold road sign */
+  font-weight: 700;
+  color: #090D16;
+  line-height: 1.05;
+  margin-top: 1px;
+}
+
+body.theme-rednight .voge-sport-cluster .speed-flank-chip.left {
+  background: #1A0505;
+  border-color: #FF453A;
+  color: #FFD1CC;
+}
+body.theme-rednight .voge-sport-cluster .speed-flank-chip.left .sf-lbl { color: #D4726A; }
+body.theme-rednight .voge-sport-cluster .speed-flank-chip.left .sf-val { color: #FFD1CC; }
+
+.card-speed-hero.speed-danger .speed-flank-chip.left {
+  background: #DC2626 !important;
+  border-color: #FFFFFF !important;
+}
+.card-speed-hero.speed-danger .speed-flank-chip.left .sf-lbl,
+.card-speed-hero.speed-danger .speed-flank-chip.left .sf-val {
+  color: #FFFFFF !important;
+}
+
+.card-speed-hero.speed-danger {
+  border-color: var(--danger);
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+/* Clean Right Context Metric Tile (ETA / TÉRM) */
+.voge-sport-cluster .speed-flank-chip.right {
+  width: 54px;
+  min-width: 54px;
+  height: 52px;
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hairline);
+  border-right: 1px solid var(--hairline);
+  background: var(--surface-2);
+  box-shadow: none;
+}
+
+.voge-sport-cluster .speed-flank-chip.right .sf-lbl {
+  font-size: 0.5625rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.voge-sport-cluster .speed-flank-chip.right .sf-val {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.voge-sport-cluster .speed-flank-chip.right.chip-eta {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(34, 197, 94, 0.45);
+}
+.voge-sport-cluster .speed-flank-chip.right.chip-eta .sf-val {
+  color: var(--ok);
+}
+
+/* Crisp Horizontal 24-LED Speed Bar (Always visible, flat OEM blocks) */
+#sportSpeedBar.sport-led-bar {
+  display: grid;
+  grid-template-columns: repeat(24, 1fr);
+  gap: 2px;
+  height: 8px;
+  padding: 0;
+  margin: 0;
+}
+
+#sportSpeedBar .sled {
+  transform: none;
+  border-radius: 2px;
+  background: var(--surface-3);
+  box-shadow: none;
+}
+
+#sportSpeedBar .sled.zone-red {
+  background: rgba(239, 68, 68, 0.22);
+}
+
+#sportSpeedBar .sled.zone-cyan.lit { background: var(--accent); box-shadow: none; }
+#sportSpeedBar .sled.zone-green.lit { background: var(--ok); box-shadow: none; }
+#sportSpeedBar .sled.zone-amber.lit { background: var(--warn); box-shadow: none; }
+#sportSpeedBar .sled.zone-red.lit { background: var(--danger); box-shadow: none; }
+
+/* Sync all 4 TFT Skins with the horizontal 24-LED bar */
+body[data-skin="bmw"] #sportSpeedBar .sled.zone-cyan.lit { background: #2094FF; }
+body[data-skin="bmw"] #sportSpeedBar .sled.zone-green.lit { background: #E2E8F0; }
+body.theme-day[data-skin="bmw"] #sportSpeedBar .sled.zone-green.lit { background: #0066B1; }
+body[data-skin="bmw"] #sportSpeedBar .sled.zone-amber.lit,
+body[data-skin="bmw"] #sportSpeedBar .sled.zone-red.lit { background: #E11D48; }
+
+body[data-skin="ktm"] #sportSpeedBar .sled.zone-cyan.lit,
+body[data-skin="ktm"] #sportSpeedBar .sled.zone-green.lit,
+body[data-skin="ktm"] #sportSpeedBar .sled.zone-amber.lit { background: #FF6600; }
+body[data-skin="ktm"] #sportSpeedBar .sled.zone-red.lit { background: #FF2D20; }
+body[data-skin="ktm"] .voge-sport-cluster .speed-num { color: #FF8C2E; }
+body.theme-day[data-skin="ktm"] .voge-sport-cluster .speed-num { color: #D94E00; }
+
+body[data-skin="retro"] #sportSpeedBar .sled.zone-cyan.lit,
+body[data-skin="retro"] #sportSpeedBar .sled.zone-green.lit,
+body[data-skin="retro"] #sportSpeedBar .sled.zone-amber.lit { background: #F5B942; }
+body[data-skin="retro"] #sportSpeedBar .sled.zone-red.lit { background: #E0522C; }
+body[data-skin="retro"] .voge-sport-cluster .speed-num { color: #FFE299; }
+body.theme-day[data-skin="retro"] .voge-sport-cluster .speed-num { color: #6B4200; }
+
+body.theme-rednight #sportSpeedBar .sled.lit { background: #EF4444; }
+body.theme-rednight #sportSpeedBar .sled.zone-red.lit { background: #FF2A3C; }
+
+/* Fuel Range Bar (clean spacing, high contrast) */
+.fuel-bar-wrap {
+  padding: 2px 0 0;
+  margin: 0;
+  gap: 3px;
+}
+.fuel-bar-wrap:hover { background: transparent; }
+.fuel-track {
+  height: 7px;
+  border: none;
+  background: var(--surface-3);
+}
+.fuel-val {
+  font-size: 0.84rem;
+}
+
+/* ---- MIDDLE PAIR (LEAN + ALTITUDE) — Generous vertical room, ZERO clipping ---- */
+.mid-pair {
+  gap: var(--space-2);
+}
+.card-lean,
+.card-alt {
+  padding: 6px var(--space-3);
+  justify-content: space-between;
+  gap: 2px;
+}
+.micro-lbl {
+  font-size: 0.625rem;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.lean-readout,
+.alt-readout {
+  font-size: 1.32rem;
+  line-height: 1.05;
+}
+.alt-sub {
+  font-size: 0.62rem;
+  line-height: 1.15;
+}
+.lean-bar-track {
+  height: 6px;
+  background: var(--surface-3);
+}
+.lean-bar-dot {
+  width: 11px;
+  height: 11px;
+  border-width: 2px;
+}
+
+/* ---- TRIPS BAR ---- */
+.card-trips-bar {
+  padding: 6px var(--space-3);
+}
+.trip-col {
+  gap: 1px;
+}
+.trip-val {
+  font-size: 0.98rem;
+  line-height: 1.08;
+}
+.trip-sub {
+  font-size: 0.625rem;
+  line-height: 1.1;
+  color: var(--muted);
+}
+
+/* ---- CLEAN UNIFIED BOTTOM ACTION DOCK (No Multi-Border Noise) ---- */
+.action-dock {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 3px var(--space-1);
+  border-radius: var(--radius-md);
+  background: var(--surface-1) !important;
+  border: 1px solid var(--hairline);
+}
+
+.action-dock .q-btn {
+  height: 34px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 0 var(--space-2);
+  box-shadow: none;
+}
+
+.action-dock .q-btn:hover,
+.action-dock .q-btn:active {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.action-dock .q-icon-btn {
+  flex: 0 0 38px;
+  padding: 0;
+}
+
+.action-dock .q-btn.sos-btn {
+  background: rgba(239, 68, 68, 0.16);
+  color: var(--danger);
+  border: none;
+  font-weight: 700;
+}
+body.theme-day .action-dock .q-btn.sos-btn {
+  background: rgba(220, 38, 38, 0.12);
+  color: #B91C1C;
+  border: none;
+}
+
+/* ---- DYNAMIC ISLAND: CLEAN IDLE PILL & SOLID CARPLAY NAV BANNER ---- */
+.dynamic-island {
+  top: max(var(--space-2), env(safe-area-inset-top));
+  background: var(--island-bg);
+  border: 1px solid var(--island-border);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+.dynamic-island.island-idle {
+  min-height: 32px;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+}
+
+.dynamic-island.island-nav-active {
+  left: max(var(--space-2), env(safe-area-inset-left));
+  right: 56px;
+  max-width: 520px;
+  border-radius: var(--radius-lg);
+  padding: var(--space-2) 10px;
+  background: var(--nav-green-deep);
+  border: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
+}
+
+.dynamic-island.island-nav-active.island-speaking {
+  background: var(--nav-green-deep);
+  border: 1.5px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.48);
+}
+
+.dynamic-island.island-speaking:not(.island-nav-active) {
+  background: var(--island-bg);
+  border: 1.5px solid var(--accent);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+.dynamic-island.island-nav-active:has(.island-nav.turn-soon) {
+  background: var(--nav-amber);
+}
+
+.dynamic-island.island-nav-active .nav-maneuver-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background: rgba(0, 0, 0, 0.24);
+  border: none;
+}
+
+.dynamic-island.island-nav-active .nav-maneuver-icon svg {
+  width: 26px;
+  height: 26px;
+  color: #FFFFFF;
+}
+
+.dynamic-island.island-nav-active .nav-dist-row {
+  flex-wrap: nowrap;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.dynamic-island.island-nav-active .nav-step-dist {
+  font-size: 1.48rem;
+  color: #FFFFFF;
+  line-height: 1.02;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.dynamic-island.island-nav-active .nav-eta-badge {
+  color: #DCFCE7;
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dynamic-island.island-nav-active:has(.island-nav.turn-soon) .nav-eta-badge {
+  color: #FEF3C7;
+}
+
+.dynamic-island.island-nav-active .nav-instruction {
+  font-size: 0.88rem;
+  line-height: 1.18;
+  color: rgba(255, 255, 255, 0.96);
+  font-weight: 700;
+}
+
+.dynamic-island.island-nav-active .island-next-strip {
+  margin-top: var(--space-1);
+  padding: 3px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.34);
+  color: #FFFFFF;
+  border: none;
+}
+
+.dynamic-island.island-nav-active .nav-mini-btn {
+  width: 34px;
+  height: 34px;
+  background: rgba(0, 0, 0, 0.24);
+  border: none;
+  color: #FFFFFF;
+}
+.dynamic-island.island-nav-active .nav-mini-btn.active {
+  background: rgba(255, 255, 255, 0.24);
+  color: #FFFFFF;
+}
+.dynamic-island.island-nav-active .nav-mini-btn.stop {
+  background: rgba(239, 68, 68, 0.88);
+  color: #FFFFFF;
+}
+
+/* ---- ZERO-OVERLAP TOAST (Always floats cleanly above bottom HUD / popovers / routeFooter) ---- */
+.side-feedback-pill {
+  top: auto !important;
+  bottom: 84px;
+  left: 50%;
+  right: auto;
+  z-index: 25;
+  max-width: calc(100% - 68px);
+  transform: translate(-50%, 14px) scale(0.96);
+  background: var(--surface-1);
+  color: var(--text);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
+  padding: 6px var(--space-3) 6px 8px;
+}
+body:has(#routeFooter:not(.hidden)) .side-feedback-pill {
+  bottom: 126px;
+}
+.side-feedback-pill.visible {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+body.theme-day .side-feedback-pill {
+  background: #FFFFFF;
+  color: #090D16;
+  border-color: var(--hairline-strong);
+}
+
+/* ---- ZERO-OVERLAP WIND HUD + ROUTE FOOTER ---- */
+.map-weather-hud {
+  bottom: max(var(--space-2), env(safe-area-inset-bottom));
+  left: max(var(--space-2), env(safe-area-inset-left));
+  padding: 6px 10px 6px 6px;
+  border-radius: var(--radius-md);
+  gap: var(--space-2);
+  background: var(--glass-bg);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: var(--glass-shadow);
+  transition: opacity 0.2s ease, transform 0.22s ease;
+}
+.map-weather-hud.shifted-up {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateY(12px) !important;
+}
+.mwh-radar {
+  width: 44px;
+  height: 44px;
+}
+
+.route-footer {
+  bottom: max(var(--space-2), env(safe-area-inset-bottom));
+  left: max(var(--space-2), env(safe-area-inset-left));
+  right: 56px;
+  border-radius: var(--radius-lg);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-1);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: var(--glass-shadow);
+}
+.route-footer-left {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+.route-wx-timeline {
+  max-width: 100%;
+}
+.btn-start-nav {
+  background: #16A34A;
+  color: #FFFFFF;
+  border-radius: var(--radius-md);
+  height: 38px;
+  padding: 0 var(--space-4);
+  font-size: 0.84rem;
+}
+.btn-native-maps {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hairline);
+  background: var(--surface-2);
+  width: 36px;
+  height: 36px;
+}
+
+/* ---- COMPACT 3-CONTROL MAP FABS + PROGRESSIVE-DISCLOSURE POPOVER ---- */
+.map-fabs {
+  right: var(--space-2);
+  bottom: max(var(--space-2), env(safe-area-inset-bottom));
+  gap: var(--space-2);
+}
+
+.zoom-stack {
+  border-radius: var(--radius-md);
+  background: var(--glass-bg);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: var(--glass-shadow);
+}
+
+.zoom-btn {
+  width: 40px;
+  height: 38px;
+}
+
+.map-fab {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background: var(--glass-bg);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: var(--glass-shadow);
+}
+
+.map-tools-anchor {
+  position: relative;
+}
+
+.map-tools-popover {
+  position: absolute;
+  right: 48px;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  z-index: 15;
+}
+
+.map-tools-popover .map-fab {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--hairline);
+  background: var(--surface-2);
+  box-shadow: none;
+}
+
+.map-tools-popover .map-fab.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.liquid-bar-wrap {
+  top: calc(max(var(--space-2), env(safe-area-inset-top)) + 40px);
+  left: max(var(--space-2), env(safe-area-inset-left));
+  right: 56px;
+}
+
+/* ---- SPORT & MAPFULL LAYOUT ADAPTATIONS ---- */
+body[data-layout="sport"] .cockpit {
+  grid-template-columns: 1.05fr 1.45fr;
+}
+body[data-layout="sport"] .cluster-zone {
+  grid-template-rows: 1.65fr 0.56fr auto auto auto;
+  gap: 6px;
+}
+body[data-layout="sport"] .voge-sport-cluster .speed-num {
+  font-size: 3.6rem;
+}
+body[data-layout="sport"] .card-speed-hero.voge-sport-cluster {
+  padding: 6px var(--space-2);
+}
+body[data-layout="sport"] #sportSpeedBar.sport-led-bar {
+  height: 7px;
+}
+body[data-layout="sport"] .card-perf {
+  padding: 4px var(--space-2) !important;
+}
+body[data-layout="sport"] .card-trips-bar {
+  padding: 4px var(--space-2);
+}
+body[data-layout="sport"] .action-dock {
+  padding: 3px;
+}
+body[data-layout="sport"] .action-dock .q-btn {
+  height: 32px;
+}
+
+body[data-layout="mapfull"] .cockpit {
+  grid-template-columns: 2.9fr 1fr;
+}
+body[data-layout="mapfull"] .voge-sport-cluster .speed-num {
+  font-size: 3.25rem;
+}
+body[data-layout="mapfull"] #sportSpeedBar.sport-led-bar {
+  height: 6px;
+}
+
+/* ---- TRUE UNCLUTTERED RIDING MODE (>15 km/h) — WINS ALL SPECIFICITY ---- */
+body.riding-mode .action-dock,
+body.riding-mode .trip-secondary,
+body.riding-mode .speed-mini-stats .mini-stat-btn,
+body.riding-mode .speed-mini-stats .mini-stat,
+body.riding-mode .speed-mini-stats .dot-sep,
+body.riding-mode #btnMapTools,
+body.riding-mode #mapToolsPopover,
+body.riding-mode .map-tools-anchor,
+body.riding-mode .hide-riding,
+body.riding-mode .hold-hint,
+body.riding-mode .alt-sub,
+body.riding-mode .mwh-sub {
+  display: none !important;
+}
+
+body.riding-mode .cluster-zone {
+  grid-template-rows: 2.35fr 0.72fr auto;
+}
+
+body.riding-mode .voge-sport-cluster .speed-num {
+  font-size: 5.5rem; /* 88px helmet-visor hero speed */
+  line-height: 0.86;
+}
+
+body.riding-mode .lean-readout b,
+body.riding-mode .alt-readout b {
+  font-size: 1.7rem;
+}
+
+body.riding-mode .card-trips-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px var(--space-3);
+}
+
+body.riding-mode #tripACell {
+  flex: 1;
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+body.riding-mode #tripACell .trip-val {
+  font-size: 1.25rem;
+}
+
+body.riding-mode .dynamic-island.island-nav-active .nav-step-dist {
+  font-size: 1.7rem;
+}
+
+body.riding-mode .dynamic-island.island-nav-active .nav-instruction {
+  font-size: 0.96rem;
+}
+
+body.riding-mode[data-layout="sport"] .cluster-zone {
+  grid-template-rows: 1.9fr 0.68fr auto auto;
+}
+body.riding-mode[data-layout="sport"] .voge-sport-cluster .speed-num {
+  font-size: 4.1rem;
+}
+
+@media (max-height: 430px) and (orientation: landscape) {
+  .cockpit {
+    grid-template-columns: 1.48fr 1fr;
+    gap: var(--space-2);
+  }
+  .cluster-zone {
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-2) var(--space-2) 0;
+  }
+  .tft-card {
+    border-radius: var(--radius-lg);
+    padding: 6px var(--space-3);
+  }
+  .voge-sport-cluster .speed-num { font-size: 4.2rem; }
+  body.riding-mode .voge-sport-cluster .speed-num { font-size: 5.35rem; }
+  .map-fab { width: 40px; height: 40px; }
+  .zoom-btn { width: 40px; height: 36px; }
+  .liquid-bar-wrap { top: calc(max(var(--space-2), env(safe-area-inset-top)) + 38px); }
+  .side-feedback-pill {
+    top: auto !important;
+    bottom: 84px;
+  }
+  body:has(#routeFooter:not(.hidden)) .side-feedback-pill {
+    bottom: 126px;
+  }
+}
+
 /* REDUCED MOTION SUPPORT (glass-kit "Does it reduce motion?") */
 body.reduced-motion *,
 body.reduced-motion *::before,
