@@ -43,7 +43,13 @@
     TTS_PAUSE_MUSIC: 'moto_tts_pause_music',
     MAP_DIM: 'moto_map_dim',
     BRIGHTNESS_IDX: 'moto_brightness_idx',
-    BEELINE_SUBMODE: 'moto_beeline_submode'
+    BEELINE_SUBMODE: 'moto_beeline_submode',
+    SKIN: 'moto_tft_skin',
+    GLOVE_MODE: 'moto_glove_mode',
+    AUTO_VOLUME: 'moto_auto_volume',
+    CRASH_DETECT: 'moto_crash_detect',
+    EMERGENCY_PHONE: 'moto_emergency_phone',
+    LOAD_PROFILE: 'moto_load_profile'
   };
 
   const ICONS = {
@@ -132,6 +138,20 @@
     mapDimLevel: Number(localStorage.getItem(STORAGE_KEYS.MAP_DIM) || 0),
     brightnessIdx: Number(localStorage.getItem(STORAGE_KEYS.BRIGHTNESS_IDX) || 0),
     beelineSubmode: localStorage.getItem(STORAGE_KEYS.BEELINE_SUBMODE) || 'route',
+    skin: localStorage.getItem(STORAGE_KEYS.SKIN) || 'voge',
+    gloveMode: localStorage.getItem(STORAGE_KEYS.GLOVE_MODE) === 'true',
+    autoVolume: localStorage.getItem(STORAGE_KEYS.AUTO_VOLUME) !== 'false',
+    crashDetect: localStorage.getItem(STORAGE_KEYS.CRASH_DETECT) !== 'false',
+    emergencyPhone: localStorage.getItem(STORAGE_KEYS.EMERGENCY_PHONE) || '',
+    loadProfile: localStorage.getItem(STORAGE_KEYS.LOAD_PROFILE) || 'solo',
+    lastMovingTime: 0,
+    crashImpactTime: 0,
+    crashModalOpen: false,
+    lastCrosswindSpokenAt: 0,
+    lastIceSpokenAt: 0,
+    lastFogSpokenAt: 0,
+    lastAutoVolSteps: 0,
+    fuelPlanMidPt: null,
     lastRoadLimitFetchTime: 0,
     lastRoadLimitCenter: null,
     manualLimitUntil: 0,
@@ -782,18 +802,34 @@
   }
 
   // ---------------- CLOCK, SUNSET COUNTDOWN, BATTERY & SILENT WAKE LOCK ----------------
+  // #30 Remaining Daylight Countdown (☀ Xh Ym luz / 🌙 Noche — with offline solar math fallback)
   function updateSunsetBadge() {
     const el = $('sunsetDisplay');
-    if (!state.sunsetIso) {
-      el.classList.add('hidden');
-      return;
+    if (!el) return;
+    const nowMs = Date.now();
+    let sunriseMs = state.sunriseIso ? new Date(state.sunriseIso).getTime() : 0;
+    let sunsetMs = state.sunsetIso ? new Date(state.sunsetIso).getTime() : 0;
+
+    if (!sunsetMs) {
+      const c = getActiveCenter();
+      const now = new Date();
+      const rad = Math.PI / 180;
+      const dayOfYear = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000);
+      const decl = -23.44 * Math.cos(rad * (360 / 365) * (dayOfYear + 10));
+      const cosH = Math.max(-1, Math.min(1, -Math.tan(c.lat * rad) * Math.tan(decl * rad)));
+      const halfDayHrs = (Math.acos(cosH) / rad) / 15;
+      const noonUtcHrs = 12 - c.lng / 15;
+      const dayStartUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+      sunriseMs = dayStartUtc + (noonUtcHrs - halfDayHrs) * 3600000;
+      sunsetMs = dayStartUtc + (noonUtcHrs + halfDayHrs) * 3600000;
     }
-    const diffMin = Math.round((new Date(state.sunsetIso).getTime() - Date.now()) / 60000);
+
+    const diffMin = Math.round((sunsetMs - nowMs) / 60000);
     el.classList.remove('hidden');
-    if (diffMin > 0 && diffMin <= 720) {
+    if (nowMs >= sunriseMs && diffMin > 0 && diffMin <= 960) {
       const h = Math.floor(diffMin / 60);
       const m = diffMin % 60;
-      el.textContent = h > 0 ? `☀ ${h}h${String(m).padStart(2, '0')}` : `☀ ${m}m`;
+      el.textContent = h > 0 ? `☀ ${h}h ${String(m).padStart(2, '0')}m luz` : `☀ ${m}m luz`;
       el.classList.toggle('soon', diffMin <= 45);
     } else {
       el.textContent = '🌙 Noche';
@@ -1172,7 +1208,7 @@
     renderLeanVisual(lean);
   }
 
-  window.__onNativeSensors = (azimuthDeg, leanDeg, longG) => {
+  window.__onNativeSensors = (azimuthDeg, leanDeg, longG, peakTotalG) => {
     if (typeof azimuthDeg === 'number' && !Number.isNaN(azimuthDeg)) {
       acceptCompassAzimuth(azimuthDeg);
     }
@@ -1181,6 +1217,9 @@
     }
     if (typeof longG === 'number' && !Number.isNaN(longG)) {
       updateGForce(longG);
+    }
+    if (typeof peakTotalG === 'number' && !Number.isNaN(peakTotalG)) {
+      evaluateCrashSensor(peakTotalG);
     }
   };
 
@@ -1344,7 +1383,7 @@
   async function fetchWeather(lat, lng) {
     state.lastWeatherFetch = Date.now();
     try {
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code&hourly=precipitation_probability&daily=sunrise,sunset&timezone=auto&forecast_days=1&wind_speed_unit=kmh`;
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,visibility&hourly=precipitation_probability&daily=sunrise,sunset&timezone=auto&forecast_days=1&wind_speed_unit=kmh`;
       const res = await fetch(url);
       const data = await res.json();
       if (data && data.current) {
@@ -1458,6 +1497,7 @@
     const gusts = w.wind_gusts_10m || spd;
     const headwind = spd * Math.cos(rad);
     const crosswind = Math.abs(spd * Math.sin(rad));
+    const crossGust = Math.abs(gusts * Math.sin(rad));
 
     const arrow = $('windArrowGroup');
     arrow.setAttribute('transform', `translate(60,60) rotate(${rel.toFixed(1)})`);
@@ -1495,7 +1535,7 @@
 
     const hud = $('mapWeatherHud');
     hud.classList.remove('wind-safe', 'wind-warn', 'wind-danger');
-    if (gusts >= 42 || crosswind >= 32) {
+    if (gusts >= 42 || crosswind >= 32 || crossGust >= 38) {
       hud.classList.add('wind-danger');
     } else if (crosswind >= 18 || (cls === 'headwind' && spd >= 25)) {
       hud.classList.add('wind-warn');
@@ -1503,14 +1543,41 @@
       hud.classList.add('wind-safe');
     }
 
-    if (w.temperature_2m <= 4) {
-      state.hazardState = { text: `❄ HIELO ${Math.round(w.temperature_2m)}°C`, level: 'danger' };
+    const nowMs = Date.now();
+    const visM = typeof w.visibility === 'number' ? w.visibility : 10000;
+    const isDenseFog = visM < 1000 || w.weather_code === 45 || w.weather_code === 48;
+    const isFrostRisk = w.temperature_2m <= 3 || feelsLike <= -2;
+    const isDangerCrosswind = cls === 'crosswind' && (crosswind >= 34 || crossGust >= 42);
+    const sunGlare = checkLowSunGlare();
+
+    if (isFrostRisk) {
+      state.hazardState = { text: `❄ ESCARCHA ${Math.round(w.temperature_2m)}°C`, level: 'danger' };
+      if (state.speedKmh >= 18 && nowMs - state.lastIceSpokenAt > 600000) {
+        state.lastIceSpokenAt = nowMs;
+        speakSpanish('Atención, temperatura muy baja. Posible escarcha o hielo en la calzada.');
+      }
+    } else if (isDenseFog) {
+      const visLbl = visM < 1000 ? ` ${Math.round(visM)}m` : '';
+      state.hazardState = { text: `🌫 NIEBLA${visLbl}`, level: 'danger' };
+      if (state.speedKmh >= 15 && nowMs - state.lastFogSpokenAt > 600000) {
+        state.lastFogSpokenAt = nowMs;
+        speakSpanish('Precaución, niebla densa y visibilidad reducida.');
+      }
+    } else if (isDangerCrosswind) {
+      const side = rel > 35 && rel < 145 ? 'derecha' : 'izquierda';
+      state.hazardState = { text: `⚠ VIENTO LAT. ${Math.round(Math.max(crosswind, crossGust))} km/h`, level: 'danger' };
+      if (state.speedKmh >= 35 && nowMs - state.lastCrosswindSpokenAt > 300000) {
+        state.lastCrosswindSpokenAt = nowMs;
+        speakSpanish(`Cuidado, viento lateral fuerte por la ${side}.`);
+      }
     } else if (feelsLike >= 38) {
       state.hazardState = { text: `🔥 CALOR ${feelsLike}°C`, level: 'danger' };
     } else if (gusts >= 42 || crosswind >= 32) {
       state.hazardState = { text: `⚠ RÁFAGAS ${Math.round(gusts)} km/h`, level: 'warn' };
     } else if (w.weather_code >= 51) {
       state.hazardState = { text: w.weather_code >= 95 ? '⛈ TORMENTA' : '🌧 LLUVIA', level: 'warn' };
+    } else if (sunGlare) {
+      state.hazardState = { text: '☀ SOL DE FRENTE', level: 'warn' };
     } else {
       state.hazardState = null;
     }
@@ -1991,8 +2058,13 @@
       speedCard.classList.add('speed-warn');
     }
 
-    const remainKm = Math.max(0, state.fuelRangeKm - state.tripA.distKm);
-    const fuelPct = Math.max(0, Math.min(100, (remainKm / Math.max(1, state.fuelRangeKm)) * 100));
+    if (state.speedKmh >= 20) state.lastMovingTime = Date.now();
+    updateAutoVolumeBySpeed(state.speedKmh);
+
+    const loadMult = getLoadProfileMult();
+    const effectiveRangeKm = Math.max(40, state.fuelRangeKm / loadMult);
+    const remainKm = Math.max(0, effectiveRangeKm - state.tripA.distKm);
+    const fuelPct = Math.max(0, Math.min(100, (remainKm / Math.max(1, effectiveRangeKm)) * 100));
     $('fuelFill').style.width = `${fuelPct.toFixed(0)}%`;
     $('fuelRemainText').textContent = `${Math.round(fuelPct)}% · ${Math.round(remainKm * factor)} ${unitDist}`;
     const fuelWrap = $('fuelBarWrap');
@@ -2157,6 +2229,8 @@
             ? 'B'
             : type === 'unpaved'
             ? '~'
+            : type === 'school'
+            ? 'E'
             : r.maxspeed
             ? String(r.maxspeed)
             : 'R';
@@ -2464,7 +2538,7 @@
     try {
       const latS = lat.toFixed(5);
       const lngS = lng.toFixed(5);
-      const ql = `[out:json][timeout:11];(node["highway"="speed_camera"](around:12000,${latS},${lngS});node["barrier"="toll_booth"](around:12000,${latS},${lngS});node["railway"="level_crossing"](around:8000,${latS},${lngS});node["traffic_calming"~"bump|hump|table|dip"](around:3500,${latS},${lngS});way["highway"]["surface"~"unpaved|gravel|dirt|sand"](around:3500,${latS},${lngS}););out center 220;`;
+      const ql = `[out:json][timeout:11];(node["highway"="speed_camera"](around:12000,${latS},${lngS});node["barrier"="toll_booth"](around:12000,${latS},${lngS});node["railway"="level_crossing"](around:8000,${latS},${lngS});node["traffic_calming"~"bump|hump|table|dip"](around:3500,${latS},${lngS});way["highway"]["surface"~"unpaved|gravel|dirt|sand"](around:3500,${latS},${lngS});node["amenity"="school"](around:2500,${latS},${lngS}););out center 240;`;
       const data = await queryOverpass(ql, 10500);
       if (data && Array.isArray(data.elements)) {
         state.radars = data.elements
@@ -2482,6 +2556,8 @@
                 ? 'bump'
                 : tags.surface
                 ? 'unpaved'
+                : tags.amenity === 'school'
+                ? 'school'
                 : 'radar';
             return {
               id: `${type}_${el.id}`,
@@ -2556,7 +2632,17 @@
     for (const r of state.radars) {
       const type = r.type || 'radar';
       const maxRangeM =
-        type === 'toll' ? 800 : type === 'rail' ? 260 : type === 'bump' ? 160 : type === 'unpaved' ? 300 : 550;
+        type === 'toll'
+          ? 800
+          : type === 'rail'
+          ? 260
+          : type === 'bump'
+          ? 160
+          : type === 'unpaved'
+          ? 300
+          : type === 'school'
+          ? 220
+          : 550;
       const distM = haversineKm(state.lat, state.lng, r.lat, r.lng) * 1000;
       if (distM > maxRangeM) continue;
 
@@ -2566,7 +2652,7 @@
         if (diff > 75) continue;
       }
 
-      const priorityScore = distM + (type === 'radar' ? 0 : type === 'bump' ? 120 : 80);
+      const priorityScore = distM + (type === 'radar' ? 0 : type === 'bump' ? 120 : type === 'school' ? 160 : 80);
       if (priorityScore < bestScore) {
         bestScore = priorityScore;
         closest = { ...r, type, distM };
@@ -2603,6 +2689,10 @@
       level = roundedDist <= 120 ? 'danger' : 'warn';
       text = `RIPIO / TIERRA ${roundedDist}m`;
       speech = `Precaución, fin de asfalto o ripio a ${roundedDist} metros`;
+    } else if (closest.type === 'school') {
+      level = 'warn';
+      text = `ZONA ESCOLAR ${roundedDist}m`;
+      speech = `Precaución, zona escolar a ${roundedDist} metros`;
     } else {
       const overLimit = closest.maxspeed
         ? state.speedKmh > closest.maxspeed + 3
@@ -3627,6 +3717,8 @@
     updateChainedNextStep(state.activeRoute);
 
     renderAlternativeChips();
+    evaluateFuelStopPlanner(picked.pathLngLat, picked.totalMeters);
+    fetchRouteWeatherTimeline(picked.pathLngLat, picked.totalMs);
     saveRouteCache();
     triggerHaptic('tap');
   }
@@ -3875,6 +3967,9 @@
     $('routeFooter')?.classList.add('hidden');
     $('routeAltRow')?.classList.add('hidden');
     $('routeMetaAlerts')?.classList.add('hidden');
+    $('routeWeatherTimeline')?.classList.add('hidden');
+    $('fuelPlanBanner')?.classList.add('hidden');
+    state.fuelPlanMidPt = null;
     $('routeElevWrap')?.classList.add('hidden');
     $('navNextStepStrip')?.classList.add('hidden');
     $('mapSearchOverlay')?.classList.remove('hidden');
@@ -4500,18 +4595,325 @@
     modal.setAttribute('aria-hidden', 'true');
   }
 
+  // ---------------- v24 SAFETY (#8), WEATHER TIMELINE (#14), FUEL PLANNER (#15), SUN GLARE (#17), SKINS (#21), AUTO-VOL (#28), LOAD PROFILE (#31), GLOVE MODE (#34) ----------------
+
+  // #31 Load Profile Multiplier (Solo 1.0x / Cargado 1.18x / Viento 1.30x)
+  const LOAD_PROFILES = [
+    { id: 'solo', label: 'Solo', mult: 1.0, heavy: false, desc: 'Consumo estándar (1.0x)' },
+    { id: 'loaded', label: 'Cargado', mult: 1.18, heavy: true, desc: 'Valijas / acompañante (+18% consumo)' },
+    { id: 'wind', label: 'Viento', mult: 1.30, heavy: true, desc: 'Viento fuerte / ripio (+30% consumo)' }
+  ];
+
+  function getLoadProfileObj() {
+    return LOAD_PROFILES.find((p) => p.id === state.loadProfile) || LOAD_PROFILES[0];
+  }
+
+  function getLoadProfileMult() {
+    return getLoadProfileObj().mult;
+  }
+
+  function applyLoadProfile(id, notify = false) {
+    const obj = LOAD_PROFILES.find((p) => p.id === id) || LOAD_PROFILES[0];
+    state.loadProfile = obj.id;
+    localStorage.setItem(STORAGE_KEYS.LOAD_PROFILE, obj.id);
+    const btn = $('btnLoadProfile');
+    if (btn) {
+      btn.textContent = obj.label;
+      btn.classList.toggle('heavy', obj.heavy);
+    }
+    renderTelemetry();
+    if (state.activeRoute?.pathLngLat) {
+      evaluateFuelStopPlanner(state.activeRoute.pathLngLat, state.activeRoute.totalMeters);
+    }
+    if (notify) {
+      triggerHaptic('tap');
+      showFeedback(`Carga: ${obj.label}`, obj.desc, obj.heavy ? 'warn' : 'default', 'fuel');
+    }
+  }
+
+  // #21 Interchangeable TFT Dashboard Skins (voge / bmw / ktm / retro)
+  function applySkin(skinId, save = false) {
+    const valid = ['voge', 'bmw', 'ktm', 'retro'];
+    const next = valid.includes(skinId) ? skinId : 'voge';
+    state.skin = next;
+    document.body.dataset.skin = next;
+    if (save) localStorage.setItem(STORAGE_KEYS.SKIN, next);
+    const badge = document.querySelector('.voge-model-badge');
+    if (badge) {
+      badge.textContent =
+        next === 'bmw' ? 'GS RALLYE' : next === 'ktm' ? 'KTM ADV' : next === 'retro' ? 'CLASSIC' : '300DS';
+    }
+    document.querySelectorAll('#skinSegmented .skin-opt').forEach((btn) => {
+      const active = btn.dataset.skin === next;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-checked', String(active));
+    });
+  }
+
+  // #34 Winter Glove Mode (Extra-Large Touch Targets)
+  function applyGloveMode(enabled, save = false) {
+    state.gloveMode = Boolean(enabled);
+    document.body.classList.toggle('glove-mode', state.gloveMode);
+    if (save) localStorage.setItem(STORAGE_KEYS.GLOVE_MODE, String(state.gloveMode));
+  }
+
+  // #28 Speed-Compensated Auto-Volume (Android AudioManager STREAM_MUSIC)
+  function updateAutoVolumeBySpeed(kmh) {
+    if (!window.AndroidCockpit || typeof window.AndroidCockpit.adjustAutoVolume !== 'function') return;
+    if (!state.autoVolume) {
+      if (state.lastAutoVolSteps !== 0) {
+        state.lastAutoVolSteps = 0;
+        window.AndroidCockpit.adjustAutoVolume(0);
+      }
+      return;
+    }
+    let steps = state.lastAutoVolSteps;
+    if (kmh >= 105) steps = 2;
+    else if (kmh >= 75) steps = 1;
+    else if (kmh < 45) steps = 0;
+    if (steps !== state.lastAutoVolSteps) {
+      state.lastAutoVolSteps = steps;
+      window.AndroidCockpit.adjustAutoVolume(steps);
+    }
+  }
+
+  // #17 Low Sun Glare Ahead (Pure Solar Azimuth & Elevation Math)
+  function computeSunPosition(lat, lng, date = new Date()) {
+    const rad = Math.PI / 180;
+    const dayOfYear = Math.floor((date - new Date(date.getFullYear(), 0, 0)) / 86400000);
+    const decl = -23.44 * Math.cos(rad * (360 / 365) * (dayOfYear + 10));
+    const utcHours = date.getUTCHours() + date.getUTCMinutes() / 60;
+    const solarTime = utcHours + lng / 15;
+    const hourAngle = (solarTime - 12) * 15;
+    const sinElev =
+      Math.sin(lat * rad) * Math.sin(decl * rad) +
+      Math.cos(lat * rad) * Math.cos(decl * rad) * Math.cos(hourAngle * rad);
+    const elevDeg = Math.asin(Math.max(-1, Math.min(1, sinElev))) / rad;
+    const cosAz =
+      (Math.sin(decl * rad) - Math.sin(lat * rad) * sinElev) /
+      Math.max(0.0001, Math.cos(lat * rad) * Math.cos(elevDeg * rad));
+    let azDeg = Math.acos(Math.max(-1, Math.min(1, cosAz))) / rad;
+    if (Math.sin(hourAngle * rad) > 0) azDeg = 360 - azDeg;
+    return { elevDeg, azDeg: normalizeDeg(azDeg) };
+  }
+
+  function checkLowSunGlare() {
+    if (state.speedKmh < 12) return false;
+    const c = getActiveCenter();
+    const sun = computeSunPosition(c.lat, c.lng, new Date());
+    if (sun.elevDeg < 1 || sun.elevDeg > 18) return false;
+    const diff = Math.abs(shortestAngleDelta(state.displayHeadingDeg, sun.azDeg));
+    return diff <= 35;
+  }
+
+  // #14 Route Weather Timeline along 25% / 50% / 75% / 100% of active route
+  async function fetchRouteWeatherTimeline(pathLngLat, totalMs) {
+    const el = $('routeWeatherTimeline');
+    if (!el) return;
+    if (state.isOffline || !Array.isArray(pathLngLat) || pathLngLat.length < 4) {
+      el.classList.add('hidden');
+      return;
+    }
+    const fracs = [0.25, 0.5, 0.75, 1.0];
+    const pts = fracs.map((f) => {
+      const idx = Math.min(pathLngLat.length - 1, Math.floor((pathLngLat.length - 1) * f));
+      return { f, lng: pathLngLat[idx][0], lat: pathLngLat[idx][1] };
+    });
+    try {
+      const lats = pts.map((p) => p.lat.toFixed(4)).join(',');
+      const lngs = pts.map((p) => p.lng.toFixed(4)).join(',');
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lngs}&hourly=precipitation_probability,weather_code&timezone=auto&forecast_days=1`;
+      const res = await fetch(url);
+      const raw = await res.json();
+      const arr = Array.isArray(raw) ? raw : [raw];
+      if (!arr.length) {
+        el.classList.add('hidden');
+        return;
+      }
+      const nowMs = Date.now();
+      const nodesHtml = pts
+        .map((p, i) => {
+          const item = arr[i];
+          if (!item?.hourly?.time) return '';
+          const etaMs = nowMs + (totalMs || 0) * p.f;
+          const etaDate = new Date(etaMs);
+          let bestIdx = 0;
+          let bestDiff = Infinity;
+          for (let j = 0; j < item.hourly.time.length; j++) {
+            const d = Math.abs(new Date(item.hourly.time[j]).getTime() - etaMs);
+            if (d < bestDiff) {
+              bestDiff = d;
+              bestIdx = j;
+            }
+          }
+          const prob = Number(item.hourly.precipitation_probability?.[bestIdx] || 0);
+          const code = Number(item.hourly.weather_code?.[bestIdx] || 0);
+          const icon = code >= 95 ? '⛈' : prob >= 40 || code >= 51 ? '🌧' : code >= 45 ? '🌫' : code >= 2 ? '☁' : '☀';
+          const hhmm = etaDate.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
+          const pctLbl = `${Math.round(p.f * 100)}%`;
+          const rainCls = prob >= 40 || code >= 51 ? ' wx-tl-rain' : '';
+          const probTxt = prob >= 30 ? ` ${Math.round(prob)}%` : '';
+          return `<span class="wx-tl-node${rainCls}">${pctLbl} ${icon}${probTxt} · ${hhmm}</span>`;
+        })
+        .filter(Boolean)
+        .join('');
+      if (nodesHtml) {
+        el.innerHTML = nodesHtml;
+        el.classList.remove('hidden');
+      } else {
+        el.classList.add('hidden');
+      }
+    } catch (_) {
+      el.classList.add('hidden');
+    }
+  }
+
+  // #15 On-Route Fuel Stop Planner (warns if route exceeds remaining autonomy)
+  function evaluateFuelStopPlanner(pathLngLat, totalMeters) {
+    const banner = $('fuelPlanBanner');
+    if (!banner) return;
+    const routeKm = (totalMeters || 0) / 1000;
+    const effectiveRangeKm = Math.max(40, state.fuelRangeKm / getLoadProfileMult());
+    const remainKm = Math.max(0, effectiveRangeKm - state.tripA.distKm);
+    if (!Array.isArray(pathLngLat) || pathLngLat.length < 4 || routeKm <= remainKm * 0.9) {
+      banner.classList.add('hidden');
+      state.fuelPlanMidPt = null;
+      return;
+    }
+    const targetFrac = Math.max(0.2, Math.min(0.85, (remainKm * 0.72) / Math.max(1, routeKm)));
+    const idx = Math.min(pathLngLat.length - 1, Math.floor((pathLngLat.length - 1) * targetFrac));
+    const pt = pathLngLat[idx];
+    state.fuelPlanMidPt = { lat: pt[1], lng: pt[0], kmMark: Math.round(routeKm * targetFrac) };
+    banner.textContent = `⛽ Autonomía insuficiente · Buscar nafta cerca del km ${state.fuelPlanMidPt.kmMark}`;
+    banner.classList.remove('hidden');
+  }
+
+  async function findFuelStopOnRoute() {
+    if (!state.fuelPlanMidPt || !state.activeRoute) return;
+    const { lat, lng, kmMark } = state.fuelPlanMidPt;
+    showFeedback('Buscando nafta en ruta', `Alrededor del km ${kmMark}…`, 'default', 'fuel');
+    try {
+      const ql = `[out:json][timeout:8];node["amenity"="fuel"](around:10000,${lat.toFixed(5)},${lng.toFixed(5)});out 8;`;
+      const data = await queryOverpass(ql, 8500);
+      if (data?.elements?.length) {
+        let best = null;
+        let bestD = Infinity;
+        for (const el of data.elements) {
+          if (typeof el.lat !== 'number' || typeof el.lon !== 'number') continue;
+          const d = haversineKm(lat, lng, el.lat, el.lon);
+          if (d < bestD) {
+            bestD = d;
+            best = {
+              lat: el.lat,
+              lng: el.lon,
+              name: el.tags?.name || el.tags?.brand || 'Estación de servicio'
+            };
+          }
+        }
+        if (best) {
+          $('fuelPlanBanner')?.classList.add('hidden');
+          addWaypointToRoute(best);
+          return;
+        }
+      }
+      showFeedback('Sin estaciones cercanas', 'Probá buscar manualmente en el mapa', 'warn', 'fuel');
+    } catch (_) {
+      showFeedback('Error buscando nafta', 'Revisá tu conexión', 'warn', 'fuel');
+    }
+  }
+
+  // #8 Crash Detection (>4.2G impact + abrupt stop to <4 km/h) with 30s SOS Countdown
+  let crashCountdownTimer = null;
+  let crashSecondsLeft = 30;
+
+  function evaluateCrashSensor(peakG) {
+    if (!state.crashDetect || state.crashModalOpen) return;
+    const now = Date.now();
+    if (peakG >= 4.2 && now - state.lastMovingTime <= 12000) {
+      state.crashImpactTime = now;
+    }
+    if (state.crashImpactTime > 0) {
+      const elapsed = now - state.crashImpactTime;
+      if (state.speedKmh >= 12) {
+        state.crashImpactTime = 0; // Still riding normally -> false positive cleared
+      } else if (elapsed >= 10000 && state.speedKmh < 4) {
+        state.crashImpactTime = 0;
+        triggerCrashCountdown('Impacto fuerte y detención brusca detectados');
+      }
+    }
+  }
+
+  function triggerCrashCountdown(reason = 'Impacto detectado · ¿Estás bien?') {
+    const modal = $('crashModal');
+    if (!modal || state.crashModalOpen) return;
+    state.crashModalOpen = true;
+    crashSecondsLeft = 30;
+    if ($('crashCountdown')) $('crashCountdown').textContent = String(crashSecondsLeft);
+    if ($('crashSub')) $('crashSub').textContent = reason;
+    modal.classList.remove('hidden');
+    triggerHaptic('danger');
+    speakSpanish('Atención. Se detectó una posible caída. ¿Estás bien? Tocá la pantalla para cancelar la alerta SOS.');
+
+    clearInterval(crashCountdownTimer);
+    crashCountdownTimer = setInterval(() => {
+      crashSecondsLeft -= 1;
+      if ($('crashCountdown')) $('crashCountdown').textContent = String(Math.max(0, crashSecondsLeft));
+      if (crashSecondsLeft === 15 || crashSecondsLeft === 5) {
+        triggerHaptic('danger');
+        speakSpanish(`Enviando alerta SOS en ${crashSecondsLeft} segundos.`);
+      }
+      if (crashSecondsLeft <= 0) {
+        clearInterval(crashCountdownTimer);
+        sendCrashSosNow();
+      }
+    }, 1000);
+  }
+
+  function cancelCrashCountdown() {
+    clearInterval(crashCountdownTimer);
+    state.crashModalOpen = false;
+    state.crashImpactTime = 0;
+    $('crashModal')?.classList.add('hidden');
+    stopSpeech();
+    triggerHaptic('confirm');
+    showFeedback('Alerta SOS cancelada', 'Me alegro de que estés bien', 'ok', 'check');
+  }
+
+  function sendCrashSosNow() {
+    clearInterval(crashCountdownTimer);
+    state.crashModalOpen = false;
+    $('crashModal')?.classList.add('hidden');
+    const c = getActiveCenter();
+    const link = `https://www.openstreetmap.org/?mlat=${c.lat.toFixed(6)}&mlon=${c.lng.toFixed(6)}#map=17/${c.lat.toFixed(6)}/${c.lng.toFixed(6)}`;
+    const body = `SOS MotoCockpit: posible caída detectada en moto. Mi ubicación: ${link}`;
+    if (window.AndroidCockpit && typeof window.AndroidCockpit.sendEmergencySms === 'function') {
+      window.AndroidCockpit.sendEmergencySms(state.emergencyPhone || '', body);
+      return;
+    }
+    if (state.emergencyPhone) {
+      window.open(`sms:${encodeURIComponent(state.emergencyPhone)}?body=${encodeURIComponent(body)}`, '_blank');
+      return;
+    }
+    navigator.clipboard?.writeText(body);
+    showFeedback('SOS preparado', 'Ubicación de emergencia copiada', 'danger', 'sos');
+  }
+
   // ---------------- SETTINGS SHEET OPEN / CLOSE ----------------
   let pendingUnit = state.unit;
   let pendingHeadingMode = state.headingMode;
+  let pendingSkin = state.skin;
   let settingsSnapshot = null;
 
   function openSettingsModal() {
     pendingUnit = state.unit;
     pendingHeadingMode = state.headingMode;
+    pendingSkin = state.skin;
     settingsSnapshot = {
       glassTint: state.glassTint,
       accent: state.accent,
-      reducedMotion: state.reducedMotion
+      reducedMotion: state.reducedMotion,
+      skin: state.skin,
+      gloveMode: state.gloveMode
     };
     if ($('radarsToggle')) $('radarsToggle').checked = state.radarsEnabled;
     if ($('autoThemeToggle')) $('autoThemeToggle').checked = state.autoTheme;
@@ -4519,6 +4921,10 @@
     if ($('autoSpeedLimitToggle')) $('autoSpeedLimitToggle').checked = state.autoSpeedLimit;
     if ($('ecoThermalToggle')) $('ecoThermalToggle').checked = state.ecoThermalEnabled;
     if ($('ttsPauseMusicToggle')) $('ttsPauseMusicToggle').checked = state.ttsPauseMusic;
+    if ($('autoVolumeToggle')) $('autoVolumeToggle').checked = state.autoVolume;
+    if ($('gloveModeToggle')) $('gloveModeToggle').checked = state.gloveMode;
+    if ($('crashDetectToggle')) $('crashDetectToggle').checked = state.crashDetect;
+    if ($('emergencyContactInput')) $('emergencyContactInput').value = state.emergencyPhone || '';
     if ($('mediaBarToggle')) $('mediaBarToggle').checked = state.mediaBarEnabled;
     $('speedLimitInput').value = state.speedLimit;
     $('fuelRangeInput').value = state.fuelRangeKm;
@@ -4530,6 +4936,7 @@
 
     updateSegmentedUI('unitSegmented', 'unit', pendingUnit);
     updateSegmentedUI('headingSegmented', 'heading', pendingHeadingMode);
+    applySkin(pendingSkin, false);
     updateSensorStatusHint();
     applyGlassAppearance();
     refreshOfflineStats();
@@ -4544,6 +4951,8 @@
       state.glassTint = settingsSnapshot.glassTint;
       state.accent = settingsSnapshot.accent;
       state.reducedMotion = settingsSnapshot.reducedMotion;
+      applySkin(settingsSnapshot.skin, false);
+      applyGloveMode(settingsSnapshot.gloveMode, false);
       applyGlassAppearance();
     }
     settingsSnapshot = null;
@@ -4556,6 +4965,9 @@
   function bindEvents() {
     applyTheme(state.theme, false);
     applyLayoutMode(state.layoutMode, false);
+    applySkin(state.skin, false);
+    applyGloveMode(state.gloveMode, false);
+    applyLoadProfile(state.loadProfile, false);
     applyGlassAppearance();
     applyMapOrientMode(state.mapOrientMode, false);
     applyMapDim(state.mapDimLevel, false);
@@ -4904,7 +5316,29 @@
       showFeedback('Trip B reiniciado', 'Parcial en 0.0', 'ok', 'check');
     });
 
-    $('fuelBarWrap').addEventListener('click', () => searchNearbyPOI('gas_station'));
+    $('fuelBarWrap').addEventListener('click', (e) => {
+      if (e.target.closest('#btnLoadProfile')) return;
+      searchNearbyPOI('gas_station');
+    });
+
+    // #31 Fuel Load Profile cycler (Solo -> Cargado -> Viento)
+    $('btnLoadProfile')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const ids = LOAD_PROFILES.map((p) => p.id);
+      const next = ids[(ids.indexOf(state.loadProfile) + 1) % ids.length];
+      applyLoadProfile(next, true);
+    });
+
+    // #15 On-Route Fuel Stop Planner button
+    $('fuelPlanBanner')?.addEventListener('click', () => findFuelStopOnRoute());
+
+    // #8 Crash Detection Countdown Controls
+    $('btnCrashCancel')?.addEventListener('click', cancelCrashCountdown);
+    $('btnCrashSendNow')?.addEventListener('click', sendCrashSosNow);
+    $('btnTestCrash')?.addEventListener('click', () => {
+      closeSettingsModal(false);
+      triggerCrashCountdown('Simulacro de prueba · Podés cancelar ahora');
+    });
 
     $('btnZoomIn').addEventListener('click', () => {
       state.lastManualZoomTime = Date.now();
@@ -5058,6 +5492,17 @@
       });
     });
 
+    $('skinSegmented')?.addEventListener('click', (e) => {
+      const opt = e.target.closest('.skin-opt');
+      if (!opt) return;
+      pendingSkin = opt.dataset.skin;
+      applySkin(pendingSkin, false);
+    });
+
+    $('gloveModeToggle')?.addEventListener('change', (e) => {
+      applyGloveMode(e.target.checked, false);
+    });
+
     $('reduceMotionToggle').addEventListener('change', (e) => {
       state.reducedMotion = e.target.checked;
       applyGlassAppearance();
@@ -5082,6 +5527,11 @@
         if ($('autoSpeedLimitToggle')) state.autoSpeedLimit = $('autoSpeedLimitToggle').checked;
         if ($('ecoThermalToggle')) state.ecoThermalEnabled = $('ecoThermalToggle').checked;
         if ($('ttsPauseMusicToggle')) state.ttsPauseMusic = $('ttsPauseMusicToggle').checked;
+        if ($('autoVolumeToggle')) state.autoVolume = $('autoVolumeToggle').checked;
+        if ($('gloveModeToggle')) applyGloveMode($('gloveModeToggle').checked, true);
+        if ($('crashDetectToggle')) state.crashDetect = $('crashDetectToggle').checked;
+        if ($('emergencyContactInput')) state.emergencyPhone = $('emergencyContactInput').value.trim();
+        applySkin(pendingSkin, true);
         if ($('mediaBarToggle')) state.mediaBarEnabled = $('mediaBarToggle').checked;
         state.glassTint = Number($('glassTintSlider').value || 84);
         state.reducedMotion = $('reduceMotionToggle').checked;
@@ -5097,6 +5547,9 @@
         localStorage.setItem(STORAGE_KEYS.AUTO_SPEED_LIMIT, String(state.autoSpeedLimit));
         localStorage.setItem(STORAGE_KEYS.ECO_THERMAL, String(state.ecoThermalEnabled));
         localStorage.setItem(STORAGE_KEYS.TTS_PAUSE_MUSIC, String(state.ttsPauseMusic));
+        localStorage.setItem(STORAGE_KEYS.AUTO_VOLUME, String(state.autoVolume));
+        localStorage.setItem(STORAGE_KEYS.CRASH_DETECT, String(state.crashDetect));
+        localStorage.setItem(STORAGE_KEYS.EMERGENCY_PHONE, state.emergencyPhone);
         localStorage.setItem(STORAGE_KEYS.MEDIA_BAR, String(state.mediaBarEnabled));
         localStorage.setItem(STORAGE_KEYS.GLASS_TINT, String(state.glassTint));
         localStorage.setItem(STORAGE_KEYS.ACCENT, state.accent);
@@ -5106,6 +5559,7 @@
           setEcoThermalActive(false, false);
         }
         syncTtsPausePref();
+        updateAutoVolumeBySpeed(state.speedKmh);
 
         if (nextRadars !== state.radarsEnabled) {
           setRadarsEnabled(nextRadars, false);

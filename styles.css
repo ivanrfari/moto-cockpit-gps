@@ -3905,6 +3905,317 @@ body.beeline-active #dynamicIsland {
   color: var(--ok);
 }
 
+/* ============================================================
+   v24.0 SAFETY, SKINS, WEATHER TIMELINE & GLOVE MODE
+   ============================================================ */
+
+/* #8 Crash Detection 30s SOS Countdown Fullscreen Modal */
+.crash-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(120, 8, 12, 0.92);
+  backdrop-filter: blur(8px);
+  padding: 16px;
+}
+.crash-modal.hidden { display: none; }
+.crash-card {
+  width: 100%;
+  max-width: 480px;
+  border-radius: 22px;
+  background: #140507;
+  border: 2.5px solid #ff3b30;
+  box-shadow: 0 0 48px rgba(255, 59, 48, 0.55);
+  padding: 16px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.crash-badge {
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #fff;
+  background: #ff3b30;
+  padding: 3px 12px;
+  border-radius: 999px;
+}
+.crash-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  color: #ffffff;
+}
+.crash-countdown {
+  font-family: var(--font-display);
+  font-size: 3.4rem;
+  font-weight: 700;
+  line-height: 1;
+  color: #ff453a;
+  text-shadow: 0 0 24px rgba(255, 69, 58, 0.65);
+}
+.crash-sub {
+  margin: 0;
+  font-size: 0.76rem;
+  color: #f3d0d0;
+}
+.crash-actions {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
+}
+.crash-btn-ok {
+  flex: 1.5;
+  height: 52px;
+  border-radius: 14px;
+  border: none;
+  background: #30d158;
+  color: #031b09;
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.crash-btn-sos {
+  flex: 1;
+  height: 52px;
+  border-radius: 14px;
+  border: 1.5px solid #ff453a;
+  background: rgba(255, 59, 48, 0.22);
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.crash-btn-ok:active, .crash-btn-sos:active { transform: scale(0.96); }
+
+/* #14 Route Weather Timeline (25% / 50% / 75% / 100%) */
+.route-wx-timeline {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-top: 2px;
+}
+.route-wx-timeline::-webkit-scrollbar { display: none; }
+.wx-tl-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--divider);
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+.wx-tl-node.wx-tl-rain {
+  background: rgba(41, 151, 255, 0.18);
+  border-color: rgba(41, 151, 255, 0.45);
+  color: #7cc4ff;
+}
+body.theme-day .wx-tl-node.wx-tl-rain {
+  background: rgba(0, 113, 227, 0.14);
+  color: #005bb5;
+}
+
+/* #15 On-Route Fuel Stop Planner Chip */
+.fuel-plan-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 170, 29, 0.55);
+  background: rgba(255, 170, 29, 0.18);
+  color: #ffc247;
+  font-size: 0.65rem;
+  font-weight: 700;
+  cursor: pointer;
+  margin-top: 2px;
+  width: fit-content;
+}
+body.theme-day .fuel-plan-chip {
+  background: rgba(255, 149, 0, 0.16);
+  color: #a85600;
+}
+
+/* #31 Fuel Load Profile Chip (Solo / Cargado / Viento) */
+.load-profile-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  margin-left: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--divider);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  line-height: 1.3;
+}
+.load-profile-chip.heavy {
+  border-color: rgba(255, 170, 29, 0.6);
+  background: rgba(255, 170, 29, 0.18);
+  color: #ffaa1d;
+}
+body.theme-day .load-profile-chip {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+/* #21 Interchangeable TFT Dashboard Skins Selector + Themes */
+.skin-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 4px;
+}
+.skin-opt {
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--divider);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-soft);
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.skin-opt.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--text);
+}
+
+/* Skin: BMW GS Rallye (Motorsport Blue / Red / White TFT) */
+body[data-skin="bmw"] {
+  --accent: #0078ff;
+}
+body[data-skin="bmw"] .voge-model-badge {
+  background: linear-gradient(135deg, #0066b1, #003d7a);
+  border-color: rgba(120, 195, 255, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+body[data-skin="bmw"] .spd-seg.lit {
+  stroke: #2094ff;
+}
+body[data-skin="bmw"] .spd-seg.lit.mid {
+  stroke: #ffffff;
+}
+body[data-skin="bmw"] .spd-seg.lit.high {
+  stroke: #e11d48;
+}
+body[data-skin="bmw"] .fuel-fill {
+  background: linear-gradient(90deg, #0066b1, #00c4ff);
+}
+
+/* Skin: KTM Adventure (Ready to Race Orange #ff6600 TFT) */
+body[data-skin="ktm"] {
+  --accent: #ff6600;
+}
+body[data-skin="ktm"] .voge-model-badge {
+  background: linear-gradient(135deg, #ff6600, #c94400);
+  border-color: rgba(255, 185, 110, 0.6);
+}
+body[data-skin="ktm"] .spd-seg.lit,
+body[data-skin="ktm"] .spd-seg.lit.mid {
+  stroke: #ff7a00;
+}
+body[data-skin="ktm"] .spd-seg.lit.high {
+  stroke: #ff2d20;
+}
+body[data-skin="ktm"] .fuel-fill {
+  background: linear-gradient(90deg, #ff6600, #ffb000);
+}
+body[data-skin="ktm"] .speed-value {
+  color: #ff8c2e;
+}
+body.theme-day[data-skin="ktm"] .speed-value {
+  color: #d94e00;
+}
+
+/* Skin: Clásico Retro (Warm Amber / Gold Vintage Gauge) */
+body[data-skin="retro"] {
+  --accent: #f5b942;
+}
+body[data-skin="retro"] .voge-model-badge {
+  background: linear-gradient(135deg, #8b5a2b, #523212);
+  border-color: rgba(245, 185, 66, 0.55);
+  color: #fde6b0;
+}
+body[data-skin="retro"] .card-speed {
+  background: radial-gradient(circle at 50% 44%, rgba(245, 185, 66, 0.12), transparent 72%), var(--surface);
+}
+body[data-skin="retro"] .spd-seg.lit,
+body[data-skin="retro"] .spd-seg.lit.mid {
+  stroke: #f5b942;
+}
+body[data-skin="retro"] .spd-seg.lit.high {
+  stroke: #e0522c;
+}
+body[data-skin="retro"] .speed-value {
+  font-style: normal;
+  letter-spacing: 0.02em;
+  color: #ffe299;
+}
+body.theme-day[data-skin="retro"] .speed-value {
+  color: #6b4200;
+}
+body[data-skin="retro"] .fuel-fill {
+  background: linear-gradient(90deg, #c98a1c, #f5c95c);
+}
+
+/* #34 Winter Glove Mode (Extra-Large Touch Targets) */
+body.glove-mode .map-fab {
+  width: 44px;
+  height: 44px;
+}
+body.glove-mode .zoom-btn {
+  width: 44px;
+  height: 42px;
+  font-size: 1.25rem;
+}
+body.glove-mode .nav-mini-btn {
+  width: 40px;
+  height: 40px;
+}
+body.glove-mode .btn-start-nav {
+  height: 42px;
+  padding: 0 16px;
+  font-size: 0.88rem;
+}
+body.glove-mode .action-dock .q-btn {
+  height: 40px;
+  font-size: 0.82rem;
+}
+body.glove-mode .action-dock .q-icon-btn {
+  flex: 0 0 42px;
+}
+body.glove-mode .bl2-pill-btn {
+  height: 46px;
+  font-size: 0.88rem;
+  padding: 0 16px;
+}
+body.glove-mode .media-btn {
+  width: 40px;
+  height: 40px;
+}
+
 /* REDUCED MOTION SUPPORT (glass-kit "Does it reduce motion?") */
 body.reduced-motion *,
 body.reduced-motion *::before,
