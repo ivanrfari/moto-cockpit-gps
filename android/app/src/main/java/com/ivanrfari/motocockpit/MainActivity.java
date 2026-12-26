@@ -18,9 +18,14 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Message;
+import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.view.Display;
+import android.view.KeyEvent;
 import android.view.Surface;
 import android.view.View;
 import android.view.WindowInsets;
@@ -81,6 +86,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     private float latestAzimuth = Float.NaN;
     private float latestLeanDeg = Float.NaN;
+    private float latestLongG = 0f;
     private long lastSensorPushMs = 0L;
 
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
@@ -319,6 +325,11 @@ public class MainActivity extends Activity implements SensorEventListener {
                 System.arraycopy(event.values, 0, gravity, 0, 3);
                 hasGravitySample = true;
             } else {
+                // High-pass linear forward/braking G along phone Z axis (upright on handlebar)
+                float linZ = event.values[2] - gravity[2];
+                float rawG = Math.max(-2.0f, Math.min(2.0f, -linZ / 9.80665f));
+                latestLongG += 0.30f * (rawG - latestLongG);
+
                 gravity[0] += alpha * (event.values[0] - gravity[0]);
                 gravity[1] += alpha * (event.values[1] - gravity[1]);
                 gravity[2] += alpha * (event.values[2] - gravity[2]);
@@ -359,10 +370,11 @@ public class MainActivity extends Activity implements SensorEventListener {
             final String leanArg = !Float.isNaN(latestLeanDeg)
                     ? String.format(Locale.US, "%.1f", latestLeanDeg)
                     : "null";
+            final String gArg = String.format(Locale.US, "%.2f", latestLongG);
             webView.post(() -> {
                 if (webView != null) {
                     webView.evaluateJavascript(
-                            "window.__onNativeSensors && window.__onNativeSensors(" + azArg + "," + leanArg + ");",
+                            "window.__onNativeSensors && window.__onNativeSensors(" + azArg + "," + leanArg + "," + gArg + ");",
                             null
                     );
                 }
@@ -588,6 +600,51 @@ public class MainActivity extends Activity implements SensorEventListener {
         notifyWebTtsState(false);
     }
 
+    private void dispatchMediaKey(final String action) {
+        try {
+            AudioManager am = audioManager != null
+                    ? audioManager
+                    : (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+            int keyCode;
+            if ("next".equals(action)) {
+                keyCode = KeyEvent.KEYCODE_MEDIA_NEXT;
+            } else if ("prev".equals(action)) {
+                keyCode = KeyEvent.KEYCODE_MEDIA_PREVIOUS;
+            } else {
+                keyCode = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+            }
+            long eventTime = SystemClock.uptimeMillis();
+            am.dispatchMediaKeyEvent(new KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, keyCode, 0));
+            am.dispatchMediaKeyEvent(new KeyEvent(eventTime, eventTime, KeyEvent.ACTION_UP, keyCode, 0));
+        } catch (Exception ignored) {
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void triggerHaptic(final String type) {
+        try {
+            Vibrator vib;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                VibratorManager vm = (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                vib = vm != null ? vm.getDefaultVibrator() : null;
+            } else {
+                vib = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+            }
+            if (vib == null || !vib.hasVibrator()) return;
+            if ("danger".equals(type)) {
+                vib.vibrate(VibrationEffect.createWaveform(new long[]{0, 65, 55, 65, 55, 90}, -1));
+            } else if ("warn".equals(type)) {
+                vib.vibrate(VibrationEffect.createWaveform(new long[]{0, 50, 60, 50}, -1));
+            } else if ("confirm".equals(type)) {
+                vib.vibrate(VibrationEffect.createOneShot(45, VibrationEffect.DEFAULT_AMPLITUDE));
+            } else {
+                vib.vibrate(VibrationEffect.createOneShot(22, VibrationEffect.DEFAULT_AMPLITUDE));
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
     @Override
     protected void onDestroy() {
         unregisterSensors();
@@ -607,7 +664,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         public String getSensorCaps() {
             return String.format(
                     Locale.US,
-                    "{\"native\":true,\"hasCompass\":%b,\"hasGyro\":%b,\"hasAccel\":%b,\"hasTts\":true}",
+                    "{\"native\":true,\"hasCompass\":%b,\"hasGyro\":%b,\"hasAccel\":%b,\"hasTts\":true,\"hasMedia\":true}",
                     hasCompass,
                     hasGyro,
                     hasAccel
@@ -622,6 +679,16 @@ public class MainActivity extends Activity implements SensorEventListener {
         @JavascriptInterface
         public void stopSpeaking() {
             runOnUiThread(MainActivity.this::stopNativeSpeech);
+        }
+
+        @JavascriptInterface
+        public void mediaCommand(final String action) {
+            runOnUiThread(() -> dispatchMediaKey(action));
+        }
+
+        @JavascriptInterface
+        public void vibratePattern(final String type) {
+            runOnUiThread(() -> triggerHaptic(type));
         }
 
         @JavascriptInterface
