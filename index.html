@@ -14,10 +14,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="./styles.css?v=20" />
+  <link rel="stylesheet" href="./styles.css?v=21" />
 </head>
 <body class="theme-night" data-accent="cyan" data-layout="balanced">
-  <!-- MOTOCOCKPIT PRO TFT v20 — ULTIMATE TOURING EDITION (26 FEATURES) -->
+  <!-- MOTOCOCKPIT PRO TFT v21 — VOGE 300DS SUPER-SPORT EDITION -->
   <div id="peripheralAura" class="peripheral-aura" aria-hidden="true"></div>
 
   <!-- RAIN TOUCH LOCK OVERLAY (#20) -->
@@ -32,7 +32,7 @@
   <main class="cockpit">
     <!-- ==================== LEFT: OPENSTREETMAP (MAPLIBRE GL) + DYNAMIC ISLAND + LIQUID BAR ==================== -->
     <section class="map-zone" aria-label="Navegación OpenStreetMap">
-      <h1 class="sr-only">MotoCockpit Pro TFT — Tablero GPS para Motocicleta</h1>
+      <h1 class="sr-only">MotoCockpit Pro TFT — Tablero GPS Voge 300DS</h1>
 
       <!-- DYNAMIC ISLAND: Status / Hazard / Speed Limit / Turn-by-Turn + Voice Glow -->
       <div id="dynamicIsland" class="dynamic-island island-idle" role="region" aria-live="polite" aria-label="Estado y navegación">
@@ -108,24 +108,9 @@
         <span class="frb-cta">+ Parada</span>
       </button>
 
-      <!-- LIQUID TAB & MORPHING SEARCH BAR (edge refraction · 0.44s) -->
+      <!-- CLEAN MORPHING SEARCH BAR (POI buttons removed; fuel search lives on Autonomía) -->
       <div id="mapSearchOverlay" class="liquid-bar-wrap">
         <div id="liquidBar" class="liquid-bar">
-          <div class="liquid-poi-capsule glass-surface">
-            <button class="poi-chip" type="button" data-poi="gas_station">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M15 10h2a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2v0a2 2 0 0 0 2-2V9.8a2 2 0 0 0-.6-1.4L19 5"/><path d="M6 10h6"/></svg>
-              <span>Nafta</span>
-            </button>
-            <button class="poi-chip hide-riding" type="button" data-poi="cafe">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>
-              <span>Café</span>
-            </button>
-            <button class="poi-chip hide-riding" type="button" data-poi="car_repair">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-              <span>Taller</span>
-            </button>
-          </div>
-
           <div id="liquidSearchPill" class="liquid-search-pill glass-surface hide-riding">
             <button id="btnToggleSearch" class="search-trigger-btn" type="button" title="Buscar destino o favoritos" aria-label="Buscar destino" aria-expanded="false">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -267,14 +252,17 @@
       </div>
     </section>
 
-    <!-- ==================== RIGHT: GLANCEABLE SUPERBIKE LIQUID TFT CLUSTER ==================== -->
-    <section class="cluster-zone" aria-label="Tablero TFT">
-      <!-- HERO: SPEEDOMETER + OPTICAL ARC + LIMIT NOTCH + FLANK TELEMETRY + FUEL RANGE -->
-      <div id="speedCard" class="tft-card card-speed-hero">
-        <div class="speed-status-bar" aria-hidden="true"></div>
+    <!-- ==================== RIGHT: VOGE 300DS SUPER-SPORT TFT CLUSTER ==================== -->
+    <section class="cluster-zone" aria-label="Tablero TFT Voge 300DS">
+      <!-- HERO: VOGE 300DS SUPER-SPORT SPEEDOMETER + 28-SEG RACING ARC + SHIFT LED BAR + FUEL RANGE -->
+      <div id="speedCard" class="tft-card card-speed-hero voge-sport-cluster">
+        <!-- 12-LED Racing Shift / Speed-Limit Bar -->
+        <div id="vogeShiftBar" class="voge-shift-bar" aria-hidden="true"></div>
+
         <div class="card-head">
           <div class="speed-mini-stats">
             <button id="btnLayoutMode" class="mini-layout-btn" type="button" title="Cambiar vista: Equilibrada / Sport / Mapa Full" aria-label="Cambiar vista">⊞</button>
+            <span class="voge-model-badge" title="Voge 300DS Rally-Sport TFT">300DS</span>
             <button id="btnResetMaxSpeed" class="mini-stat-btn" type="button" title="Tocá para reiniciar velocidad máxima">MÁX <b id="maxSpeedValue">0</b></button>
             <span class="dot-sep">·</span>
             <span class="mini-stat">PROM <b id="avgSpeedValue">0</b></span>
@@ -287,6 +275,9 @@
           </button>
         </div>
 
+        <!-- Horizontal 24-LED Racing Bar (visible in Sport layout) -->
+        <div id="sportSpeedBar" class="sport-led-bar" aria-hidden="true"></div>
+
         <div class="speed-gauge-box">
           <!-- Left Flank: 1-Tap Glove Speed Limit Preset -->
           <button id="btnQuickLimit" class="speed-flank-chip left" type="button" title="Tocá para cambiar límite rápido (60/80/100/110/130)">
@@ -294,32 +285,36 @@
             <b id="speedLimitVal" class="sf-val">110</b>
           </button>
 
-          <svg class="speed-arc" viewBox="20 2 220 144" aria-hidden="true">
+          <svg class="speed-arc voge-arc" viewBox="12 0 236 88" aria-hidden="true">
             <defs>
               <linearGradient id="speedGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="var(--accent)" />
-                <stop offset="52%" stop-color="#00e5ff" />
-                <stop offset="78%" stop-color="#30d158" />
-                <stop offset="92%" stop-color="#ff9f0a" />
-                <stop offset="100%" stop-color="#ff3b30" />
+                <stop offset="0%" stop-color="#00e5ff" />
+                <stop offset="48%" stop-color="#22d3ee" />
+                <stop offset="72%" stop-color="#32e262" />
+                <stop offset="88%" stop-color="#ff9f0a" />
+                <stop offset="100%" stop-color="#ff2a3c" />
               </linearGradient>
-              <filter id="speedGlowFilter" x="-20%" y="-20%" width="140%" height="140%">
-                <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <filter id="speedGlowFilter" x="-25%" y="-25%" width="150%" height="150%">
+                <feGaussianBlur stdDeviation="2.8" result="blur" />
                 <feMerge>
                   <feMergeNode in="blur" />
                   <feMergeNode in="SourceGraphic" />
                 </feMerge>
               </filter>
             </defs>
-            <path class="arc-bezel" d="M 37.0 141.9 A 99 99 0 1 1 223.0 141.9" />
+            <!-- Wide Sweeping Superbike Racing Bezel & Numeric Scale -->
+            <path class="arc-bezel" d="M 28.2 74.4 A 120 120 0 0 1 231.8 74.4" />
             <g id="speedGaugeTicks" class="arc-ticks-group"></g>
-            <path class="arc-bg" d="M 47.3 138.1 A 88 88 0 1 1 212.7 138.1" />
-            <path id="speedLimitZone" class="arc-limit-zone" d="M 47.3 138.1 A 88 88 0 1 1 212.7 138.1" />
-            <path id="speedArcGlow" class="arc-glow" d="M 47.3 138.1 A 88 88 0 1 1 212.7 138.1" />
-            <path id="speedArcFill" class="arc-fill" d="M 47.3 138.1 A 88 88 0 1 1 212.7 138.1" />
+            <!-- Inner stealth dashed ring -->
+            <path class="arc-inner-ring" d="M 48.6 87.1 A 96 96 0 0 1 211.4 87.1" />
+            <!-- 28-Segment Progressive LED Racing Blocks -->
+            <g id="speedSegments" class="speed-segments-group"></g>
+            <!-- Redline limit zone + crisp racing needle pointer -->
+            <path id="speedLimitZone" class="arc-limit-zone" d="M 38.4 80.8 A 108 108 0 0 1 221.6 80.8" />
             <line id="speedLimitTick" class="arc-limit-tick" x1="145" y1="22" x2="149" y2="38" />
-            <circle id="speedArcDot" class="arc-tip-dot" cx="47.3" cy="138.1" r="5" />
+            <polygon id="speedNeedlePtr" class="arc-needle-ptr" points="48.6,87.1 55,83 55,90" />
           </svg>
+
           <div class="speed-center">
             <span id="speedValue" class="speed-num">0</span>
             <span id="speedUnit" class="speed-unit">km/h</span>
@@ -336,9 +331,9 @@
           <div class="fuel-head">
             <span class="fuel-lbl">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M15 10h2a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2v0a2 2 0 0 0 2-2V9.8a2 2 0 0 0-.6-1.4L19 5"/><path d="M6 10h6"/></svg>
-              AUTONOMÍA
+              AUTONOMÍA · NAFTA
             </span>
-            <span id="fuelRemainText" class="fuel-val">100% · 260 km</span>
+            <span id="fuelRemainText" class="fuel-val">100% · 360 km</span>
           </div>
           <div class="fuel-track"><div id="fuelFill" class="fuel-fill" style="width:100%"></div></div>
         </button>
@@ -348,8 +343,8 @@
       <div class="mid-pair">
         <button class="tft-card card-lean clickable" id="btnCalibrateLean" type="button" title="Tocá para calibrar a 0°">
           <div class="card-head">
-            <span class="micro-lbl">INCLINACIÓN</span>
-            <span id="leanPeakTag" class="cal-tag">0° I · 0° D</span>
+            <span class="micro-lbl">INCLIN.</span>
+            <span id="leanPeakTag" class="cal-tag">0°I·0°D</span>
           </div>
           <div class="lean-readout"><b id="leanValue">0°</b></div>
           <div class="lean-bar-track">
@@ -454,7 +449,7 @@
           <button type="button" class="refuel-chip" data-liters="8">8 L</button>
           <button type="button" class="refuel-chip" data-liters="10">10 L</button>
           <button type="button" class="refuel-chip" data-liters="12">12 L</button>
-          <button type="button" class="refuel-chip" data-liters="15">15 L</button>
+          <button type="button" class="refuel-chip" data-liters="16">16 L</button>
         </div>
         <div class="float-field">
           <input id="refuelLitersInput" type="number" step="0.1" min="1" max="40" class="float-input" placeholder=" " />
@@ -473,8 +468,8 @@
     <div class="modal-card glass-surface">
       <div class="modal-head">
         <div>
-          <h2 id="settingsTitle">MotoCockpit Pro v20</h2>
-          <p class="modal-subtitle">Tablero viajero, alertas OSM y Liquid Glass</p>
+          <h2 id="settingsTitle">MotoCockpit Pro v21 · 300DS</h2>
+          <p class="modal-subtitle">Tablero Voge 300DS, alertas OSM y Liquid Glass</p>
         </div>
         <button id="btnCloseSettings" class="q-btn modal-close-btn" type="button" aria-label="Cerrar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
@@ -547,11 +542,11 @@
             <label for="speedLimitInput" class="float-label">Alerta Vel.</label>
           </div>
           <div class="float-field">
-            <input id="fuelRangeInput" type="number" class="float-input" value="260" min="50" max="900" placeholder=" " />
+            <input id="fuelRangeInput" type="number" class="float-input" value="360" min="50" max="900" placeholder=" " />
             <label for="fuelRangeInput" class="float-label">Auton. (km)</label>
           </div>
           <div class="float-field">
-            <input id="tankLitersInput" type="number" step="0.5" class="float-input" value="12" min="3" max="40" placeholder=" " />
+            <input id="tankLitersInput" type="number" step="0.5" class="float-input" value="16" min="3" max="40" placeholder=" " />
             <label for="tankLitersInput" class="float-label">Tanque (L)</label>
           </div>
         </div>
@@ -606,6 +601,6 @@
   </div>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script src="./app.js?v=20"></script>
+  <script src="./app.js?v=21"></script>
 </body>
 </html>

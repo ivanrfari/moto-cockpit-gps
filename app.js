@@ -112,13 +112,14 @@
     headingMode: localStorage.getItem(STORAGE_KEYS.HEADING_MODE) || 'auto',
     mapOrientMode: localStorage.getItem(STORAGE_KEYS.MAP_ORIENT) || 'heading2d',
     speedLimit: Number(localStorage.getItem(STORAGE_KEYS.SPEED_LIMIT) || 110),
-    fuelRangeKm: Number(localStorage.getItem(STORAGE_KEYS.FUEL_RANGE) || 260),
-    tankLiters: Number(localStorage.getItem(STORAGE_KEYS.TANK_LITERS) || 12),
+    fuelRangeKm: Number(localStorage.getItem(STORAGE_KEYS.FUEL_RANGE) || 360),
+    tankLiters: Number(localStorage.getItem(STORAGE_KEYS.TANK_LITERS) || 16),
     avgKmPerL: Number(localStorage.getItem(STORAGE_KEYS.AVG_KMPL) || 0),
     autoRideMode: localStorage.getItem(STORAGE_KEYS.AUTO_RIDE) !== 'false',
     autoTheme: localStorage.getItem(STORAGE_KEYS.AUTO_THEME) !== 'false',
     autoZoom: localStorage.getItem(STORAGE_KEYS.AUTO_ZOOM) !== 'false',
     mediaBarEnabled: localStorage.getItem(STORAGE_KEYS.MEDIA_BAR) !== 'false',
+    mediaPlaying: true,
     layoutMode: localStorage.getItem(STORAGE_KEYS.LAYOUT) || 'balanced',
     radarsEnabled: localStorage.getItem(STORAGE_KEYS.RADARS_ENABLED) !== 'false',
     odoKm: Number(localStorage.getItem(STORAGE_KEYS.ODO) || 0),
@@ -1110,7 +1111,7 @@
     }
     if (peakChanged) {
       const peakEl = $('leanPeakTag');
-      if (peakEl) peakEl.textContent = `${state.maxLeanLeft}° I · ${state.maxLeanRight}° D`;
+      if (peakEl) peakEl.textContent = `${state.maxLeanLeft}°I·${state.maxLeanRight}°D`;
     }
 
     $('leanValue').textContent = `${absLean}°${lean < -2 ? 'I' : lean > 2 ? 'D' : ''}`;
@@ -1618,33 +1619,113 @@
   }
 
   const GAUGE_CX = 130;
-  const GAUGE_CY = 108;
-  const GAUGE_R = 88;
-  const GAUGE_START_DEG = 200;
-  const GAUGE_SWEEP_DEG = 220;
-  const GAUGE_LEN = 337.9;
+  const GAUGE_CY = 138;
+  const GAUGE_R = 108;
+  const GAUGE_START_DEG = 148;
+  const GAUGE_SWEEP_DEG = 116;
+  const GAUGE_LEN = 218.7; // 108 * (116 * PI / 180)
+  const MAX_GAUGE_KMH = 180; // Tuned for Voge 300DS (dramatic sweep across 40-145 km/h)
+  const SEG_COUNT = 28;
+  const SPORT_LED_COUNT = 24;
+  const SHIFT_LED_COUNT = 12;
   let lastGaugeUnit = null;
+  let speedSegNodes = [];
+  let sportLedNodes = [];
+  let shiftLedNodes = [];
 
   function gaugeAngleRad(ratio) {
     return ((GAUGE_START_DEG - ratio * GAUGE_SWEEP_DEG) * Math.PI) / 180;
   }
 
+  function segmentZoneClass(ratio) {
+    if (ratio >= 0.84) return 'zone-red';
+    if (ratio >= 0.68) return 'zone-amber';
+    if (ratio >= 0.44) return 'zone-green';
+    return 'zone-cyan';
+  }
+
+  function buildVogeSpeedCluster() {
+    // 1. 28-Segment Wide Sweeping Superbike LED Racing Arch
+    const segGroup = $('speedSegments');
+    if (segGroup && !speedSegNodes.length) {
+      let html = '';
+      const stepDeg = GAUGE_SWEEP_DEG / SEG_COUNT;
+      const gapDeg = 0.95;
+      for (let i = 0; i < SEG_COUNT; i++) {
+        const ratio = i / (SEG_COUNT - 1);
+        const a1 = ((GAUGE_START_DEG - i * stepDeg - gapDeg * 0.5) * Math.PI) / 180;
+        const a2 = ((GAUGE_START_DEG - (i + 1) * stepDeg + gapDeg * 0.5) * Math.PI) / 180;
+        const rIn = 100;
+        // Progressive superbike taper: thicker blocks toward redline
+        const rOut = 114.5 + (ratio > 0.65 ? (ratio - 0.65) * 11 : 0);
+        const x1 = (GAUGE_CX + rIn * Math.cos(a1)).toFixed(1);
+        const y1 = (GAUGE_CY - rIn * Math.sin(a1)).toFixed(1);
+        const x2 = (GAUGE_CX + rOut * Math.cos(a1)).toFixed(1);
+        const y2 = (GAUGE_CY - rOut * Math.sin(a1)).toFixed(1);
+        const x3 = (GAUGE_CX + rOut * Math.cos(a2)).toFixed(1);
+        const y3 = (GAUGE_CY - rOut * Math.sin(a2)).toFixed(1);
+        const x4 = (GAUGE_CX + rIn * Math.cos(a2)).toFixed(1);
+        const y4 = (GAUGE_CY - rIn * Math.sin(a2)).toFixed(1);
+        const zCls = segmentZoneClass(ratio);
+        html += `<polygon class="spd-seg ${zCls}" points="${x1},${y1} ${x2},${y2} ${x3},${y3} ${x4},${y4}" />`;
+      }
+      segGroup.innerHTML = html;
+      speedSegNodes = Array.from(segGroup.querySelectorAll('.spd-seg'));
+    }
+
+    // 2. 12-LED Top Shift / Limit Bar
+    const shiftBar = $('vogeShiftBar');
+    if (shiftBar && !shiftLedNodes.length) {
+      let html = '';
+      for (let i = 0; i < SHIFT_LED_COUNT; i++) {
+        const cls = i >= 9 ? 'led-red' : i >= 6 ? 'led-amber' : 'led-cyan';
+        html += `<span class="shift-led ${cls}"></span>`;
+      }
+      shiftBar.innerHTML = html;
+      shiftLedNodes = Array.from(shiftBar.querySelectorAll('.shift-led'));
+    }
+
+    // 3. 24-LED Horizontal Racing Speed Bar (for Sport layout)
+    const sportBar = $('sportSpeedBar');
+    if (sportBar && !sportLedNodes.length) {
+      let html = '';
+      for (let i = 0; i < SPORT_LED_COUNT; i++) {
+        const ratio = i / (SPORT_LED_COUNT - 1);
+        const zCls = segmentZoneClass(ratio);
+        html += `<span class="sled ${zCls}"></span>`;
+      }
+      sportBar.innerHTML = html;
+      sportLedNodes = Array.from(sportBar.querySelectorAll('.sled'));
+    }
+  }
+
   function renderSpeedGaugeTicks() {
+    buildVogeSpeedCluster();
     const group = $('speedGaugeTicks');
     if (!group || lastGaugeUnit === state.unit) return;
     lastGaugeUnit = state.unit;
+    const factor = state.unit === 'mph' ? 0.621371 : 1;
     let html = '';
-    for (let i = 0; i <= 20; i++) {
-      const ratio = i / 20;
+    // 6 major intervals (0, 30, 60, 90, 120, 150, 180 km/h) + minor ticks
+    for (let i = 0; i <= 18; i++) {
+      const ratio = i / 18;
       const rad = gaugeAngleRad(ratio);
-      const isMajor = i % 2 === 0;
-      const rIn = 96.5;
-      const rOut = isMajor ? 105.5 : 101.5;
+      const isMajor = i % 3 === 0;
+      const rIn = 119;
+      const rOut = isMajor ? 123.5 : 121.5;
       const x1 = (GAUGE_CX + rIn * Math.cos(rad)).toFixed(1);
       const y1 = (GAUGE_CY - rIn * Math.sin(rad)).toFixed(1);
       const x2 = (GAUGE_CX + rOut * Math.cos(rad)).toFixed(1);
       const y2 = (GAUGE_CY - rOut * Math.sin(rad)).toFixed(1);
       html += `<line class="${isMajor ? 'tick-major' : 'tick-minor'}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" />`;
+
+      if (isMajor) {
+        const rLbl = 131;
+        const lx = (GAUGE_CX + rLbl * Math.cos(rad)).toFixed(1);
+        const ly = (GAUGE_CY - rLbl * Math.sin(rad)).toFixed(1);
+        const spdNum = Math.round(ratio * MAX_GAUGE_KMH * factor);
+        html += `<text class="tick-lbl ${ratio >= 0.82 ? 'lbl-red' : ''}" x="${lx}" y="${ly}">${spdNum}</text>`;
+      }
     }
     group.innerHTML = html;
   }
@@ -1669,7 +1750,7 @@
           speedEl.textContent = String(shown);
         }
 
-        const ratio = Math.max(0, Math.min(1, state.displaySpeedKmh / 200));
+        const ratio = Math.max(0, Math.min(1, state.displaySpeedKmh / MAX_GAUGE_KMH));
         setSpeedArcVisual(ratio);
       }
 
@@ -1692,25 +1773,55 @@
 
   function setSpeedArcVisual(ratio) {
     const clamped = Math.max(0, Math.min(1, ratio));
-    const offsetStr = (GAUGE_LEN * (1 - clamped)).toFixed(1);
-    const arc = $('speedArcFill');
-    if (arc) arc.style.strokeDashoffset = offsetStr;
-    const glow = $('speedArcGlow');
-    if (glow) glow.style.strokeDashoffset = offsetStr;
-    const dot = $('speedArcDot');
-    if (dot) {
+    const litSegs = clamped <= 0.005 ? 0 : Math.min(SEG_COUNT, Math.ceil(clamped * SEG_COUNT));
+    for (let i = 0; i < speedSegNodes.length; i++) {
+      speedSegNodes[i].classList.toggle('lit', i < litSegs);
+      speedSegNodes[i].classList.toggle('tip', i === litSegs - 1);
+    }
+
+    // Sport layout horizontal LED bar
+    const litSport = clamped <= 0.005 ? 0 : Math.min(SPORT_LED_COUNT, Math.ceil(clamped * SPORT_LED_COUNT));
+    for (let i = 0; i < sportLedNodes.length; i++) {
+      sportLedNodes[i].classList.toggle('lit', i < litSport);
+    }
+
+    // 12-LED Shift / Limit Bar along top edge of cluster
+    const limitRatio = state.needleSweeping
+      ? clamped
+      : state.speedLimit > 0
+      ? Math.max(0, (state.displaySpeedKmh / state.speedLimit - 0.55) / 0.48)
+      : 0;
+    const litShift = Math.min(SHIFT_LED_COUNT, Math.max(0, Math.round(limitRatio * SHIFT_LED_COUNT)));
+    const overLim = !state.needleSweeping && state.displaySpeedKmh > state.speedLimit;
+    for (let i = 0; i < shiftLedNodes.length; i++) {
+      shiftLedNodes[i].classList.toggle('lit', overLim || i < litShift);
+    }
+    $('vogeShiftBar')?.classList.toggle('over-limit', overLim);
+
+    // Sharp inward-pointing racing pointer triangle
+    const ptr = $('speedNeedlePtr');
+    if (ptr) {
       const rad = gaugeAngleRad(clamped);
-      dot.setAttribute('cx', (GAUGE_CX + GAUGE_R * Math.cos(rad)).toFixed(1));
-      dot.setAttribute('cy', (GAUGE_CY - GAUGE_R * Math.sin(rad)).toFixed(1));
+      const rTip = 94;
+      const rBase = 101;
+      const spread = 0.032;
+      const tx = (GAUGE_CX + rTip * Math.cos(rad)).toFixed(1);
+      const ty = (GAUGE_CY - rTip * Math.sin(rad)).toFixed(1);
+      const b1x = (GAUGE_CX + rBase * Math.cos(rad - spread)).toFixed(1);
+      const b1y = (GAUGE_CY - rBase * Math.sin(rad - spread)).toFixed(1);
+      const b2x = (GAUGE_CX + rBase * Math.cos(rad + spread)).toFixed(1);
+      const b2y = (GAUGE_CY - rBase * Math.sin(rad + spread)).toFixed(1);
+      ptr.setAttribute('points', `${tx},${ty} ${b1x},${b1y} ${b2x},${b2y}`);
     }
   }
 
-  // #24 Superbike Ignition Needle Sweep (0 -> 200 -> 0 in 720ms)
+  // #24 Superbike Ignition Needle Sweep (0 -> 180 -> 0 in 760ms)
   function runNeedleSweep() {
+    buildVogeSpeedCluster();
     if (state.reducedMotion) return;
     state.needleSweeping = true;
     const start = performance.now();
-    const dur = 720;
+    const dur = 760;
     const step = (now) => {
       const t = Math.min(1, (now - start) / dur);
       const wave = Math.sin(t * Math.PI); // 0 -> 1 -> 0 smoothly
@@ -1719,7 +1830,7 @@
         requestAnimationFrame(step);
       } else {
         state.needleSweeping = false;
-        setSpeedArcVisual(Math.min(1, state.displaySpeedKmh / 200));
+        setSpeedArcVisual(Math.min(1, state.displaySpeedKmh / MAX_GAUGE_KMH));
       }
     };
     requestAnimationFrame(step);
@@ -1731,14 +1842,14 @@
     const limEl = $('speedLimitVal');
     if (limEl) limEl.textContent = String(Math.round(state.speedLimit * factor));
 
-    const ratio = Math.max(0.05, Math.min(0.98, state.speedLimit / 200));
+    const ratio = Math.max(0.05, Math.min(0.98, state.speedLimit / MAX_GAUGE_KMH));
     const tick = $('speedLimitTick');
     if (tick) {
       const rad = gaugeAngleRad(ratio);
-      const x1 = GAUGE_CX + 78 * Math.cos(rad);
-      const y1 = GAUGE_CY - 78 * Math.sin(rad);
-      const x2 = GAUGE_CX + 98 * Math.cos(rad);
-      const y2 = GAUGE_CY - 98 * Math.sin(rad);
+      const x1 = GAUGE_CX + 96 * Math.cos(rad);
+      const y1 = GAUGE_CY - 96 * Math.sin(rad);
+      const x2 = GAUGE_CX + 118 * Math.cos(rad);
+      const y2 = GAUGE_CY - 118 * Math.sin(rad);
       tick.setAttribute('x1', x1.toFixed(1));
       tick.setAttribute('y1', y1.toFixed(1));
       tick.setAttribute('x2', x2.toFixed(1));
@@ -3591,22 +3702,62 @@
     );
   }
 
-  // #27 Native Android Media Playback Controls
+  // #27 Native Android Media Playback Controls (Play icon while playing, Pause icon when paused)
+  const MEDIA_PLAY_SVG = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+  const MEDIA_PAUSE_SVG = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>';
+
+  function renderMediaPlayButton() {
+    const btn = $('btnMediaPlay');
+    if (!btn) return;
+    btn.innerHTML = state.mediaPlaying ? MEDIA_PLAY_SVG : MEDIA_PAUSE_SVG;
+    btn.classList.toggle('is-playing', state.mediaPlaying);
+    btn.classList.toggle('is-paused', !state.mediaPlaying);
+    btn.setAttribute('aria-label', state.mediaPlaying ? 'Reproduciendo · Tocá para pausar' : 'En pausa · Tocá para reproducir');
+    btn.title = state.mediaPlaying ? 'Reproduciendo (tocá para pausar)' : 'En pausa (tocá para reproducir)';
+  }
+
+  function syncNativeMediaState() {
+    if (window.AndroidCockpit && typeof window.AndroidCockpit.isMusicPlaying === 'function') {
+      try {
+        state.mediaPlaying = Boolean(window.AndroidCockpit.isMusicPlaying());
+        renderMediaPlayButton();
+      } catch (_) {}
+    } else {
+      renderMediaPlayButton();
+    }
+  }
+
+  window.__onNativeMediaState = (playing) => {
+    state.mediaPlaying = Boolean(playing);
+    renderMediaPlayButton();
+  };
+
   function syncMediaPillVisibility() {
     $('mediaControlPill')?.classList.toggle('hidden', !state.mediaBarEnabled);
+    renderMediaPlayButton();
   }
 
   function dispatchMedia(action) {
     triggerHaptic('tap');
+    if (action === 'play_pause') {
+      state.mediaPlaying = !state.mediaPlaying;
+      renderMediaPlayButton();
+    } else if (action === 'next' || action === 'prev') {
+      state.mediaPlaying = true;
+      renderMediaPlayButton();
+    }
     if (window.AndroidCockpit && typeof window.AndroidCockpit.mediaCommand === 'function') {
       window.AndroidCockpit.mediaCommand(action);
     }
-    const mapLabel = {
-      prev: 'Pista anterior',
-      play_pause: 'Reproducir / Pausar',
-      next: 'Siguiente pista'
-    };
-    showFeedback('Música', mapLabel[action] || 'Comando enviado', 'default', 'music');
+    const label =
+      action === 'prev'
+        ? 'Pista anterior'
+        : action === 'next'
+        ? 'Siguiente pista'
+        : state.mediaPlaying
+        ? 'Reproduciendo'
+        : 'En pausa';
+    showFeedback('Música', label, 'default', 'music');
   }
 
   // ---------------- SETTINGS SHEET OPEN / CLOSE ----------------
@@ -3908,7 +4059,7 @@
       state.maxLeanRight = 0;
       localStorage.setItem(STORAGE_KEYS.LEAN_ZERO, String(state.leanZero));
       const peakEl = $('leanPeakTag');
-      if (peakEl) peakEl.textContent = '0° I · 0° D';
+      if (peakEl) peakEl.textContent = '0°I·0°D';
       renderLeanVisual(0);
       triggerHaptic('confirm');
       showFeedback('Inclinómetro a 0°', 'Picos Izq / Der reiniciados', 'ok', 'check');
@@ -4111,8 +4262,8 @@
         state.headingMode = pendingHeadingMode;
         if (state.headingMode === 'gps') state.headingSource = 'GPS';
         state.speedLimit = Number($('speedLimitInput').value || 110);
-        state.fuelRangeKm = Number($('fuelRangeInput').value || 260);
-        if ($('tankLitersInput')) state.tankLiters = Number($('tankLitersInput').value || 12);
+        state.fuelRangeKm = Number($('fuelRangeInput').value || 360);
+        if ($('tankLitersInput')) state.tankLiters = Number($('tankLitersInput').value || 16);
         state.odoKm = Number($('odoInput').value || 0);
         state.autoRideMode = $('autoRideToggle').checked;
         if ($('autoThemeToggle')) state.autoTheme = $('autoThemeToggle').checked;
@@ -4156,7 +4307,10 @@
 
     document.addEventListener('pointerdown', requestWakeLockSilent, { once: true });
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) requestWakeLockSilent();
+      if (!document.hidden) {
+        requestWakeLockSilent();
+        syncNativeMediaState();
+      }
     });
   }
 
@@ -4170,7 +4324,15 @@
     startSmoothTelemetryLoop();
     renderTelemetry();
 
-    // #24 Superbike TFT Ignition Needle Sweep (0 -> 200 -> 0)
+    // Sync real Android music active state (Play when playing, Pause when paused)
+    syncNativeMediaState();
+    if (window.AndroidCockpit && typeof window.AndroidCockpit.isMusicPlaying === 'function') {
+      setInterval(() => {
+        if (!document.hidden) syncNativeMediaState();
+      }, 3000);
+    }
+
+    // #24 Superbike TFT Ignition Needle Sweep (0 -> 180 -> 0)
     runNeedleSweep();
 
     // #6 Restore cached active route if offline / returning to trip

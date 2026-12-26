@@ -3307,6 +3307,306 @@ body.stopped-mode .media-pill {
   color: var(--accent);
 }
 
+/* ==========================================================================
+   V21: VOGE 300DS SUPER-SPORT TFT CLUSTER + PLAY/PAUSE STATE + SINGLE-LINE LEAN
+   ========================================================================== */
+
+/* Single-line guaranteed Lean Peaks (0°I·0°D never wraps) */
+.card-lean .card-head {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.card-lean .micro-lbl {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: 0.04em;
+}
+.cal-tag {
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-size: 0.62rem;
+  padding: 1px 6px;
+  letter-spacing: 0.01em;
+}
+
+/* Media Play vs Pause visual states */
+.media-btn.media-play.is-playing {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.25);
+}
+.media-btn.media-play.is-paused {
+  background: rgba(255, 170, 29, 0.2);
+  color: var(--warn);
+  box-shadow: none;
+}
+body.theme-rednight .media-btn.media-play.is-playing {
+  box-shadow: 0 0 10px rgba(255, 59, 48, 0.35);
+}
+
+/* Voge 300DS Carbon Racing Surface */
+.voge-sport-cluster {
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.018) 0px,
+      rgba(255, 255, 255, 0.018) 2px,
+      transparent 2px,
+      transparent 6px
+    ),
+    radial-gradient(ellipse 90% 70% at 50% 42%, rgba(0, 229, 255, 0.08), transparent 72%),
+    var(--surface-grad) !important;
+  position: relative;
+  overflow: hidden;
+}
+body.theme-day .voge-sport-cluster {
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(15, 23, 42, 0.024) 0px,
+      rgba(15, 23, 42, 0.024) 2px,
+      transparent 2px,
+      transparent 6px
+    ),
+    radial-gradient(ellipse 90% 70% at 50% 42%, rgba(0, 102, 255, 0.06), transparent 72%),
+    var(--surface-grad) !important;
+}
+body.theme-rednight .voge-sport-cluster {
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 59, 48, 0.03) 0px,
+      rgba(255, 59, 48, 0.03) 2px,
+      transparent 2px,
+      transparent 6px
+    ),
+    radial-gradient(ellipse 90% 70% at 50% 42%, rgba(255, 59, 48, 0.1), transparent 72%),
+    var(--surface-grad) !important;
+}
+
+/* 12-LED Shift / Speed-Limit Bar along top of Voge 300DS cluster */
+.voge-shift-bar {
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 4px;
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 3px;
+  pointer-events: none;
+  z-index: 3;
+}
+.shift-led {
+  height: 100%;
+  border-radius: 0 0 3px 3px;
+  background: rgba(255, 255, 255, 0.09);
+  transition: background-color 0.09s linear, box-shadow 0.09s linear;
+}
+body.theme-day .shift-led {
+  background: rgba(15, 23, 42, 0.12);
+}
+.shift-led.led-cyan.lit {
+  background: #00e5ff;
+  box-shadow: 0 2px 8px rgba(0, 229, 255, 0.85);
+}
+.shift-led.led-amber.lit {
+  background: #ffaa1d;
+  box-shadow: 0 2px 8px rgba(255, 170, 29, 0.85);
+}
+.shift-led.led-red.lit {
+  background: #ff2a3c;
+  box-shadow: 0 2px 10px rgba(255, 42, 60, 0.95);
+}
+.voge-shift-bar.over-limit .shift-led.lit {
+  background: #ff2a3c;
+  box-shadow: 0 2px 12px rgba(255, 42, 60, 0.98);
+  animation: vogeShiftFlash 0.34s ease-in-out infinite alternate;
+}
+@keyframes vogeShiftFlash {
+  from { opacity: 1; }
+  to { opacity: 0.32; }
+}
+
+/* Crisp Voge 300DS Motorsport Badge */
+.voge-model-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: linear-gradient(135deg, rgba(255, 42, 60, 0.22), rgba(0, 229, 255, 0.16));
+  border: 1px solid rgba(255, 42, 60, 0.55);
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  font-weight: 700;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  line-height: 1.25;
+}
+body.theme-day .voge-model-badge {
+  background: linear-gradient(135deg, #dc2626, #991b1b);
+  border-color: #7f1d1d;
+  color: #ffffff;
+}
+body[data-layout="mapfull"] .voge-model-badge {
+  display: none !important;
+}
+
+/* 28-Segment Progressive LED Racing Arch (full-width superbike aspect) */
+.voge-arc {
+  width: 100%;
+  max-width: 248px;
+  height: auto;
+  max-height: 100%;
+}
+.arc-inner-ring {
+  fill: none;
+  stroke: var(--divider);
+  stroke-width: 1.1;
+  stroke-dasharray: 3 4;
+  opacity: 0.65;
+}
+.spd-seg {
+  fill: rgba(255, 255, 255, 0.11);
+  stroke: rgba(0, 0, 0, 0.35);
+  stroke-width: 0.4;
+  transition: fill 0.06s linear, opacity 0.06s linear;
+}
+body.theme-day .spd-seg {
+  fill: rgba(15, 23, 42, 0.14);
+  stroke: rgba(255, 255, 255, 0.45);
+}
+.spd-seg.zone-red {
+  fill: rgba(255, 42, 60, 0.22);
+}
+body.theme-day .spd-seg.zone-red {
+  fill: rgba(220, 38, 38, 0.25);
+}
+
+.spd-seg.zone-cyan.lit {
+  fill: #00e5ff;
+  filter: drop-shadow(0 0 4px rgba(0, 229, 255, 0.72));
+}
+.spd-seg.zone-green.lit {
+  fill: #32e262;
+  filter: drop-shadow(0 0 4px rgba(50, 226, 98, 0.72));
+}
+.spd-seg.zone-amber.lit {
+  fill: #ffaa1d;
+  filter: drop-shadow(0 0 5px rgba(255, 170, 29, 0.78));
+}
+.spd-seg.zone-red.lit {
+  fill: #ff2a3c;
+  filter: drop-shadow(0 0 6px rgba(255, 42, 60, 0.88));
+}
+.spd-seg.lit.tip {
+  fill: #ffffff;
+  filter: drop-shadow(0 0 7px #ffffff);
+}
+body.theme-day .spd-seg.zone-cyan.lit { fill: #0066ff; filter: none; }
+body.theme-day .spd-seg.zone-green.lit { fill: #0d9f3a; filter: none; }
+body.theme-day .spd-seg.zone-amber.lit { fill: #d97706; filter: none; }
+body.theme-day .spd-seg.zone-red.lit { fill: #dc2626; filter: none; }
+body.theme-day .spd-seg.lit.tip { fill: #000000; filter: none; }
+
+body.theme-rednight .spd-seg.zone-cyan.lit,
+body.theme-rednight .spd-seg.zone-green.lit { fill: #ef4444; filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.65)); }
+body.theme-rednight .spd-seg.zone-amber.lit,
+body.theme-rednight .spd-seg.zone-red.lit { fill: #ff2a3c; filter: drop-shadow(0 0 6px rgba(255, 42, 60, 0.85)); }
+
+.arc-ticks-group .tick-lbl {
+  font-size: 9px;
+  font-weight: 700;
+  font-style: italic;
+  fill: var(--text-secondary);
+}
+.arc-ticks-group .tick-lbl.lbl-red {
+  fill: var(--danger);
+}
+.arc-needle-ptr {
+  fill: #ffffff;
+  stroke: var(--accent);
+  stroke-width: 1.2;
+  filter: drop-shadow(0 0 5px var(--accent));
+}
+body.theme-day .arc-needle-ptr {
+  fill: #0f172a;
+  stroke: #ffffff;
+  filter: none;
+}
+
+/* Aggressive Italicized Motorsport Speed Readout tucked inside wide arch */
+.voge-sport-cluster .speed-center {
+  top: 56%;
+  transform: translate(-50%, -46%);
+}
+.voge-sport-cluster .speed-num {
+  font-size: 2.85rem;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 0.82;
+  letter-spacing: -0.04em;
+  transform: skewX(-6deg);
+  text-shadow: 0 3px 22px rgba(0, 229, 255, 0.28);
+}
+body.theme-day .voge-sport-cluster .speed-num {
+  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.8);
+}
+body.theme-rednight .voge-sport-cluster .speed-num {
+  text-shadow: 0 3px 20px rgba(255, 42, 60, 0.35);
+}
+.voge-sport-cluster .speed-unit {
+  font-size: 0.56rem;
+  font-style: italic;
+  letter-spacing: 0.14em;
+  margin-top: 2px;
+  padding: 0 6px;
+  border: 1px solid var(--divider);
+}
+
+/* Angular Chamfered Racing Flank Chips */
+.voge-sport-cluster .speed-flank-chip {
+  border-radius: 8px;
+  border-width: 1.5px;
+}
+.voge-sport-cluster .speed-flank-chip.left {
+  border-left: 3px solid var(--danger);
+}
+.voge-sport-cluster .speed-flank-chip.right {
+  border-right: 3px solid var(--accent);
+}
+
+/* 24-LED Horizontal Racing Bar (shown in Sport layout) */
+.sport-led-bar {
+  display: none;
+  grid-template-columns: repeat(24, 1fr);
+  gap: 2.5px;
+  height: 9px;
+  padding: 0 2px;
+  margin-top: 2px;
+}
+body[data-layout="sport"] .sport-led-bar {
+  display: grid;
+}
+.sport-led-bar .sled {
+  height: 100%;
+  border-radius: 2px;
+  transform: skewX(-16deg);
+  background: rgba(255, 255, 255, 0.09);
+  transition: background-color 0.06s linear;
+}
+body.theme-day .sport-led-bar .sled {
+  background: rgba(15, 23, 42, 0.12);
+}
+.sport-led-bar .sled.zone-red { background: rgba(255, 42, 60, 0.18); }
+.sport-led-bar .sled.zone-cyan.lit { background: #00e5ff; box-shadow: 0 0 6px rgba(0, 229, 255, 0.75); }
+.sport-led-bar .sled.zone-green.lit { background: #32e262; box-shadow: 0 0 6px rgba(50, 226, 98, 0.75); }
+.sport-led-bar .sled.zone-amber.lit { background: #ffaa1d; box-shadow: 0 0 6px rgba(255, 170, 29, 0.8); }
+.sport-led-bar .sled.zone-red.lit { background: #ff2a3c; box-shadow: 0 0 8px rgba(255, 42, 60, 0.9); }
+
 /* REDUCED MOTION SUPPORT (glass-kit "Does it reduce motion?") */
 body.reduced-motion *,
 body.reduced-motion *::before,
