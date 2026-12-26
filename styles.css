@@ -3611,6 +3611,300 @@ body.theme-day .sport-led-bar .sled {
 .sport-led-bar .sled.zone-amber.lit { background: #ffaa1d; box-shadow: 0 0 6px rgba(255, 170, 29, 0.8); }
 .sport-led-bar .sled.zone-red.lit { background: #ff2a3c; box-shadow: 0 0 8px rgba(255, 42, 60, 0.9); }
 
+/* ==========================================================================
+   V23: BEELINE MOTO II OLED DIAL + ELEVATION + THERMAL ECO + OFFLINE + SUMMARY
+   ========================================================================== */
+
+/* #2 Thermal Battery Badge in Dynamic Island */
+.cap-therm {
+  font-family: var(--font-display);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+.cap-therm.therm-warm {
+  color: var(--warn);
+}
+.cap-therm.therm-hot {
+  color: var(--danger);
+  font-weight: 800;
+}
+
+/* #2 Anti-Heat Eco Mode (drops heavy blurs/glows/shadows when >= 42°C) */
+body.eco-thermal .glass-surface,
+body.eco-thermal .tft-card,
+body.eco-thermal .dynamic-island {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+body.eco-thermal .spd-seg.lit,
+body.eco-thermal .arc-needle-ptr,
+body.eco-thermal .peripheral-aura {
+  filter: none !important;
+  animation: none !important;
+}
+
+/* #8 Mountain Pass / Total Night Optical Map Dimmer */
+.map-dim-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: #000000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+/* AUTHENTIC BEELINE MOTO II CIRCULAR OLED INSTRUMENT */
+body.beeline-active #dynamicIsland {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+.beeline-overlay.beeline2-mode {
+  z-index: 24;
+  background: #000000;
+  padding: 16px 18px;
+  justify-content: center;
+  align-items: center;
+}
+.bl2-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  width: 100%;
+  max-width: 416px;
+}
+.bl2-dial {
+  position: relative;
+  width: 256px;
+  height: 256px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, #111318 0%, #050507 68%, #000000 100%);
+  box-shadow:
+    0 0 0 2.5px rgba(255, 255, 255, 0.24),
+    0 0 0 6px rgba(255, 255, 255, 0.04),
+    0 18px 44px rgba(0, 0, 0, 0.9);
+  overflow: hidden;
+}
+.bl2-ring-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+.bl2-outer-bezel {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.12);
+  stroke-width: 1.5;
+}
+.bl2-dots-ring {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.24);
+  stroke-width: 2.2;
+  stroke-dasharray: 1.6 8.45;
+  stroke-linecap: round;
+}
+.bl2-progress-arc {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-dasharray: 603.2;
+  stroke-dashoffset: 603.2;
+  transition: stroke-dashoffset 0.22s linear;
+}
+.bl2-orbit-dot {
+  fill: #ff5a1f;
+  stroke: #ffffff;
+  stroke-width: 1.6;
+  filter: drop-shadow(0 0 6px rgba(255, 90, 31, 0.95));
+}
+.bl2-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+.bl2-readout {
+  position: absolute;
+  left: 56px;
+  right: 56px;
+  bottom: 36px;
+  z-index: 3;
+  text-align: center;
+  pointer-events: none;
+}
+.beeline2-mode .beeline-dist {
+  font-family: var(--font-display);
+  font-size: 1.56rem;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
+}
+.beeline2-mode .beeline-dest {
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: #a1a1aa;
+  margin-top: 3px;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bl2-controls-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 104px;
+}
+.bl2-meta-strip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.bl2-meta-strip b {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  color: #ffffff;
+  line-height: 1.1;
+}
+.bl2-meta-strip span {
+  font-size: 0.68rem;
+  color: #a1a1aa;
+  font-weight: 600;
+  margin-top: 3px;
+}
+.bl2-pill-btn {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.bl2-pill-btn:active { transform: scale(0.94); }
+.bl2-pill-btn.active {
+  background: rgba(255, 90, 31, 0.24);
+  border-color: #ff5a1f;
+  color: #ffb38a;
+}
+.bl2-pill-btn.bl2-exit {
+  border-color: rgba(0, 229, 255, 0.45);
+  color: #00e5ff;
+}
+@media (max-height: 430px) and (orientation: landscape) {
+  .beeline-overlay.beeline2-mode { padding: 14px 16px; }
+  .bl2-dial { width: 248px; height: 248px; }
+  .beeline2-mode .beeline-dist { font-size: 1.52rem; }
+  .bl2-readout { bottom: 35px; left: 54px; right: 54px; }
+}
+
+/* #16 Route Elevation Profile Sparkline inside Route Footer */
+.route-elev-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+.route-elev-svg {
+  width: 118px;
+  height: 22px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--divider);
+  flex-shrink: 0;
+}
+.route-elev-meta {
+  font-family: var(--font-display);
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* #1 Offline Maps Manager inside Settings */
+.offline-box {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--divider);
+  margin-bottom: 10px;
+}
+.offline-progress-wrap {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  margin: 6px 0 8px;
+}
+.offline-progress-bar {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--accent), var(--ok));
+  transition: width 0.2s linear;
+}
+.offline-btn-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 7px;
+}
+.btn-sm {
+  height: 32px !important;
+  padding: 0 10px !important;
+  font-size: 0.72rem !important;
+  flex: 1;
+}
+
+/* #13 Post-Trip Summary Grid Modal */
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.summary-tile {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--divider);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.summary-tile b {
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  color: var(--text);
+}
+
+/* Compact 5-button action dock fit on 802x360 */
+.action-dock .q-icon-btn {
+  flex: 0 0 34px;
+  padding: 0;
+}
+
+/* Auto Speed Limit indicator on LÍM flank chip */
+.speed-flank-chip.auto-limit .sf-lbl::after {
+  content: '·A';
+  color: var(--ok);
+}
+
 /* REDUCED MOTION SUPPORT (glass-kit "Does it reduce motion?") */
 body.reduced-motion *,
 body.reduced-motion *::before,

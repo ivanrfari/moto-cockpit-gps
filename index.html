@@ -14,10 +14,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="./styles.css?v=22" />
+  <link rel="stylesheet" href="./styles.css?v=23" />
 </head>
 <body class="theme-night" data-accent="cyan" data-layout="balanced">
-  <!-- MOTOCOCKPIT PRO TFT v22 — VOGE 300DS GRAY EDITION (60FPS FLUID MAP) -->
+  <!-- MOTOCOCKPIT PRO TFT v23 — BEELINE II & THERMAL/OFFLINE PRO EDITION -->
   <div id="peripheralAura" class="peripheral-aura" aria-hidden="true"></div>
 
   <!-- RAIN TOUCH LOCK OVERLAY (#20) -->
@@ -45,6 +45,7 @@
           <span id="clockDisplay" class="cap-clock">--:--</span>
           <span id="sunsetDisplay" class="cap-sun hidden" title="Luz solar restante">☀ --</span>
           <span id="batteryDisplay" class="cap-bat">--%</span>
+          <span id="thermalBadge" class="cap-therm hidden" title="Temperatura del dispositivo">🌡 --°</span>
           <span id="islandAlertChip" class="island-alert-chip hidden"></span>
         </div>
 
@@ -129,21 +130,41 @@
         <div id="searchResultsPanel" class="search-results-panel glass-surface hidden" role="listbox" aria-label="Resultados de búsqueda"></div>
       </div>
 
-      <!-- MapLibre OpenStreetMap Canvas -->
+      <!-- MapLibre OpenStreetMap Canvas + Mountain/Night Dimmer (#8) -->
       <div id="mapContainer" class="map-container"></div>
+      <div id="mapDimOverlay" class="map-dim-overlay" aria-hidden="true"></div>
 
-      <!-- BEELINE OFFLINE COMPASS ARROW OVERLAY (#6) -->
-      <div id="beelineOverlay" class="beeline-overlay hidden" role="region" aria-label="Modo Flecha Offline">
-        <div class="beeline-ring">
-          <svg id="beelineArrowSvg" class="beeline-arrow-svg" viewBox="0 0 120 120">
-            <polygon points="60,12 96,102 60,82 24,102" fill="var(--accent)" stroke="#000" stroke-width="4" stroke-linejoin="round"/>
-          </svg>
+      <!-- BEELINE MOTO II CIRCULAR OLED NAVIGATION INSTRUMENT (Schematic Route + Compass) -->
+      <div id="beelineOverlay" class="beeline-overlay beeline2-mode hidden" role="region" aria-label="Modo Beeline Moto II">
+        <div class="bl2-stage">
+          <div class="bl2-dial">
+            <!-- Outer Beeline II dotted bezel, progress arc & rotating orange waypoint dot -->
+            <svg class="bl2-ring-svg" viewBox="0 0 220 220" aria-hidden="true">
+              <circle cx="110" cy="110" r="103" class="bl2-outer-bezel" />
+              <circle cx="110" cy="110" r="96" class="bl2-dots-ring" />
+              <circle id="bl2ProgressArc" cx="110" cy="110" r="96" class="bl2-progress-arc" transform="rotate(-90 110 110)" />
+              <g id="bl2OrbitGroup" transform="rotate(0 110 110)">
+                <circle cx="110" cy="14" r="5.5" class="bl2-orbit-dot" />
+              </g>
+            </svg>
+            <!-- Center Schematic Junction / Compass Canvas -->
+            <canvas id="beeline2Canvas" class="bl2-canvas" width="220" height="220"></canvas>
+            <!-- Giant Clean Beeline II Distance & Road Readout -->
+            <div class="bl2-readout">
+              <div id="beelineDist" class="beeline-dist">-- m</div>
+              <div id="beelineDest" class="beeline-dest">Seguí recto</div>
+            </div>
+          </div>
+
+          <div class="bl2-controls-col">
+            <div id="bl2MetaStrip" class="bl2-meta-strip">
+              <b id="bl2Eta">--:--</b>
+              <span id="bl2Rem">-- min · -- km</span>
+            </div>
+            <button id="btnBeelineSubmode" class="bl2-pill-btn" type="button" title="Alternar Vista Ruta esquemática / Brújula">Ruta</button>
+            <button id="btnExitBeeline" class="bl2-pill-btn bl2-exit" type="button">Mapa</button>
+          </div>
         </div>
-        <div class="beeline-meta">
-          <div id="beelineDist" class="beeline-dist">-- km</div>
-          <div id="beelineDest" class="beeline-dest">Rumbo directo al destino</div>
-        </div>
-        <button id="btnExitBeeline" class="btn-glass-secondary beeline-exit" type="button">Volver al mapa</button>
       </div>
 
       <!-- Animated Wind Streamlines Overlay -->
@@ -236,7 +257,7 @@
         </button>
       </div>
 
-      <!-- Route Preview Footer Pill (Alternative Routes + Dest Weather/Night Alerts + Iniciar 3D) -->
+      <!-- Route Preview Footer Pill (Alternative Routes + Elevation Profile + Offline Download + Iniciar 3D) -->
       <div id="routeFooter" class="route-footer glass-surface hidden">
         <div class="route-footer-left">
           <div class="route-footer-stats">
@@ -247,8 +268,16 @@
           </div>
           <div id="routeAltRow" class="route-alt-row hidden"></div>
           <div id="routeMetaAlerts" class="route-meta-alerts hidden"></div>
+          <!-- #16 Route Elevation Profile Sparkline -->
+          <div id="routeElevWrap" class="route-elev-wrap hidden">
+            <svg id="routeElevSvg" class="route-elev-svg" viewBox="0 0 180 24" preserveAspectRatio="none"></svg>
+            <span id="routeElevMeta" class="route-elev-meta">▲ -- m</span>
+          </div>
         </div>
         <div class="route-footer-btns">
+          <button id="btnDownloadRouteOffline" class="btn-native-maps" type="button" title="Guardar mapa offline de esta ruta" aria-label="Guardar ruta offline">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          </button>
           <button id="btnStartNav" class="btn-start-nav" type="button">Iniciar 3D</button>
           <button id="btnOpenNativeMaps" class="btn-native-maps" type="button" title="Abrir destino en navegador externo" aria-label="Abrir destino en navegador externo">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M7 7h10v10"/></svg>
@@ -283,8 +312,11 @@
         <button id="btnWindOverlay" class="map-fab glass-surface active hide-riding" type="button" title="Capa de viento" aria-label="Capa de viento">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/></svg>
         </button>
-        <button id="btnRadars" class="map-fab glass-surface active hide-riding" type="button" title="Radares y cámaras de velocidad (OSM)" aria-label="Radares de velocidad">
+        <button id="btnRadars" class="map-fab glass-surface active hide-riding" type="button" title="Radares, peajes, vías, lomos y ripio (OSM)" aria-label="Alertas viales OSM">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        </button>
+        <button id="btnMapDim" class="map-fab glass-surface hide-riding" type="button" title="Atenuar mapa (Paso de Montaña / Noche Total)" aria-label="Atenuar mapa">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
         </button>
         <button id="btnMapType" class="map-fab glass-surface hide-riding" type="button" title="Satélite" aria-label="Vista satélite">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
@@ -450,11 +482,14 @@
         </div>
       </div>
 
-      <!-- CLEAN GLOVE-FRIENDLY ACTION DOCK (Theme · Rain Lock · SOS · Settings) -->
+      <!-- CLEAN GLOVE-FRIENDLY ACTION DOCK (Theme · Brightness · Rain Lock · SOS · Settings) -->
       <div class="tft-card action-dock">
         <button id="btnTheme" class="q-btn" type="button" title="Cambiar Noche / Día / Visión Nocturna" aria-label="Cambiar tema">
           <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           <span id="themeLabel">Día</span>
+        </button>
+        <button id="btnBrightness" class="q-btn q-icon-btn" type="button" title="Brillo rápido de pantalla (Auto / 100% / 60% / 25%)" aria-label="Control de brillo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>
         </button>
         <button id="btnRainLock" class="q-btn q-icon-btn" type="button" title="Bloqueo táctil Modo Lluvia" aria-label="Activar Modo Lluvia">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
@@ -470,6 +505,35 @@
       </div>
     </section>
   </main>
+
+  <!-- POST-TRIP SUMMARY MODAL (#13) -->
+  <div id="tripSummaryModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="tripSummaryTitle" aria-hidden="true">
+    <div class="modal-card modal-card-sm glass-surface">
+      <div class="modal-head">
+        <div>
+          <h2 id="tripSummaryTitle">Resumen del viaje</h2>
+          <p id="tripSummarySub" class="modal-subtitle">Voge 300DS · Telemetría registrada</p>
+        </div>
+        <button id="btnCloseTripSummary" class="q-btn modal-close-btn" type="button" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="summary-grid">
+          <div class="summary-tile"><span class="micro-lbl">DISTANCIA</span><b id="sumDist">0.0 km</b></div>
+          <div class="summary-tile"><span class="micro-lbl">EN MARCHA</span><b id="sumTime">00:00</b></div>
+          <div class="summary-tile"><span class="micro-lbl">VEL. MÁX</span><b id="sumMaxSpd">0 km/h</b></div>
+          <div class="summary-tile"><span class="micro-lbl">PROMEDIO</span><b id="sumAvgSpd">0 km/h</b></div>
+          <div class="summary-tile"><span class="micro-lbl">INCLINACIÓN</span><b id="sumLean">0°I · 0°D</b></div>
+          <div class="summary-tile"><span class="micro-lbl">FRENADA / ACEL</span><b id="sumG">0.0G / 0.0G</b></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="btnSumResetTrip" class="btn-glass-secondary" type="button">Reiniciar Trip A</button>
+        <button id="btnSumOk" class="btn-primary" type="button">Listo</button>
+      </div>
+    </div>
+  </div>
 
   <!-- REFUEL AUTO-CALIBRATION MODAL (#29) -->
   <div id="refuelModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="refuelTitle" aria-hidden="true">
@@ -508,8 +572,8 @@
     <div class="modal-card glass-surface">
       <div class="modal-head">
         <div>
-          <h2 id="settingsTitle">MotoCockpit Pro v21 · 300DS</h2>
-          <p class="modal-subtitle">Tablero Voge 300DS, alertas OSM y Liquid Glass</p>
+          <h2 id="settingsTitle">MotoCockpit Pro v23 · 300DS</h2>
+          <p class="modal-subtitle">Beeline II, Mapas Offline, Anti-Calor y Alertas OSM</p>
         </div>
         <button id="btnCloseSettings" class="q-btn modal-close-btn" type="button" aria-label="Cerrar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
@@ -520,18 +584,62 @@
         <div class="osm-provider-banner">
           <div class="osm-banner-dot" aria-hidden="true"></div>
           <div class="osm-banner-copy">
-            <strong>OpenStreetMap + MapLibre 3D</strong>
-            <small>100% gratuito · Sin API Keys · Radares, peajes y pasos a nivel OSM</small>
+            <strong>OpenStreetMap + MapLibre + Beeline II</strong>
+            <small>100% gratuito · Caché Offline · Servicio GPS en 2º plano</small>
+          </div>
+        </div>
+
+        <!-- #1 OFFLINE MAPS MANAGER -->
+        <div class="setting-section offline-box">
+          <div class="slider-head">
+            <span class="setting-lbl">Mapas Offline (ahorra 4G y baja calor)</span>
+            <span id="offlineCacheStats" class="slider-val">0 tiles · 0.0 MB</span>
+          </div>
+          <div id="offlineProgressWrap" class="offline-progress-wrap hidden">
+            <div id="offlineProgressBar" class="offline-progress-bar"></div>
+          </div>
+          <div class="offline-btn-row">
+            <button id="btnOfflineArea" class="btn-glass-secondary btn-sm" type="button">Descargar zona (12 km)</button>
+            <button id="btnOfflineRoute" class="btn-glass-secondary btn-sm" type="button">Ruta actual</button>
+            <button id="btnOfflineClear" class="btn-glass-secondary btn-sm" type="button">Borrar</button>
           </div>
         </div>
 
         <label class="ios-toggle-row">
           <div class="ios-toggle-copy">
-            <span>Radares, peajes y pasos a nivel (OSM)</span>
+            <span>Alertas viales OSM (Radares, peajes, vías, lomos, ripio)</span>
             <small>Muestra alertas en mapa, Dynamic Island y voz</small>
           </div>
           <input id="radarsToggle" type="checkbox" class="ios-switch" checked />
         </label>
+
+        <label class="ios-toggle-row">
+          <div class="ios-toggle-copy">
+            <span>Límite de velocidad automático (OSM)</span>
+            <small>Lee la máxima real de la calle o ruta donde circulás</small>
+          </div>
+          <input id="autoSpeedLimitToggle" type="checkbox" class="ios-switch" checked />
+        </label>
+
+        <label class="ios-toggle-row">
+          <div class="ios-toggle-copy">
+            <span>Modo Anti-Calor automático (≥ 42 °C)</span>
+            <small>Reduce carga gráfica si el celular calienta al sol</small>
+          </div>
+          <input id="ecoThermalToggle" type="checkbox" class="ios-switch" checked />
+        </label>
+
+        <label class="ios-toggle-row">
+          <div class="ios-toggle-copy">
+            <span>Intercom BT: pausar música al hablar</span>
+            <small>Pausa Spotify/YT Music durante la indicación y reanuda</small>
+          </div>
+          <input id="ttsPauseMusicToggle" type="checkbox" class="ios-switch" />
+        </label>
+
+        <div class="setting-section" style="margin-top:4px;margin-bottom:8px;">
+          <button id="btnTestVoice" class="btn-glass-secondary btn-sm" type="button" style="width:100%;">🔊 Probar voz en intercomunicador Bluetooth</button>
+        </div>
 
         <label class="ios-toggle-row">
           <div class="ios-toggle-copy">
@@ -543,8 +651,8 @@
 
         <label class="ios-toggle-row">
           <div class="ios-toggle-copy">
-            <span>Auto-Zoom inteligente por velocidad</span>
-            <small>Cerca en ciudad, lejos en ruta y autopista</small>
+            <span>Auto-Zoom por velocidad y rotondas</span>
+            <small>Acerca al llegar a rotondas (&lt;180m) y aleja en ruta</small>
           </div>
           <input id="autoZoomToggle" type="checkbox" class="ios-switch" checked />
         </label>
@@ -641,6 +749,6 @@
   </div>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script src="./app.js?v=22"></script>
+  <script src="./app.js?v=23"></script>
 </body>
 </html>
