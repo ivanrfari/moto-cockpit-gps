@@ -5381,3 +5381,787 @@ body.reduced-motion *::after {
     transition-duration: 0.08s !important;
   }
 }
+
+/* =========================================================================
+   v27.0 — BEELINE MOTO II 2-COLUMN DAY/NIGHT + MOTO NAVIGATION ENGINE
+   Strict DESIGN.md tokens · 802x360 Moto G05 landscape safe budget
+   ========================================================================= */
+
+/* Hide clutter behind Beeline II instrument */
+body.beeline-active #currentRoadPill,
+body.beeline-active #mapWeatherHud,
+body.beeline-active #mediaControlPill,
+body.beeline-active .map-fabs,
+body.beeline-active #restStopBanner {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* Theme-Aware Beeline II Tokens */
+.beeline-overlay.beeline2-mode {
+  --bl2-bg: #000000;
+  --bl2-dial-bg: radial-gradient(circle at 50% 45%, #121822 0%, #070A0F 72%, #000000 100%);
+  --bl2-card-bg: #0E1218;
+  --bl2-card-border: rgba(255, 255, 255, 0.16);
+  --bl2-text: #FFFFFF;
+  --bl2-muted: #CBD5E1;
+  --bl2-ring-bezel: rgba(255, 255, 255, 0.18);
+  --bl2-dots: rgba(255, 255, 255, 0.28);
+  --bl2-arc: #00E5FF;
+  --bl2-pill-bg: #080C12;
+  --bl2-pill-border: rgba(255, 255, 255, 0.34);
+  --bl2-btn-bg: #171D26;
+  --bl2-warn: #F59E0B;
+  --bl2-warn-bg: #451A03;
+  --bl2-danger: #EF4444;
+
+  z-index: 24;
+  background: var(--bl2-bg);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  gap: 8px;
+}
+
+body.theme-day .beeline-overlay.beeline2-mode {
+  --bl2-bg: #DCE3EC;
+  --bl2-dial-bg: radial-gradient(circle at 50% 45%, #FFFFFF 0%, #F1F5F9 84%, #E2E8F0 100%);
+  --bl2-card-bg: #FFFFFF;
+  --bl2-card-border: rgba(9, 13, 22, 0.24);
+  --bl2-text: #090D16;
+  --bl2-muted: #334155;
+  --bl2-ring-bezel: rgba(9, 13, 22, 0.24);
+  --bl2-dots: rgba(9, 13, 22, 0.34);
+  --bl2-arc: #0044FF;
+  --bl2-pill-bg: #FFFFFF;
+  --bl2-pill-border: #090D16;
+  --bl2-btn-bg: #F1F5F9;
+  --bl2-warn: #D97706;
+  --bl2-warn-bg: #FEF3C7;
+  --bl2-danger: #DC2626;
+}
+
+body.theme-rednight .beeline-overlay.beeline2-mode {
+  --bl2-bg: #000000;
+  --bl2-dial-bg: radial-gradient(circle at 50% 45%, #1A0606 0%, #0D0202 80%, #000000 100%);
+  --bl2-card-bg: #100404;
+  --bl2-card-border: rgba(255, 69, 58, 0.38);
+  --bl2-text: #FFD1CC;
+  --bl2-muted: #E08E86;
+  --bl2-ring-bezel: rgba(255, 69, 58, 0.32);
+  --bl2-dots: rgba(255, 69, 58, 0.42);
+  --bl2-arc: #FF453A;
+  --bl2-pill-bg: #1A0404;
+  --bl2-pill-border: #FF453A;
+  --bl2-btn-bg: #1C0707;
+  --bl2-warn: #FF6961;
+  --bl2-warn-bg: #2C0606;
+  --bl2-danger: #FF3B30;
+}
+
+/* B5 — Alert Strip inside Beeline II */
+.bl2-alert-bar {
+  width: 100%;
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  background: #B45309;
+  color: #FFFFFF;
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 1.5px solid rgba(255, 255, 255, 0.3);
+  flex-shrink: 0;
+}
+.bl2-alert-bar.alert-danger {
+  background: #DC2626;
+}
+
+/* B2 — 2-Column Stage */
+.bl2-stage {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 100%;
+  flex: 1;
+  min-height: 0;
+}
+
+.bl2-dial {
+  position: relative;
+  width: 224px;
+  height: 224px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--bl2-dial-bg);
+  border: 3px solid var(--bl2-ring-bezel);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+  overflow: hidden;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+body.theme-day .bl2-dial {
+  border-color: #090D16;
+  box-shadow: 0 6px 18px rgba(9, 13, 22, 0.16);
+}
+
+/* B3 — Peripheral Turn-Soon & Imminent Warning Ring */
+.bl2-dial.turn-soon {
+  border-color: #EA580C !important;
+  box-shadow: 0 0 0 4px rgba(234, 88, 12, 0.28), 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.bl2-dial.turn-imminent {
+  animation: bl2Pulse 0.9s ease-in-out infinite alternate;
+}
+@keyframes bl2Pulse {
+  from { box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.25); }
+  to { box-shadow: 0 0 0 8px rgba(234, 88, 12, 0.55); }
+}
+
+.bl2-outer-bezel { stroke: var(--bl2-ring-bezel); }
+.bl2-dots-ring { stroke: var(--bl2-dots); }
+.bl2-progress-arc {
+  stroke: var(--bl2-arc);
+  stroke-width: 4.5;
+}
+.bl2-dial.turn-soon .bl2-progress-arc {
+  stroke: #EA580C;
+}
+.bl2-orbit-dot {
+  fill: #EA580C;
+  stroke: #FFFFFF;
+  stroke-width: 2;
+}
+
+/* Opaque Bottom-Center Distance Pill inside Dial */
+.bl2-dist-pill {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 4;
+  background: var(--bl2-pill-bg);
+  border: 2px solid var(--bl2-pill-border);
+  border-radius: var(--radius-pill);
+  padding: 4px 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.bl2-dial.turn-soon .bl2-dist-pill {
+  background: #EA580C;
+  border-color: #FFFFFF;
+}
+.beeline2-mode .beeline-dist {
+  font-family: var(--font-display);
+  font-size: 1.56rem;
+  font-weight: 700;
+  color: var(--bl2-text);
+  text-shadow: none;
+  line-height: 1.0;
+}
+.bl2-dial.turn-soon .beeline-dist {
+  color: #FFFFFF;
+}
+
+/* Right Info Panel */
+.bl2-info-panel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  text-align: left;
+}
+
+.bl2-turn-card {
+  background: var(--bl2-card-bg);
+  border: 1.5px solid var(--bl2-card-border);
+  border-radius: var(--radius-lg);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+.bl2-turn-card:active {
+  transform: scale(0.985);
+}
+.bl2-turn-card.turn-soon {
+  border-color: #EA580C;
+  border-width: 2.5px;
+  background: var(--bl2-warn-bg);
+}
+
+.bl2-turn-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bl2-maneuver-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background: rgba(0, 229, 255, 0.14);
+  border: 1.5px solid var(--bl2-arc);
+  color: var(--bl2-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+body.theme-day .bl2-maneuver-icon {
+  background: #EFF6FF;
+  border-color: #0044FF;
+  color: #090D16;
+}
+.bl2-turn-card.turn-soon .bl2-maneuver-icon {
+  background: #EA580C;
+  border-color: #EA580C;
+  color: #FFFFFF;
+}
+.bl2-maneuver-icon svg {
+  width: 26px;
+  height: 26px;
+}
+
+.bl2-turn-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.bl2-turn-tag {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bl2-muted);
+}
+.bl2-turn-card.turn-soon .bl2-turn-tag {
+  color: #EA580C;
+}
+body.theme-night .bl2-turn-card.turn-soon .bl2-turn-tag {
+  color: #FCD34D;
+}
+
+/* Override legacy nowrap rule: full 2-3 line bold instruction */
+.beeline2-mode .beeline-dest {
+  font-size: 1.04rem;
+  font-weight: 700;
+  line-height: 1.18;
+  color: var(--bl2-text);
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 0;
+  max-width: 100%;
+}
+
+.bl2-next-strip {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--bl2-muted);
+  background: rgba(148, 163, 184, 0.14);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bl2-meta-strip {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--bl2-card-bg);
+  border: 1.5px solid var(--bl2-card-border);
+  border-radius: var(--radius-md);
+  padding: 7px 12px;
+}
+.bl2-meta-strip b {
+  font-family: var(--font-display);
+  font-size: 1.28rem;
+  color: var(--bl2-text);
+}
+.bl2-meta-strip span {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--bl2-muted);
+  margin-top: 0;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* B7 — 4-Button Bottom Action Row */
+.bl2-actions-bar {
+  display: flex;
+  flex-direction: row;
+  gap: 6px;
+  width: 100%;
+}
+.bl2-pill-btn {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--bl2-card-border);
+  background: var(--bl2-btn-bg);
+  color: var(--bl2-text);
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.bl2-pill-btn.bl2-icon-btn {
+  flex: 0 0 38px;
+  padding: 0;
+}
+.bl2-pill-btn svg {
+  width: 17px;
+  height: 17px;
+}
+.bl2-pill-btn.active {
+  background: #EA580C;
+  border-color: #EA580C;
+  color: #FFFFFF;
+}
+.bl2-pill-btn.bl2-stop {
+  background: rgba(220, 38, 38, 0.16);
+  border-color: var(--bl2-danger);
+  color: var(--bl2-danger);
+}
+.bl2-pill-btn.bl2-exit {
+  border-color: var(--bl2-arc);
+  color: var(--bl2-arc);
+}
+body.theme-day .bl2-pill-btn.bl2-exit {
+  background: #EFF6FF;
+}
+body.glove-mode .bl2-pill-btn {
+  height: 44px;
+}
+body.glove-mode .bl2-pill-btn.bl2-icon-btn {
+  flex: 0 0 44px;
+}
+
+/* Highway Shield (#3) */
+.nav-road-ref {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #F59E0B;
+  color: #090D16;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1.25;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Clickable Banner Feedback (#4, #11) */
+#navManeuverIcon,
+#navTurnBody,
+#navEtaBadge {
+  cursor: pointer;
+}
+
+/* Lane Guidance Strips (#3) */
+.nav-lanes-strip,
+.bl2-lanes-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 6px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.34);
+  width: fit-content;
+}
+.nav-lanes-strip {
+  margin-top: 4px;
+}
+body.theme-day .bl2-lanes-row {
+  background: #E2E8F0;
+}
+.lane-pill {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.36);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.lane-pill.valid {
+  color: #090D16;
+  background: #FFFFFF;
+  border-color: #FFFFFF;
+}
+body.theme-day .bl2-lanes-row .lane-pill {
+  color: rgba(9, 13, 22, 0.34);
+  background: rgba(9, 13, 22, 0.05);
+  border-color: rgba(9, 13, 22, 0.14);
+}
+body.theme-day .bl2-lanes-row .lane-pill.valid {
+  color: #FFFFFF;
+  background: #0044FF;
+  border-color: #0044FF;
+}
+
+/* Free-Ride Current Street Pill (#15) */
+.current-road-pill {
+  position: absolute;
+  top: calc(max(var(--space-2), env(safe-area-inset-top)) + 42px);
+  left: 58px;
+  z-index: 6;
+  max-width: calc(100% - 120px);
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+/* Motorcycle Routing Profile Chips (#6) */
+.route-profile-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  margin-top: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.route-profile-row::-webkit-scrollbar { display: none; }
+.route-prof-chip {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.route-prof-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #090D16;
+}
+
+/* Map Long-Press Menu (#9) */
+.map-lp-menu {
+  position: absolute;
+  z-index: 22;
+  width: 210px;
+  padding: 8px 10px;
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1.5px solid var(--hairline-strong);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+}
+.map-lp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.map-lp-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.map-lp-close {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: none;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.75rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.map-lp-btns {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+.map-lp-btn {
+  height: 32px;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.map-lp-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #090D16;
+}
+
+/* Junction Preview Bar (#11 / #18) */
+.junction-preview-bar {
+  position: absolute;
+  left: 8px;
+  right: 54px;
+  bottom: 8px;
+  z-index: 16;
+  padding: 8px 10px;
+  border-radius: var(--radius-lg);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1.5px solid var(--accent);
+}
+.jp-counter {
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #090D16;
+  background: var(--accent);
+  border-radius: var(--radius-sm);
+  padding: 3px 7px;
+  flex-shrink: 0;
+}
+.jp-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.jp-title {
+  font-size: 0.84rem;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.jp-sub {
+  font-size: 0.72rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.jp-btns {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.jp-btn {
+  height: 30px;
+  min-width: 30px;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.jp-btn.jp-close {
+  color: var(--danger);
+}
+
+/* Turn List Modal (#11 / #18) */
+.turn-list-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.turn-list-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  border: 1px solid var(--hairline);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.turn-list-row:hover {
+  border-color: var(--accent);
+}
+.tlr-arrow {
+  font-size: 1.25rem;
+  font-weight: 800;
+  width: 28px;
+  text-align: center;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.tlr-copy {
+  flex: 1;
+  min-width: 0;
+}
+.tlr-copy b {
+  display: block;
+  font-size: 0.86rem;
+  color: var(--text);
+}
+.tlr-copy span {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+/* Rest / Fatigue Banner (#28) */
+.rest-stop-banner {
+  position: absolute;
+  left: 8px;
+  right: 54px;
+  bottom: 94px;
+  z-index: 15;
+  padding: 7px 10px;
+  border-radius: var(--radius-lg);
+  background: #B45309;
+  color: #FFFFFF;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rsb-copy {
+  flex: 1;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rsb-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: #FFFFFF;
+  color: #090D16;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.rsb-close {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(0, 0, 0, 0.25);
+  color: #FFFFFF;
+  cursor: pointer;
+}
+
+/* Backup section in settings */
+.backup-box {
+  margin-top: 6px;
+  padding: 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  border: 1px solid var(--hairline);
+}
+
+/* Stacked Full-Width Route Footer so #routeProfileRow & weather chips never clip */
+.route-footer {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 8px 10px;
+}
+.route-footer-left {
+  width: 100%;
+  flex: none;
+  gap: 4px;
+}
+.route-footer-btns {
+  width: 100%;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+}
+.route-footer-btns .btn-native-maps {
+  width: 34px;
+  height: 32px;
+}
+.route-footer-btns .btn-start-nav {
+  flex: 1;
+  height: 32px;
+}
+.bl2-next-strip {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.18;
+}
+
+/* Moto G05 802x360 Beeline II & Nav Refinements */
+@media (max-height: 430px) and (orientation: landscape) {
+  .beeline-overlay.beeline2-mode { padding: 8px; gap: 6px; }
+  .bl2-stage { gap: 10px; }
+  .bl2-dial { width: 204px; height: 204px; }
+  .bl2-dist-pill { bottom: 10px; padding: 3px 10px; }
+  .beeline2-mode .beeline-dist { font-size: 1.48rem; }
+  .bl2-turn-card { padding: 8px 10px; gap: 5px; }
+  .bl2-maneuver-icon { width: 36px; height: 36px; }
+  .bl2-maneuver-icon svg { width: 22px; height: 22px; }
+  .beeline2-mode .beeline-dest { font-size: 0.98rem; line-height: 1.15; }
+  .bl2-meta-strip { padding: 6px 10px; }
+  .bl2-meta-strip b { font-size: 1.18rem; }
+  .bl2-meta-strip span { font-size: 0.76rem; }
+  .bl2-pill-btn { height: 34px; font-size: 0.74rem; }
+  .bl2-pill-btn.bl2-icon-btn { flex: 0 0 36px; }
+  .current-road-pill { top: calc(max(var(--space-2), env(safe-area-inset-top)) + 40px); left: 54px; font-size: 0.78rem; padding: 4px 10px; }
+}
+

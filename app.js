@@ -1,12 +1,11 @@
-// MotoCockpit Pro TFT v20 — Ultimate Touring Edition (OpenStreetMap + MapLibre 3D + 26 Touring Features)
-// - Navigation: Auto-reroute (#1), OSRM Alternatives (#2), Waypoints (#3), Chained Next Turn (#4),
-//   Speed Auto-Zoom (#5), Offline Route Cache + Beeline Mode (#6), 1-Tap Favorites/Recents (#7)
-// - Safety & Weather: Sharp Curve Ahead (#9), OSM Radars + Tolls (#10) + Rail Crossings (#11),
-//   Dest/Midpoint Weather (#12), 2h Rain Forecast (#13), Night Arrival Alert (#14), Rest Reminder (#15)
-// - TFT Design & Native APK: Auto Sun Day/Night (#17), Aviation Red-Night (#19), Rain Lock (#20),
-//   Peripheral Aura (#21), 3 Switchable Layouts (#22), Needle Sweep (#24), Traffic-Light Mode (#25),
-//   Differentiated Haptics (#26), Native Media Controls (#27), Low-Fuel Detour (#28),
-//   Auto-Calibrated Fuel (#29), G-Force & 0-60/0-100 Sprint Timers (#33)
+// MotoCockpit Pro TFT v27.0 — Beeline II Day/Night + Precision Moto Navigation Engine
+// - Beeline Moto II Overhaul (B1-B8): Day/Night/Red-Night, 2-col layout, peripheral turn-soon ring,
+//   dynamic zoom & real junction angles, hazard bar, auto-reroute in Route mode, voice/stop controls, compass w/o dest
+// - Navigation Engine (#1-#6, #9, #11, #12, #15-#18): Look-Ahead camera padding, polyline projection & trimming,
+//   lane guidance & shields, speed-adaptive voice & tap-repeat, waypoint-aware reroute + offline guide,
+//   Valhalla motorcycle profiles, long-press map menu, route overview & junction fly-through, forward POIs,
+//   current road pill, tunnel dead reckoning, pace-calibrated ETA
+// - Hardware & Touring (#19, #24, #27, #28): Volume keys control, TYPE_LIGHT ambient sensor, JSON backup, rest banner
 
 (() => {
   'use strict';
@@ -49,7 +48,12 @@
     AUTO_VOLUME: 'moto_auto_volume',
     CRASH_DETECT: 'moto_crash_detect',
     EMERGENCY_PHONE: 'moto_emergency_phone',
-    LOAD_PROFILE: 'moto_load_profile'
+    LOAD_PROFILE: 'moto_load_profile',
+    ROUTE_PROFILE: 'moto_route_profile',
+    VOLUME_BUTTONS: 'moto_volume_buttons',
+    LIGHT_SENSOR: 'moto_light_sensor',
+    REST_REMINDER: 'moto_rest_reminder',
+    PACE_FACTORS: 'moto_pace_factors'
   };
 
   const ICONS = {
@@ -144,6 +148,11 @@
     crashDetect: localStorage.getItem(STORAGE_KEYS.CRASH_DETECT) !== 'false',
     emergencyPhone: localStorage.getItem(STORAGE_KEYS.EMERGENCY_PHONE) || '',
     loadProfile: localStorage.getItem(STORAGE_KEYS.LOAD_PROFILE) || 'solo',
+    routeProfile: localStorage.getItem(STORAGE_KEYS.ROUTE_PROFILE) || 'fast',
+    volumeButtonsEnabled: localStorage.getItem(STORAGE_KEYS.VOLUME_BUTTONS) === 'true',
+    lightSensorEnabled: localStorage.getItem(STORAGE_KEYS.LIGHT_SENSOR) !== 'false',
+    restReminderEnabled: localStorage.getItem(STORAGE_KEYS.REST_REMINDER) !== 'false',
+    paceFactors: loadJson(STORAGE_KEYS.PACE_FACTORS, { city: 1.0, highway: 1.0 }),
     lastMovingTime: 0,
     crashImpactTime: 0,
     crashModalOpen: false,
@@ -275,10 +284,35 @@
     mapTypeSatellite: false,
     styleFallbackActive: false,
     activeRouteGeoJson: null,
+    traveledRouteGeoJson: null,
+    offRouteGuideGeoJson: null,
+    offRouteReturnHint: null,
     altRoutesGeoJson: null,
     poiMarkers: [],
     destMarker: null,
+    lpMarker: null,
     mapsLoaded: false,
+
+    // v27 runtime trackers
+    routeOverviewActive: false,
+    lastAppliedPaddingTop: -1,
+    lastSplitTime: 0,
+    lastSplitPos: null,
+    currentRoadName: '',
+    lastRoadQueryAt: 0,
+    lastRoadQueryPos: null,
+    deadReckoningActive: false,
+    lastRealGpsTime: 0,
+    lastDrTickTime: 0,
+    lightDarkSince: 0,
+    lightBrightSince: 0,
+    manualThemeUntil: 0,
+    longPressTarget: null,
+    junctionList: [],
+    junctionPreviewIdx: 0,
+    nextRestRemindSec: 5400,
+    paceWindowStartDistKm: 0,
+    paceWindowStartSec: 0,
 
     activeRoute: null,
     wakeLock: null
@@ -408,8 +442,11 @@
     if (compact) compact.classList.toggle('hidden', navActive);
     if (nav) nav.classList.toggle('hidden', !navActive);
     if (!navActive && nextStrip) nextStrip.classList.add('hidden');
+    if (!navActive) $('navLanesStrip')?.classList.add('hidden');
+    $('btnRouteOverview')?.classList.toggle('hidden', !navActive);
+    $('currentRoadPill')?.classList.toggle('hidden', navActive || !state.currentRoadName || state.beelineMode);
 
-    const activeRoadAlert = state.activeRadarAlert || state.sharpCurveAlert;
+    const activeRoadAlert = state.activeRadarAlert || state.sharpCurveAlert || state.offRouteReturnHint;
 
     let alertInfo = null;
     if (state.speedKmh > state.speedLimit) {
@@ -418,7 +455,7 @@
       alertInfo = { text: `LÍMITE ${limitLabel}`, level: 'danger' };
     } else if (activeRoadAlert) {
       alertInfo = { text: activeRoadAlert.text, level: activeRoadAlert.level };
-    } else if (state.restReminded) {
+    } else if (state.restReminded && state.restReminderEnabled) {
       alertInfo = { text: '☕ 1h30 rodando · Descansá', level: 'warn' };
     } else if (state.isOffline && navActive) {
       alertInfo = { text: 'SIN SEÑAL · CACHÉ', level: 'warn' };
@@ -439,7 +476,7 @@
 
     // Show dedicated hazard strip beneath Turn-by-Turn card while navigating (#9, #10, #11, #15)
     if (navRadar) {
-      const stripAlert = activeRoadAlert || (state.restReminded ? { text: '☕ 1h30 RODANDO · HACÉ UNA PAUSA', level: 'warn', maxspeed: 0 } : null);
+      const stripAlert = activeRoadAlert || (state.restReminded && state.restReminderEnabled ? { text: '☕ 1h30 RODANDO · HACÉ UNA PAUSA', level: 'warn', maxspeed: 0 } : null);
       if (navActive && stripAlert) {
         navRadar.classList.remove('hidden');
         navRadar.classList.toggle('radar-danger', stripAlert.level === 'danger');
@@ -1044,6 +1081,8 @@
     state.lng = longitude;
     state.fallbackCenter = { lat: latitude, lng: longitude };
     state.gpsAccuracyM = accM;
+    state.lastRealGpsTime = now;
+    state.deadReckoningActive = false;
     try {
       localStorage.setItem(STORAGE_KEYS.LAST_POS, JSON.stringify({ lat: latitude, lng: longitude }));
     } catch (_) {}
@@ -1080,13 +1119,16 @@
     if (kmh >= 3 && dtSec > 0 && dtSec < 15) {
       state.tripA.movingSec += dtSec;
       state.tripB.movingSec += dtSec;
+      updatePaceCalibration();
       if (kmh >= 15) {
         state.continuousRideSec += dtSec;
-        // #15 Rest Reminder after 90 min continuous riding
-        if (state.continuousRideSec >= 5400 && !state.restReminded) {
+        // #28 Rest / Fatigue Reminder (90 min initial, then every 45 min)
+        if (state.restReminderEnabled && state.continuousRideSec >= state.nextRestRemindSec) {
           state.restReminded = true;
+          state.nextRestRemindSec = state.continuousRideSec + 2700;
           triggerHaptic('warn');
           speakSpanish('Llevás una hora y media rodando. Considerá hacer una pausa.');
+          $('restStopBanner')?.classList.remove('hidden');
           updateDynamicIsland();
         }
       }
@@ -1148,6 +1190,7 @@
       fetchSpeedCameras(latitude, longitude, false);
     }
     fetchRoadSpeedLimit(latitude, longitude);
+    updateCurrentRoadName();
   }
 
   function startGeolocation() {
@@ -1919,6 +1962,11 @@
               camOpts.bearing = state.displayHeadingDeg;
               state.lastMapHeadingApplied = state.displayHeadingDeg;
             }
+            const pad = getNavCameraPadding();
+            if (pad.top !== state.lastAppliedPaddingTop) {
+              camOpts.padding = pad;
+              state.lastAppliedPaddingTop = pad.top;
+            }
             state.map.jumpTo(camOpts);
           }
         }
@@ -2295,7 +2343,7 @@
     for (const layer of style.layers) {
       const id = String(layer.id || '');
       const low = id.toLowerCase();
-      if (id === 'route-casing' || id === 'route-line' || id === 'route-alt-line' || id.startsWith('radars-')) continue;
+      if (id === 'route-casing' || id === 'route-line' || id === 'route-alt-line' || id === 'route-traveled-line' || id === 'offroute-guide-line' || id.startsWith('radars-')) continue;
 
       try {
         if (layer.type === 'background') {
@@ -2429,6 +2477,27 @@
         });
       }
 
+      // 0b. Traveled Route Dimmed Layer (#2)
+      const traveledData = state.traveledRouteGeoJson || { type: 'FeatureCollection', features: [] };
+      if (!map.getSource('route-traveled-source')) {
+        map.addSource('route-traveled-source', { type: 'geojson', data: traveledData });
+      } else {
+        map.getSource('route-traveled-source').setData(traveledData);
+      }
+      if (!map.getLayer('route-traveled-line')) {
+        map.addLayer({
+          id: 'route-traveled-line',
+          type: 'line',
+          source: 'route-traveled-source',
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: {
+            'line-color': state.theme === 'day' ? '#94A3B8' : state.theme === 'rednight' ? '#450A0A' : '#334155',
+            'line-width': 6,
+            'line-opacity': 0.55
+          }
+        });
+      }
+
       // 1. Active Route GeoJSON source + theme-tuned high-contrast dual-stroke layers
       const isDay = state.theme === 'day' && !state.mapTypeSatellite;
       const isRed = state.theme === 'rednight' && !state.mapTypeSatellite;
@@ -2459,6 +2528,28 @@
           source: 'route-source',
           layout: { 'line-join': 'round', 'line-cap': 'round' },
           paint: { 'line-color': lineColor, 'line-width': 8.5, 'line-opacity': 1 }
+        });
+      }
+
+      // 1b. Offline Return-to-Route Guide Line (#5)
+      const guideData = state.offRouteGuideGeoJson || { type: 'FeatureCollection', features: [] };
+      if (!map.getSource('offroute-guide-source')) {
+        map.addSource('offroute-guide-source', { type: 'geojson', data: guideData });
+      } else {
+        map.getSource('offroute-guide-source').setData(guideData);
+      }
+      if (!map.getLayer('offroute-guide-line')) {
+        map.addLayer({
+          id: 'offroute-guide-line',
+          type: 'line',
+          source: 'offroute-guide-source',
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: {
+            'line-color': '#F59E0B',
+            'line-width': 4.5,
+            'line-dasharray': [2, 1.8],
+            'line-opacity': 0.95
+          }
         });
       }
 
@@ -2936,6 +3027,14 @@
     });
   }
 
+  // #1 Look-Ahead Camera Padding (pushes moto into lower third so nav banner never covers upcoming road)
+  function getNavCameraPadding() {
+    if (state.activeRoute?.navStarted && !state.routeOverviewActive && isMapHeadingUp()) {
+      return { top: 150, bottom: 20, left: 0, right: 0 };
+    }
+    return { top: 0, bottom: 0, left: 0, right: 0 };
+  }
+
   function applyMapOrientMode(mode, notify = true) {
     state.mapOrientMode = mode;
     localStorage.setItem(STORAGE_KEYS.MAP_ORIENT, mode);
@@ -2958,29 +3057,36 @@
       const dur = state.reducedMotion ? 0 : 340;
       const anchor = state.lat !== null ? { lat: state.lat, lng: state.lng } : state.fallbackCenter;
       const targetCenter = anchor ? [anchor.lng, anchor.lat] : undefined;
+      const pad = getNavCameraPadding();
+      state.lastAppliedPaddingTop = pad.top;
       if (mode === 'nav3d') {
         state.followMoto = true;
+        state.routeOverviewActive = false;
         $('btnRecenter')?.classList.add('active');
         state.map.easeTo({
           center: targetCenter,
           zoom: Math.max(state.map.getZoom(), 16.4),
           pitch: 56,
           bearing: state.displayHeadingDeg,
+          padding: pad,
           duration: dur
         });
         state.lastMapHeadingApplied = state.displayHeadingDeg;
       } else if (mode === 'heading2d') {
         state.followMoto = true;
+        state.routeOverviewActive = false;
         $('btnRecenter')?.classList.add('active');
         state.map.easeTo({
           center: targetCenter,
           pitch: 0,
           bearing: state.displayHeadingDeg,
+          padding: pad,
           duration: dur
         });
         state.lastMapHeadingApplied = state.displayHeadingDeg;
       } else {
-        state.map.easeTo({ pitch: 0, bearing: 0, duration: dur });
+        state.map.easeTo({ pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: dur });
+        state.lastAppliedPaddingTop = 0;
         state.lastMapHeadingApplied = 0;
       }
     }
@@ -3011,8 +3117,11 @@
       const lngLat = [state.lng, state.lat];
       if (state.motoMarker) state.motoMarker.setLngLat(lngLat);
       if (state.followMoto && !state.mapInteracting) {
+        const pad = getNavCameraPadding();
+        state.lastAppliedPaddingTop = pad.top;
         state.map.jumpTo({
           center: lngLat,
+          padding: pad,
           bearing: isMapHeadingUp() ? state.displayHeadingDeg : undefined
         });
       }
@@ -3020,7 +3129,7 @@
     updateMotoArrowRotation();
 
     // #5 Speed-based dynamic Auto-Zoom (paused 5s after manual +/- tap)
-    if (state.followMoto && !state.mapInteracting && state.autoZoom && Date.now() - state.lastManualZoomTime > 5000) {
+    if (state.followMoto && !state.mapInteracting && !state.routeOverviewActive && state.autoZoom && Date.now() - state.lastManualZoomTime > 5000) {
       const bucket = state.speedKmh > 85 ? 'fast' : state.speedKmh >= 45 ? 'mid' : 'slow';
       if (bucket !== state.lastAutoZoomBucket) {
         state.lastAutoZoomBucket = bucket;
@@ -3031,10 +3140,33 @@
     }
   }
 
-  function maneuverSvg(maneuver) {
+  // #3 Detailed Maneuver Icons with Roundabout Exit Badge
+  function maneuverSvg(maneuver, exitNum = 0) {
     const m = String(maneuver || '').toUpperCase();
+    if (m.includes('ARRIVE')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V4h11l-2 4 2 4H4"/></svg>';
+    }
     if (m.includes('UTURN')) {
       return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
+    }
+    if (m.includes('ROUNDABOUT') || m.includes('ROTARY')) {
+      const ex = Number(exitNum) > 0 ? `<text x="12" y="15.8" text-anchor="middle" font-size="9.5" font-weight="800" fill="currentColor" stroke="none" font-family="Inter, sans-serif">${Number(exitNum)}</text>` : '';
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6.5"/><path d="M12 5.5V2m0 0L9.5 4.5M12 2l2.5 2.5"/><path d="M12 22v-3.5"/>${ex}</svg>`;
+    }
+    if (m.includes('SHARP LEFT')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17 20V7L6 18"/><path d="M12 18H6v-6"/></svg>';
+    }
+    if (m.includes('SHARP RIGHT')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20V7l11 11"/><path d="M12 18h6v-6"/></svg>';
+    }
+    if (m.includes('SLIGHT LEFT') || m.includes('FORK LEFT')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 20v-6L7 6"/><path d="M13 6H7v6"/></svg>';
+    }
+    if (m.includes('SLIGHT RIGHT') || m.includes('FORK RIGHT') || m.includes('OFF RAMP')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 20v-6l8-8"/><path d="M11 6h6v6"/></svg>';
+    }
+    if (m.includes('MERGE')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-4 4l4-4 4 4"/><path d="M6 19l6-6"/></svg>';
     }
     if (m.includes('LEFT')) {
       return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>';
@@ -3042,10 +3174,42 @@
     if (m.includes('RIGHT')) {
       return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>';
     }
-    if (m.includes('ROUNDABOUT') || m.includes('ROTARY')) {
-      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 7V3m0 0l-2.5 2.5M12 3l2.5 2.5"/><path d="M12 21v-4"/></svg>';
-    }
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+  }
+
+  // #3 Compact Lane Guidance Arrows Renderer
+  function laneArrowChar(indications) {
+    const list = Array.isArray(indications) ? indications : [];
+    const s = list.join(' ').toLowerCase();
+    if (s.includes('uturn')) return '↶';
+    if (s.includes('sharp left')) return '↙';
+    if (s.includes('sharp right')) return '↘';
+    if (s.includes('slight left')) return '↖';
+    if (s.includes('slight right')) return '↗';
+    if (s.includes('left')) return '↰';
+    if (s.includes('right')) return '↱';
+    return '↑';
+  }
+
+  function renderLanesHtml(lanes) {
+    if (!Array.isArray(lanes) || lanes.length < 2) return '';
+    return lanes
+      .slice(0, 7)
+      .map((l) => `<span class="lane-pill ${l.valid ? 'valid' : ''}">${laneArrowChar(l.indications)}</span>`)
+      .join('');
+  }
+
+  function syncRoadRefChip(elId, refText) {
+    const el = $(elId);
+    if (!el) return;
+    const clean = String(refText || '').split(';')[0].trim();
+    if (clean) {
+      el.textContent = clean;
+      el.classList.remove('hidden');
+    } else {
+      el.textContent = '';
+      el.classList.add('hidden');
+    }
   }
 
   function formatOsrmStepSpanish(step, destLabel) {
@@ -3070,6 +3234,8 @@
     if (type === 'merge') return `Incorporáte${road}`;
     if (mod === 'slight left') return `Mantenete a la izquierda${road}`;
     if (mod === 'slight right') return `Mantenete a la derecha${road}`;
+    if (mod === 'sharp left') return `Girá cerrado a la izquierda${road}`;
+    if (mod === 'sharp right') return `Girá cerrado a la derecha${road}`;
     if (mod.includes('left')) return `Girá a la izquierda${road}`;
     if (mod.includes('right')) return `Girá a la derecha${road}`;
     if (type === 'depart') return `Iniciá el recorrido${road}`;
@@ -3080,9 +3246,34 @@
     const m = String(maneuver || '').toUpperCase();
     if (m.includes('UTURN')) return '↶';
     if (m.includes('ROUNDABOUT') || m.includes('ROTARY')) return '↻';
+    if (m.includes('SLIGHT LEFT')) return '↖';
+    if (m.includes('SLIGHT RIGHT')) return '↗';
     if (m.includes('LEFT')) return '↰';
     if (m.includes('RIGHT')) return '↱';
     return '↑';
+  }
+
+  // #4 Tap to Repeat Current Instruction via BT Intercom
+  function repeatCurrentInstruction() {
+    const ar = state.activeRoute;
+    if (!ar || !ar.steps?.length) return;
+    const step = ar.steps[ar.stepIndex];
+    if (!step) return;
+    const origin = getActiveCenter();
+    const dM = typeof ar.lastActiveDistM === 'number'
+      ? ar.lastActiveDistM
+      : haversineKm(origin.lat, origin.lng, step.endLat, step.endLng) * 1000;
+    const distPhrase = dM >= 1000
+      ? `En ${(dM / 1000).toFixed(1)} kilómetros, `
+      : dM >= 25
+      ? `En ${Math.round(dM / 10) * 10} metros, `
+      : '';
+    const prevVoice = state.voiceEnabled;
+    state.voiceEnabled = true;
+    speakSpanish(`${distPhrase}${step.instruction}`);
+    state.voiceEnabled = prevVoice;
+    triggerHaptic('tap');
+    showFeedback('Repitiendo indicación', step.instruction, 'ok', 'voice');
   }
 
   // #4 Chained Next Maneuver strip beneath Turn-by-Turn
@@ -3104,14 +3295,23 @@
     strip.classList.remove('hidden');
   }
 
-  // AUTHENTIC BEELINE MOTO II OLED INSTRUMENT (Schematic Route Geometry + Compass Mode)
+  // AUTHENTIC BEELINE MOTO II 2-COLUMN DAY/NIGHT/RED-NIGHT INSTRUMENT (B1-B8)
+  function syncBeelineVoiceBtn() {
+    const btn = $('btnBeelineVoice');
+    if (!btn) return;
+    btn.classList.toggle('active', state.voiceEnabled);
+    btn.innerHTML = state.voiceEnabled ? ICONS.voice : ICONS.voiceOff;
+  }
+
   function setBeelineSubmode(mode, notify = true) {
-    state.beelineSubmode = mode === 'compass' ? 'compass' : 'route';
+    const hasRoute = Boolean(state.activeRoute?.destLatLng);
+    state.beelineSubmode = (!hasRoute || mode === 'compass') ? 'compass' : 'route';
     localStorage.setItem(STORAGE_KEYS.BEELINE_SUBMODE, state.beelineSubmode);
     const btn = $('btnBeelineSubmode');
     if (btn) {
       btn.textContent = state.beelineSubmode === 'compass' ? 'Brújula' : 'Ruta';
       btn.classList.toggle('active', state.beelineSubmode === 'compass');
+      btn.disabled = !hasRoute;
     }
     if (state.beelineMode) updateBeelineView();
     if (notify) {
@@ -3125,18 +3325,30 @@
     }
   }
 
+  // B8: Works BOTH with active route AND without destination (compass + anti-heat mode)
   function setBeelineMode(active, notify = true) {
-    state.beelineMode = Boolean(active) && Boolean(state.activeRoute?.destLatLng);
+    state.beelineMode = Boolean(active);
     document.body.classList.toggle('beeline-active', state.beelineMode);
     $('beelineOverlay')?.classList.toggle('hidden', !state.beelineMode);
     $('btnBeelineToggle')?.classList.toggle('active', state.beelineMode);
-    setBeelineSubmode(state.beelineSubmode, false);
+    $('btnBeelineTool')?.classList.toggle('active', state.beelineMode);
+    $('btnBeelineStop')?.classList.toggle('hidden', !state.activeRoute);
+    syncBeelineVoiceBtn();
+    setBeelineSubmode(state.activeRoute ? state.beelineSubmode : 'compass', false);
     if (state.beelineMode) {
       updateBeelineView();
-      if (notify) showFeedback('Beeline Moto II activo', 'Modo minimalista OLED · Menos calor y batería', 'ok', 'nav');
-    } else if (notify && state.activeRoute) {
+      if (notify) {
+        showFeedback(
+          'Beeline Moto II activo',
+          state.activeRoute ? '2 columnas · Alto contraste' : 'Brújula libre · Menos calor y batería',
+          'ok',
+          'nav'
+        );
+      }
+    } else if (notify) {
       showFeedback('Vista Mapa activa', 'Volviendo a OpenStreetMap', 'default', 'nav');
     }
+    updateDynamicIsland();
   }
 
   function renderBeeline2Canvas(ar, origin, step, activeDistM, relDestDeg) {
@@ -3149,40 +3361,52 @@
     const cy = H / 2;
     ctx.clearRect(0, 0, W, H);
 
-    // Sub-mode 1: Classic Beeline Compass Arrow
-    if (state.beelineSubmode === 'compass' || !ar.pathLngLat || ar.pathLngLat.length < 2) {
+    // B1: Theme-aware high-contrast palette
+    const isDay = state.theme === 'day';
+    const isRed = state.theme === 'rednight';
+    const ribbonMain = isDay ? '#0044FF' : isRed ? '#FF453A' : '#FFFFFF';
+    const ribbonShoulder = isDay ? 'rgba(9, 13, 22, 0.16)' : isRed ? 'rgba(255, 69, 58, 0.22)' : 'rgba(255, 255, 255, 0.2)';
+    const stubColor = isDay ? 'rgba(9, 13, 22, 0.28)' : isRed ? 'rgba(255, 110, 100, 0.34)' : 'rgba(255, 255, 255, 0.28)';
+    const riderFill = isDay ? '#090D16' : isRed ? '#FF6961' : '#00E5FF';
+    const riderStroke = isDay ? '#FFFFFF' : '#000000';
+    const compassFill = isDay ? '#090D16' : isRed ? '#FFD1CC' : '#FFFFFF';
+    const compassStroke = isDay ? '#EA580C' : '#FF5A1F';
+
+    // Sub-mode 1: Compass Arrow (with or without destination, B8)
+    if (!ar || state.beelineSubmode === 'compass' || !ar.pathLngLat || ar.pathLngLat.length < 2) {
+      const arrowDeg = ar ? relDestDeg : normalizeDeg(-state.displayHeadingDeg);
       ctx.save();
-      ctx.translate(cx, cy - 10);
-      ctx.rotate((relDestDeg * Math.PI) / 180);
-      // Iconic minimalist white Beeline compass arrow
+      ctx.translate(cx, cy - 12);
+      ctx.rotate((arrowDeg * Math.PI) / 180);
       ctx.beginPath();
-      ctx.moveTo(0, -48);
-      ctx.lineTo(28, 34);
-      ctx.lineTo(0, 18);
-      ctx.lineTo(-28, 34);
+      ctx.moveTo(0, -52);
+      ctx.lineTo(30, 34);
+      ctx.lineTo(0, 16);
+      ctx.lineTo(-30, 34);
       ctx.closePath();
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = compassFill;
       ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = '#ff5a1f';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = compassStroke;
       ctx.stroke();
       ctx.restore();
       return;
     }
 
-    // Sub-mode 2: Authentic Beeline Moto II Schematic Junction / Route Geometry
+    // Sub-mode 2: Dynamic-Zoom Beeline II Schematic Junction / Route Geometry (B4)
     const coords = ar.pathLngLat;
-    const nearest = findNearestPathVertex(origin.lat, origin.lng, coords);
-    const startIdx = Math.max(0, nearest.idx);
+    const startIdx = Math.max(0, typeof ar.progressIdx === 'number' ? ar.progressIdx : findNearestPathVertex(origin.lat, origin.lng, coords).idx);
     const headRad = (state.displayHeadingDeg * Math.PI) / 180;
     const cosH = Math.cos(headRad);
     const sinH = Math.sin(headRad);
     const cosLat = Math.cos((origin.lat * Math.PI) / 180);
-    const scalePxPerM = 0.42; // ~210m lookahead fits nicely in circular dial
-    const riderX = cx;
-    const riderY = cy + 20;
 
-    // Project lat/lng into heading-up screen coordinates
+    // B4: Adaptive lookahead based on distance to next turn and current speed
+    const lookAheadM = Math.max(85, Math.min(480, Math.max(activeDistM * 1.35, state.speedKmh * 3.8, 110)));
+    const scalePxPerM = 76 / lookAheadM;
+    const riderX = cx;
+    const riderY = cy + 16;
+
     const toScreen = (lat, lng) => {
       const northM = (lat - origin.lat) * 111320;
       const eastM = (lng - origin.lng) * 111320 * cosLat;
@@ -3191,10 +3415,9 @@
       return [riderX + rightM * scalePxPerM, riderY - fwdM * scalePxPerM];
     };
 
-    // Clip inside inner circle above readout
     ctx.save();
     ctx.beginPath();
-    ctx.arc(cx, cy, 84, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 88, 0, Math.PI * 2);
     ctx.clip();
 
     // Collect trailing & upcoming route vertices
@@ -3203,131 +3426,216 @@
     for (let i = backIdx; i < coords.length; i++) {
       const pt = toScreen(coords[i][1], coords[i][0]);
       pts.push(pt);
-      if (i > startIdx + 2) {
-        const distFromRider = Math.hypot(pt[0] - riderX, pt[1] - riderY);
-        if (distFromRider > 105) break;
-      }
+      if (i > startIdx + 2 && Math.hypot(pt[0] - riderX, pt[1] - riderY) > 120) break;
     }
 
-    // Subtle schematic junction cross-lines at upcoming maneuver point
+    // B4: Real incoming-angle junction stub or proportional roundabout ring
     if (step) {
       const mPt = toScreen(step.endLat, step.endLng);
       const m = String(step.maneuver || '').toUpperCase();
       ctx.save();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
-      ctx.lineWidth = 8;
+      ctx.strokeStyle = stubColor;
+      ctx.lineWidth = 9;
       ctx.lineCap = 'round';
       if (m.includes('ROUNDABOUT') || m.includes('ROTARY')) {
         ctx.beginPath();
-        ctx.arc(mPt[0], mPt[1], 18, 0, Math.PI * 2);
+        ctx.arc(mPt[0], mPt[1], Math.max(15, Math.min(24, 18 * (180 / lookAheadM))), 0, Math.PI * 2);
         ctx.stroke();
       } else if (m.includes('LEFT') || m.includes('RIGHT') || m.includes('FORK')) {
-        // Draw faint continuing road stub straight ahead so junction reads like Beeline II
-        ctx.beginPath();
-        ctx.moveTo(mPt[0], mPt[1]);
-        ctx.lineTo(mPt[0], mPt[1] - 42);
-        ctx.stroke();
+        const vIdx = typeof step.vertexIdx === 'number' ? step.vertexIdx : startIdx + 1;
+        const pPrev = coords[Math.max(0, vIdx - 2)];
+        const pAt = coords[Math.min(coords.length - 1, vIdx)];
+        if (pPrev && pAt && (pPrev[0] !== pAt[0] || pPrev[1] !== pAt[1])) {
+          const inBrg = bearingDeg(pPrev[1], pPrev[0], pAt[1], pAt[0]);
+          const relRad = ((inBrg - state.displayHeadingDeg - 90) * Math.PI) / 180;
+          ctx.beginPath();
+          ctx.moveTo(mPt[0], mPt[1]);
+          ctx.lineTo(mPt[0] + Math.cos(relRad) * 44, mPt[1] + Math.sin(relRad) * 44);
+          ctx.stroke();
+        }
       }
       ctx.restore();
     }
 
-    // Draw bold crisp white Beeline II route ribbon
+    // Active route ribbon
     if (pts.length >= 2) {
-      // Soft dark-gray outer road shoulder
       ctx.beginPath();
       ctx.moveTo(pts[0][0], pts[0][1]);
       for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-      ctx.lineWidth = 15;
+      ctx.strokeStyle = ribbonShoulder;
+      ctx.lineWidth = 17;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.stroke();
 
-      // Razor-sharp pure white active route path
       ctx.beginPath();
       ctx.moveTo(pts[0][0], pts[0][1]);
       for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 7.5;
+      ctx.strokeStyle = ribbonMain;
+      ctx.lineWidth = 8.5;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.stroke();
     }
 
-    // Orange turn marker dot at next maneuver vertex
+    // Orange maneuver waypoint dot
     if (step) {
       const mPt = toScreen(step.endLat, step.endLng);
-      if (Math.hypot(mPt[0] - cx, mPt[1] - cy) <= 78) {
+      if (Math.hypot(mPt[0] - cx, mPt[1] - cy) <= 84) {
         ctx.beginPath();
-        ctx.arc(mPt[0], mPt[1], 5.5, 0, Math.PI * 2);
-        ctx.fillStyle = '#ff5a1f';
+        ctx.arc(mPt[0], mPt[1], 6.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#EA580C';
         ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = '#FFFFFF';
         ctx.stroke();
       }
     }
 
-    // Rider Voge chevron at bottom-center of schematic
+    // Crisp rider chevron
     ctx.beginPath();
-    ctx.moveTo(riderX, riderY - 12);
-    ctx.lineTo(riderX + 10, riderY + 9);
+    ctx.moveTo(riderX, riderY - 13);
+    ctx.lineTo(riderX + 11, riderY + 9);
     ctx.lineTo(riderX, riderY + 3);
-    ctx.lineTo(riderX - 10, riderY + 9);
+    ctx.lineTo(riderX - 11, riderY + 9);
     ctx.closePath();
-    ctx.fillStyle = '#00e5ff';
+    ctx.fillStyle = riderFill;
     ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = riderStroke;
     ctx.stroke();
 
     ctx.restore();
   }
 
   function updateBeelineView() {
+    if (!state.beelineMode) return;
     const ar = state.activeRoute;
-    if (!ar || !ar.destLatLng) return;
+    const alertBar = $('bl2AlertBar');
+    const dial = $('bl2Dial');
+    const turnCard = $('bl2TurnCard');
+    const factor = state.unit === 'mph' ? 0.621371 : 1;
+    const unitDist = state.unit === 'mph' ? 'mi' : 'km';
+
+    $('btnBeelineStop')?.classList.toggle('hidden', !ar);
+    syncBeelineVoiceBtn();
+
+    // B5: Active Hazard / Off-Route / Rest Strip inside Beeline II
+    const activeAlert = state.activeRadarAlert || state.sharpCurveAlert || state.offRouteReturnHint ||
+      (state.restReminded && state.restReminderEnabled ? { text: '☕ 1h30 RODANDO · HACÉ UNA PAUSA', level: 'warn' } : null);
+    if (alertBar) {
+      if (activeAlert) {
+        alertBar.textContent = activeAlert.bannerText || activeAlert.text;
+        alertBar.classList.toggle('alert-danger', activeAlert.level === 'danger');
+        alertBar.classList.remove('hidden');
+      } else {
+        alertBar.classList.add('hidden');
+      }
+    }
+
+    // B8: Destination-free Compass / Anti-Heat Mode
+    if (!ar || !ar.destLatLng) {
+      dial?.classList.remove('turn-soon', 'turn-imminent');
+      turnCard?.classList.remove('turn-soon');
+      $('bl2OrbitGroup')?.setAttribute('transform', `rotate(${normalizeDeg(-state.displayHeadingDeg).toFixed(1)} 110 110)`);
+      const progArc = $('bl2ProgressArc');
+      if (progArc) progArc.style.strokeDashoffset = '603.2';
+      renderBeeline2Canvas(null, null, null, 0, 0);
+      if ($('beelineDist')) $('beelineDist').textContent = `${Math.round(state.displayHeadingDeg)}°`;
+      if ($('bl2TurnTag')) $('bl2TurnTag').textContent = 'BRÚJULA · LIBRE';
+      if ($('bl2ManeuverIcon')) $('bl2ManeuverIcon').innerHTML = maneuverSvg('STRAIGHT');
+      syncRoadRefChip('bl2RoadRef', '');
+      if ($('beelineDest')) $('beelineDest').textContent = state.currentRoadName || `Rumbo ${degToCardinal(state.displayHeadingDeg)}`;
+      if ($('bl2LanesRow')) $('bl2LanesRow').classList.add('hidden');
+      if ($('bl2NextStrip')) $('bl2NextStrip').classList.add('hidden');
+      const nowStr = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
+      const wxTemp = state.weather ? `${Math.round(state.weather.temperature_2m)}°C · ` : '';
+      if ($('bl2Eta')) $('bl2Eta').textContent = nowStr;
+      if ($('bl2Rem')) $('bl2Rem').textContent = `${wxTemp}${degToCardinal(state.displayHeadingDeg)} · Eco`;
+      return;
+    }
+
     const origin = getActiveCenter();
     const step = ar.steps?.[ar.stepIndex] || null;
-    const targetLat = state.beelineSubmode === 'route' && step ? step.endLat : ar.destLatLng.lat;
-    const targetLng = state.beelineSubmode === 'route' && step ? step.endLng : ar.destLatLng.lng;
+    const isRouteSub = state.beelineSubmode === 'route' && Boolean(step);
+    const targetLat = isRouteSub ? step.endLat : ar.destLatLng.lat;
+    const targetLng = isRouteSub ? step.endLng : ar.destLatLng.lng;
 
-    const activeDistM = haversineKm(origin.lat, origin.lng, targetLat, targetLng) * 1000;
+    const activeDistM = isRouteSub && typeof ar.lastActiveDistM === 'number'
+      ? ar.lastActiveDistM
+      : haversineKm(origin.lat, origin.lng, targetLat, targetLng) * 1000;
     const destDistKm = haversineKm(origin.lat, origin.lng, ar.destLatLng.lat, ar.destLatLng.lng);
     const brg = bearingDeg(origin.lat, origin.lng, targetLat, targetLng);
     const relDeg = normalizeDeg(brg - state.displayHeadingDeg);
 
-    // Orbiting Beeline orange perimeter dot
-    const orbit = $('bl2OrbitGroup');
-    if (orbit) orbit.setAttribute('transform', `rotate(${relDeg.toFixed(1)} 110 110)`);
+    $('bl2OrbitGroup')?.setAttribute('transform', `rotate(${relDeg.toFixed(1)} 110 110)`);
 
-    // Circular turn-progress arc (fills up from 0% -> 100% as you approach the turn)
     const progArc = $('bl2ProgressArc');
     if (progArc) {
       const stepTotal = Math.max(120, step?.distanceMeters || 400);
-      const frac = Math.max(0.04, Math.min(1, 1 - activeDistM / stepTotal));
-      const circum = 603.2;
-      progArc.style.strokeDashoffset = (circum * (1 - frac)).toFixed(1);
+      const frac = Math.max(0.05, Math.min(1, 1 - activeDistM / stepTotal));
+      progArc.style.strokeDashoffset = (603.2 * (1 - frac)).toFixed(1);
     }
 
-    // Render schematic junction or compass arrow on canvas
+    // B3: Peripheral Turn-Soon (<=150m) & Imminent (<=50m) styling
+    const turnSoon = isRouteSub && activeDistM <= 150;
+    const turnImminent = isRouteSub && activeDistM <= 50;
+    dial?.classList.toggle('turn-soon', turnSoon);
+    dial?.classList.toggle('turn-imminent', turnImminent);
+    turnCard?.classList.toggle('turn-soon', turnSoon);
+
     renderBeeline2Canvas(ar, origin, step, activeDistM, relDeg);
 
-    const factor = state.unit === 'mph' ? 0.621371 : 1;
-    const unitDist = state.unit === 'mph' ? 'mi' : 'km';
-    const distKmShow = state.beelineSubmode === 'compass' ? destDistKm : activeDistM / 1000;
+    const distKmShow = isRouteSub ? activeDistM / 1000 : destDistKm;
     const distVal = distKmShow * factor;
     const distStr = distVal < 1
       ? `${Math.max(10, Math.round((distKmShow * 1000) / 10) * 10)} m`
       : `${distVal.toFixed(1)} ${unitDist}`;
 
     if ($('beelineDist')) $('beelineDist').textContent = distStr;
-    if ($('beelineDest')) {
-      $('beelineDest').textContent =
-        state.beelineSubmode === 'compass'
-          ? `${ar.destLabel} · ${degToCardinal(brg)}`
-          : step?.instruction || ar.destLabel;
+    if ($('bl2TurnTag')) {
+      $('bl2TurnTag').textContent = !isRouteSub
+        ? `BRÚJULA · ${degToCardinal(brg)}`
+        : turnImminent
+        ? '¡AHORA!'
+        : turnSoon
+        ? 'GIRO PRÓXIMO'
+        : 'PRÓXIMO GIRO';
     }
+    if ($('bl2ManeuverIcon')) {
+      $('bl2ManeuverIcon').innerHTML = maneuverSvg(isRouteSub ? step.maneuver : 'STRAIGHT', step?.exit || 0);
+    }
+    syncRoadRefChip('bl2RoadRef', isRouteSub ? step?.ref : '');
+    if ($('beelineDest')) {
+      $('beelineDest').textContent = isRouteSub
+        ? (step?.instruction || ar.destLabel)
+        : `Directo a ${ar.destLabel}`;
+    }
+
+    const lanesEl = $('bl2LanesRow');
+    if (lanesEl) {
+      const lanesHtml = isRouteSub && activeDistM <= 650 ? renderLanesHtml(step?.lanes) : '';
+      if (lanesHtml) {
+        lanesEl.innerHTML = lanesHtml;
+        lanesEl.classList.remove('hidden');
+      } else {
+        lanesEl.classList.add('hidden');
+      }
+    }
+
+    const nextEl = $('bl2NextStrip');
+    if (nextEl) {
+      const nextStep = isRouteSub ? ar.steps?.[ar.stepIndex + 1] : null;
+      if (nextStep) {
+        const nd = nextStep.distanceMeters || 0;
+        const nTag = nd >= 1000 ? `${(nd / 1000).toFixed(1)} km` : nd >= 20 ? `${Math.round(nd / 10) * 10} m` : '';
+        nextEl.textContent = `Luego ${maneuverMiniArrow(nextStep.maneuver)} ${nextStep.instruction}${nTag ? ` (${nTag})` : ''}`;
+        nextEl.classList.remove('hidden');
+      } else {
+        nextEl.classList.add('hidden');
+      }
+    }
+
     if ($('bl2Eta')) $('bl2Eta').textContent = ar.etaStr || '--:--';
     if ($('bl2Rem')) {
       const remT = $('routeRemTime')?.textContent || '-- min';
@@ -3423,27 +3731,273 @@
     }
   }
 
+  // #2 Flat-Earth Segment Projection onto Active Route Polyline (Snap-to-Route + Trimming + Exact Road Distance)
+  function projectPointToPolyline(lat, lng, coords, cumDistM, hintIdx = -1) {
+    if (!Array.isArray(coords) || coords.length < 2) {
+      return { segIdx: 0, t: 0, projLat: lat, projLng: lng, distM: Infinity, alongM: 0 };
+    }
+    const cosLat = Math.cos((lat * Math.PI) / 180);
+    const mPerDegLat = 111320;
+    const mPerDegLng = 111320 * cosLat;
+
+    const searchRange = (fromIdx, toIdx) => {
+      let best = { segIdx: 0, t: 0, projLat: coords[0][1], projLng: coords[0][0], distM: Infinity, alongM: 0 };
+      const lo = Math.max(0, fromIdx);
+      const hi = Math.min(coords.length - 2, toIdx);
+      for (let i = lo; i <= hi; i++) {
+        const ax = (coords[i][0] - lng) * mPerDegLng;
+        const ay = (coords[i][1] - lat) * mPerDegLat;
+        const bx = (coords[i + 1][0] - lng) * mPerDegLng;
+        const by = (coords[i + 1][1] - lat) * mPerDegLat;
+        const dx = bx - ax;
+        const dy = by - ay;
+        const lenSq = dx * dx + dy * dy;
+        let t = lenSq > 1e-4 ? -(ax * dx + ay * dy) / lenSq : 0;
+        if (t < 0) t = 0;
+        else if (t > 1) t = 1;
+        const px = ax + dx * t;
+        const py = ay + dy * t;
+        const d = Math.hypot(px, py);
+        if (d < best.distM) {
+          const baseAlong = Array.isArray(cumDistM) ? (cumDistM[i] || 0) : 0;
+          const segLen = Math.sqrt(lenSq);
+          best = {
+            segIdx: i,
+            t,
+            projLat: coords[i][1] + (coords[i + 1][1] - coords[i][1]) * t,
+            projLng: coords[i][0] + (coords[i + 1][0] - coords[i][0]) * t,
+            distM: d,
+            alongM: baseAlong + segLen * t
+          };
+        }
+      }
+      return best;
+    };
+
+    if (hintIdx >= 0 && hintIdx < coords.length) {
+      const localBest = searchRange(hintIdx - 6, hintIdx + 45);
+      if (localBest.distM <= 90) return localBest;
+    }
+    return searchRange(0, coords.length - 2);
+  }
+
+  function precomputeRouteMetrics(pathLngLat, steps) {
+    const cumDistM = [0];
+    for (let i = 1; i < pathLngLat.length; i++) {
+      const segM = haversineKm(pathLngLat[i - 1][1], pathLngLat[i - 1][0], pathLngLat[i][1], pathLngLat[i][0]) * 1000;
+      cumDistM.push(cumDistM[i - 1] + segM);
+    }
+    let cursor = 0;
+    steps.forEach((st) => {
+      if (typeof st.vertexIdx === 'number' && st.vertexIdx >= 0 && st.vertexIdx < pathLngLat.length) {
+        st.alongM = cumDistM[st.vertexIdx] || 0;
+        cursor = Math.max(cursor, st.vertexIdx);
+        return;
+      }
+      let bestIdx = cursor;
+      let bestD = Infinity;
+      const hi = Math.min(pathLngLat.length - 1, cursor + 350);
+      for (let i = cursor; i <= hi; i++) {
+        const d = haversineKm(st.endLat, st.endLng, pathLngLat[i][1], pathLngLat[i][0]) * 1000;
+        if (d < bestD) {
+          bestD = d;
+          bestIdx = i;
+          if (d < 8) break;
+        }
+      }
+      if (bestD > 60) {
+        for (let i = 0; i < pathLngLat.length; i++) {
+          const d = haversineKm(st.endLat, st.endLng, pathLngLat[i][1], pathLngLat[i][0]) * 1000;
+          if (d < bestD) {
+            bestD = d;
+            bestIdx = i;
+          }
+        }
+      }
+      st.vertexIdx = bestIdx;
+      st.alongM = cumDistM[bestIdx] || 0;
+      cursor = Math.max(cursor, bestIdx);
+    });
+    return cumDistM;
+  }
+
+  function splitAndRenderTrimmedRoute(ar, proj) {
+    if (!state.map || !ar.pathLngLat || ar.pathLngLat.length < 2) return;
+    const now = Date.now();
+    if (now - state.lastSplitTime < 650 && state.lastSplitPos && haversineKm(state.lastSplitPos.lat, state.lastSplitPos.lng, proj.projLat, proj.projLng) * 1000 < 15) {
+      return;
+    }
+    state.lastSplitTime = now;
+    state.lastSplitPos = { lat: proj.projLat, lng: proj.projLng };
+    const snapPt = [proj.projLng, proj.projLat];
+    const doneCoords = [...ar.pathLngLat.slice(0, proj.segIdx + 1), snapPt];
+    const remCoords = [snapPt, ...ar.pathLngLat.slice(proj.segIdx + 1)];
+    if (doneCoords.length >= 2) {
+      state.traveledRouteGeoJson = {
+        type: 'FeatureCollection',
+        features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: doneCoords }, properties: {} }]
+      };
+      state.map.getSource('route-traveled-source')?.setData(state.traveledRouteGeoJson);
+    }
+    if (remCoords.length >= 2) {
+      state.activeRouteGeoJson = {
+        type: 'FeatureCollection',
+        features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: remCoords }, properties: {} }]
+      };
+      state.map.getSource('route-source')?.setData(state.activeRouteGeoJson);
+    }
+  }
+
+  // #4 Speed-Adaptive Voice Prompt Thresholds
+  function getVoiceThresholds(kmh) {
+    if (kmh >= 80) return { far: 1000, mid: 400, final: 150 };
+    if (kmh >= 45) return { far: 500, mid: 200, final: 80 };
+    return { far: 0, mid: 250, final: 60 };
+  }
+
+  // #17 Pace-Calibrated ETA Factors (city < 55 km/h vs highway >= 55 km/h)
+  function applyPaceFactor(rawMs, totalMeters) {
+    const avgKmh = rawMs > 0 ? (totalMeters / 1000) / (rawMs / 3600000) : 45;
+    const f = avgKmh >= 55 ? (state.paceFactors?.highway || 1.0) : (state.paceFactors?.city || 1.0);
+    return Math.max(60000, rawMs * Math.max(0.75, Math.min(1.45, f)));
+  }
+
+  function updatePaceCalibration() {
+    const ar = state.activeRoute;
+    if (!ar || !ar.navStarted || !ar.totalMs || !ar.totalMeters) return;
+    if (state.tripA.distKm - state.paceWindowStartDistKm < 1.5) return;
+    const dtSec = state.tripA.movingSec - state.paceWindowStartSec;
+    if (dtSec < 45) return;
+    const dKm = state.tripA.distKm - state.paceWindowStartDistKm;
+    const actualKmh = dKm / (dtSec / 3600);
+    const osrmKmh = (ar.totalMeters / 1000) / (ar.totalMs / 3600000);
+    if (actualKmh > 10 && osrmKmh > 10) {
+      const ratio = Math.max(0.75, Math.min(1.45, osrmKmh / actualKmh));
+      const key = actualKmh >= 55 ? 'highway' : 'city';
+      const cur = state.paceFactors?.[key] || 1.0;
+      state.paceFactors[key] = Number((cur * 0.8 + ratio * 0.2).toFixed(3));
+      try { localStorage.setItem(STORAGE_KEYS.PACE_FACTORS, JSON.stringify(state.paceFactors)); } catch (_) {}
+    }
+    state.paceWindowStartDistKm = state.tripA.distKm;
+    state.paceWindowStartSec = state.tripA.movingSec;
+  }
+
+  // #6 Valhalla Polyline6 Decoder + Motorcycle Trip Parser
+  function decodePolyline6(encoded) {
+    const coords = [];
+    let index = 0;
+    let lat = 0;
+    let lng = 0;
+    while (index < encoded.length) {
+      let b;
+      let shift = 0;
+      let result = 0;
+      do {
+        b = encoded.charCodeAt(index++) - 63;
+        result |= (b & 0x1f) << shift;
+        shift += 5;
+      } while (b >= 0x20);
+      lat += (result & 1) ? ~(result >> 1) : (result >> 1);
+      shift = 0;
+      result = 0;
+      do {
+        b = encoded.charCodeAt(index++) - 63;
+        result |= (b & 0x1f) << shift;
+        shift += 5;
+      } while (b >= 0x20);
+      lng += (result & 1) ? ~(result >> 1) : (result >> 1);
+      coords.push([lng / 1e6, lat / 1e6]);
+    }
+    return coords;
+  }
+
+  function mapValhallaManeuver(typeCode) {
+    const map = {
+      1: 'DEPART', 2: 'DEPART RIGHT', 3: 'DEPART LEFT',
+      4: 'ARRIVE', 5: 'ARRIVE RIGHT', 6: 'ARRIVE LEFT',
+      7: 'CONTINUE', 8: 'STRAIGHT',
+      9: 'SLIGHT RIGHT', 10: 'RIGHT', 11: 'SHARP RIGHT',
+      12: 'UTURN RIGHT', 13: 'UTURN LEFT',
+      14: 'SHARP LEFT', 15: 'LEFT', 16: 'SLIGHT LEFT',
+      17: 'STRAIGHT', 18: 'OFF RAMP RIGHT', 19: 'OFF RAMP LEFT',
+      20: 'ON RAMP RIGHT', 21: 'ON RAMP LEFT',
+      22: 'FORK STRAIGHT', 23: 'FORK RIGHT', 24: 'FORK LEFT',
+      25: 'MERGE', 26: 'ROUNDABOUT', 27: 'ROUNDABOUT'
+    };
+    return map[typeCode] || 'STRAIGHT';
+  }
+
+  function parseValhallaTrip(trip, destLat, destLng, destLabel) {
+    const legs = Array.isArray(trip?.legs) ? trip.legs : [];
+    const pathLngLat = [];
+    const steps = [];
+    let totalMeters = 0;
+    let totalMs = 0;
+    legs.forEach((leg, legIdx) => {
+      const shapePts = leg.shape ? decodePolyline6(leg.shape) : [];
+      const baseVertex = pathLngLat.length;
+      shapePts.forEach((pt, idx) => {
+        if (legIdx > 0 && idx === 0 && pathLngLat.length) return;
+        pathLngLat.push(pt);
+      });
+      totalMeters += (leg.summary?.length || 0) * 1000;
+      totalMs += (leg.summary?.time || 60) * 1000;
+      const mans = Array.isArray(leg.maneuvers) ? leg.maneuvers : [];
+      mans.forEach((m) => {
+        const vIdx = Math.min(Math.max(0, pathLngLat.length - 1), baseVertex + (m.begin_shape_index || 0));
+        const coord = pathLngLat[vIdx] || [destLng, destLat];
+        const street = Array.isArray(m.street_names) && m.street_names.length ? m.street_names[0] : '';
+        const isMidArrive = (m.type === 4 || m.type === 5 || m.type === 6) && legIdx < legs.length - 1;
+        steps.push({
+          instruction: isMidArrive ? 'Llegaste a la parada intermedia' : (m.instruction || (street ? `Continuá por ${street}` : `Rumbo a ${destLabel}`)),
+          maneuver: mapValhallaManeuver(m.type),
+          distanceMeters: Math.round((m.length || 0) * 1000),
+          endLat: coord[1],
+          endLng: coord[0],
+          vertexIdx: vIdx,
+          legIndex: legIdx,
+          exit: m.roundabout_exit_count || 0,
+          ref: street && /^(RN|RP|AU|A\d|R\d)/i.test(street) ? street : '',
+          lanes: null
+        });
+      });
+    });
+    if (!steps.length) {
+      steps.push({ instruction: `Rumbo a ${destLabel}`, maneuver: 'STRAIGHT', distanceMeters: totalMeters, endLat: destLat, endLng: destLng, vertexIdx: pathLngLat.length - 1, legIndex: 0, exit: 0, ref: '', lanes: null });
+    }
+    const cumDistM = precomputeRouteMetrics(pathLngLat, steps);
+    return { pathLngLat, cumDistM, totalMeters, totalMs, steps, engine: 'valhalla' };
+  }
+
   function startActiveNavigation(speakNow = true) {
     const ar = state.activeRoute;
     if (!ar) return;
     ar.navStarted = true;
+    state.routeOverviewActive = false;
+    closeJunctionPreview(false);
     $('routeFooter')?.classList.add('hidden');
     $('mapWeatherHud')?.classList.remove('shifted-up');
     triggerHaptic('confirm');
 
     const km = (ar.totalMeters / 1000).toFixed(1);
-    const mins = Math.max(1, Math.round(ar.totalMs / 60000));
+    const adjMs = applyPaceFactor(ar.totalMs, ar.totalMeters);
+    const mins = Math.max(1, Math.round(adjMs / 60000));
     $('navEtaBadge').textContent = `${mins} min · ${km} km · ${ar.etaStr || '--:--'}`;
     updateChainedNextStep(ar);
+    updateDynamicIsland();
+
+    state.paceWindowStartDistKm = state.tripA.distKm;
+    state.paceWindowStartSec = state.tripA.movingSec;
 
     if (!state.beelineMode) {
       applyMapOrientMode('nav3d', false);
     }
-    showFeedback('Navegación 3D activa', `Llegada ${ar.etaStr || '--:--'} · Voz en español`, 'ok', 'nav');
+    showFeedback('Navegación 3D activa', `Llegada ${ar.etaStr || '--:--'} · Voz adaptativa`, 'ok', 'nav');
 
     if (speakNow && ar.steps?.[ar.stepIndex]) {
       const step = ar.steps[ar.stepIndex];
       ar.lastSpokenStep = ar.stepIndex;
+      ar.spokenStage = 1;
       const d = step.distanceMeters || 0;
       const distPhrase = d >= 1000
         ? `En ${(d / 1000).toFixed(1)} kilómetros, `
@@ -3458,67 +4012,136 @@
     const ar = state.activeRoute;
     if (!ar || !ar.steps.length || state.lat === null) return;
 
-    if (state.beelineMode) updateBeelineView();
-
     // Auto-dismiss "Iniciar 3D" banner once the bike starts rolling
     if (!ar.navStarted && state.speedKmh >= 10) {
       startActiveNavigation(true);
     }
 
-    // #1 Off-Route Auto-Reroute (>65m off polyline for 2 fixes) & #9 Sharp Curve Ahead
-    if (ar.pathLngLat && ar.pathLngLat.length > 2) {
-      const nearest = findNearestPathVertex(state.lat, state.lng, ar.pathLngLat);
-      if (nearest.distM > 65 && state.speedKmh >= 12 && !state.isOffline && !state.beelineMode) {
-        state.offRouteCount += 1;
-        const now = Date.now();
-        if (state.offRouteCount >= 2 && !state.rerouting && now - state.lastRerouteTime > 12000) {
-          state.offRouteCount = 0;
-          state.lastRerouteTime = now;
-          state.rerouting = true;
-          triggerHaptic('warn');
-          showFeedback('Recalculando ruta…', 'Volviendo al camino óptimo', 'warn', 'nav');
-          speakSpanish('Recalculando ruta');
-          computeMotoRoute(ar.destLatLng, ar.destLabel, {
-            waypoints: ar.waypoints || [],
-            silentReroute: true,
-            autoStart: ar.navStarted
-          }).finally(() => {
-            state.rerouting = false;
-          });
-          return;
+    let proj = null;
+    if (ar.pathLngLat && ar.pathLngLat.length >= 2) {
+      if (!Array.isArray(ar.cumDistM) || ar.cumDistM.length !== ar.pathLngLat.length) {
+        ar.cumDistM = precomputeRouteMetrics(ar.pathLngLat, ar.steps);
+      }
+      proj = projectPointToPolyline(state.lat, state.lng, ar.pathLngLat, ar.cumDistM, typeof ar.progressIdx === 'number' ? ar.progressIdx : -1);
+      ar.progressIdx = proj.segIdx;
+
+      // #2 Snap displayed marker cleanly onto polyline when close (suppresses GPS jitter)
+      if (proj.distM <= 28 && !state.mapInteracting && state.motoMarker && !state.deadReckoningActive) {
+        state.displayLat = proj.projLat;
+        state.displayLng = proj.projLng;
+      }
+
+      // #2 Trim / dim traveled route behind the bike
+      if (ar.navStarted && proj.distM <= 45) {
+        splitAndRenderTrimmedRoute(ar, proj);
+      }
+
+      // #5 & B6: Waypoint-Aware Off-Route Auto-Reroute (active in Map AND Beeline Ruta; paused in Compass/Dead Reckoning)
+      const allowReroute = (!state.beelineMode || state.beelineSubmode === 'route') && !state.deadReckoningActive;
+      if (proj.distM > 65 && state.speedKmh >= 12 && allowReroute) {
+        if (!state.isOffline) {
+          state.offRouteCount += 1;
+          const now = Date.now();
+          if (state.offRouteCount >= 2 && !state.rerouting && now - state.lastRerouteTime > 12000) {
+            state.offRouteCount = 0;
+            state.lastRerouteTime = now;
+            state.rerouting = true;
+            const curLeg = ar.steps[ar.stepIndex]?.legIndex || 0;
+            const remainingWps = (ar.waypoints || []).filter((_, wIdx) => wIdx >= curLeg);
+            triggerHaptic('warn');
+            showFeedback('Recalculando ruta…', remainingWps.length ? `Conservando ${remainingWps.length} parada` : 'Volviendo al camino óptimo', 'warn', 'nav');
+            speakSpanish('Recalculando ruta');
+            computeMotoRoute(ar.destLatLng, ar.destLabel, {
+              waypoints: remainingWps,
+              silentReroute: true,
+              autoStart: ar.navStarted
+            }).finally(() => {
+              state.rerouting = false;
+            });
+            return;
+          }
+        } else {
+          // #5 Offline dashed return-to-route guide line back to closest cached vertex
+          const retBrg = bearingDeg(state.lat, state.lng, proj.projLat, proj.projLng);
+          const dRound = Math.round(proj.distM / 10) * 10;
+          state.offRouteReturnHint = {
+            text: `VOLVÉ A RUTA ${dRound}m ${degToCardinal(retBrg)}`,
+            level: 'warn',
+            maxspeed: 0
+          };
+          state.offRouteGuideGeoJson = {
+            type: 'FeatureCollection',
+            features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: [[state.lng, state.lat], [proj.projLng, proj.projLat]] }, properties: {} }]
+          };
+          state.map?.getSource('offroute-guide-source')?.setData(state.offRouteGuideGeoJson);
         }
       } else {
         state.offRouteCount = 0;
+        if (proj.distM <= 45 && state.offRouteReturnHint) {
+          state.offRouteReturnHint = null;
+          state.offRouteGuideGeoJson = { type: 'FeatureCollection', features: [] };
+          state.map?.getSource('offroute-guide-source')?.setData(state.offRouteGuideGeoJson);
+          updateDynamicIsland();
+        }
       }
 
-      evaluateSharpCurveAhead(ar, nearest.idx);
+      evaluateSharpCurveAhead(ar, proj.segIdx);
     }
 
     let step = ar.steps[ar.stepIndex];
     if (!step) return;
 
-    const distToStepEndM = haversineKm(state.lat, state.lng, step.endLat, step.endLng) * 1000;
-
-    if (distToStepEndM < 35 && ar.stepIndex < ar.steps.length - 1) {
-      ar.stepIndex += 1;
-      step = ar.steps[ar.stepIndex];
-      triggerHaptic('tap');
+    // #2 Multi-step auto-advance using true road progress along polyline (never sticks at 100 km/h)
+    while (ar.stepIndex < ar.steps.length - 1) {
+      const curStep = ar.steps[ar.stepIndex];
+      const passedAlong = proj && typeof curStep.alongM === 'number' && proj.alongM >= curStep.alongM - 22 && proj.distM <= 85;
+      const distEndM = haversineKm(state.lat, state.lng, curStep.endLat, curStep.endLng) * 1000;
+      if (passedAlong || distEndM < 35) {
+        ar.stepIndex += 1;
+        ar.spokenStage = 0;
+        step = ar.steps[ar.stepIndex];
+        triggerHaptic('tap');
+      } else {
+        break;
+      }
     }
 
-    const activeDistM = haversineKm(state.lat, state.lng, step.endLat, step.endLng) * 1000;
+    // True road distance along polyline when close to route, fallback Haversine
+    const straightDistM = haversineKm(state.lat, state.lng, step.endLat, step.endLng) * 1000;
+    const activeDistM = proj && proj.distM <= 90 && typeof step.alongM === 'number' && step.alongM >= proj.alongM
+      ? Math.max(0, step.alongM - proj.alongM)
+      : straightDistM;
+    ar.lastActiveDistM = activeDistM;
+
     const fmtDist = activeDistM >= 1000
       ? `En ${(activeDistM / 1000).toFixed(1)} km`
       : `En ${Math.max(10, Math.round(activeDistM / 10) * 10)} m`;
 
     $('navStepDist').textContent = fmtDist;
     $('navInstruction').textContent = step.instruction;
-    $('navManeuverIcon').innerHTML = maneuverSvg(step.maneuver);
+    $('navManeuverIcon').innerHTML = maneuverSvg(step.maneuver, step.exit || 0);
+    syncRoadRefChip('navRoadRef', step.ref);
     $('navTurnCard')?.classList.toggle('turn-soon', activeDistM <= 120);
+
+    // #3 Lane Guidance strip when within 650m of intersection
+    const lanesEl = $('navLanesStrip');
+    if (lanesEl) {
+      const lanesHtml = activeDistM <= 650 ? renderLanesHtml(step.lanes) : '';
+      if (lanesHtml) {
+        lanesEl.innerHTML = lanesHtml;
+        lanesEl.classList.remove('hidden');
+      } else {
+        lanesEl.classList.add('hidden');
+      }
+    }
+
     updateChainedNextStep(ar);
     updatePeripheralAura();
 
+    if (state.beelineMode) updateBeelineView();
+
     // #10 Roundabout & Fork Intelligent Auto-Zoom (<180m -> zoom 17.6, restores after clearing)
-    if (state.map && state.followMoto && !state.mapInteracting && !state.beelineMode && state.autoZoom && Date.now() - state.lastManualZoomTime > 5000) {
+    if (state.map && state.followMoto && !state.mapInteracting && !state.routeOverviewActive && !state.beelineMode && state.autoZoom && Date.now() - state.lastManualZoomTime > 5000) {
       const mUpper = String(step.maneuver || '').toUpperCase();
       const isComplexJunction = mUpper.includes('ROUNDABOUT') || mUpper.includes('ROTARY') || mUpper.includes('FORK') || mUpper.includes('RAMP');
       if (isComplexJunction && activeDistM <= 180) {
@@ -3532,13 +4155,13 @@
       }
     }
 
-    // Dynamically update total remaining distance & ETA
+    // Dynamically update total remaining distance & pace-calibrated ETA (#17)
     let remMeters = activeDistM;
     for (let i = ar.stepIndex + 1; i < ar.steps.length; i++) {
       remMeters += ar.steps[i].distanceMeters || 0;
     }
     const avgMsPerM = ar.totalMeters > 0 ? ar.totalMs / ar.totalMeters : 100;
-    const remMs = Math.max(60000, remMeters * avgMsPerM);
+    const remMs = applyPaceFactor(remMeters * avgMsPerM, remMeters);
     const remKm = (remMeters / 1000).toFixed(1);
     const remMins = Math.max(1, Math.round(remMs / 60000));
     const etaStr = new Date(Date.now() + remMs).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -3559,17 +4182,26 @@
       }
     }
 
-    // 2-stage natural GPS voice guidance (advance notice + 85m final turn call)
+    // #4 Speed-Adaptive Multi-Stage Voice Guidance + Chained Turn Speech
+    const th = getVoiceThresholds(state.speedKmh);
+    const stage = ar.spokenStage || 0;
     const spokenDist = activeDistM >= 1000
       ? `En ${(activeDistM / 1000).toFixed(1)} kilómetros`
       : `En ${Math.max(20, Math.round(activeDistM / 10) * 10)} metros`;
+    const nextStep = ar.steps[ar.stepIndex + 1];
+    const chained = nextStep && nextStep.distanceMeters > 0 && nextStep.distanceMeters <= 130
+      ? `, y enseguida ${nextStep.instruction.charAt(0).toLowerCase() + nextStep.instruction.slice(1)}`
+      : '';
 
-    if (ar.lastSpokenStep !== ar.stepIndex && (activeDistM <= 350 || ar.stepIndex === 0)) {
-      ar.lastSpokenStep = ar.stepIndex;
+    if (th.far > 0 && stage < 1 && activeDistM <= th.far && activeDistM > th.mid + 40) {
+      ar.spokenStage = 1;
       speakSpanish(`${spokenDist}, ${step.instruction}`);
-    } else if (ar.lastFinalSpokenStep !== ar.stepIndex && activeDistM <= 85 && activeDistM >= 15) {
-      ar.lastFinalSpokenStep = ar.stepIndex;
-      speakSpanish(`${spokenDist}, ${step.instruction}`);
+    } else if (stage < 2 && (activeDistM <= th.mid || ar.stepIndex === 0)) {
+      ar.spokenStage = 2;
+      speakSpanish(`${spokenDist}, ${step.instruction}${chained}`);
+    } else if (stage < 3 && activeDistM <= th.final && activeDistM >= 15) {
+      ar.spokenStage = 3;
+      speakSpanish(`${spokenDist}, ${step.instruction}${chained}`);
     }
   }
 
@@ -3589,19 +4221,35 @@
       legSteps.forEach((s) => {
         const loc = s.maneuver?.location || [destLng, destLat];
         const isMidArrive = s.maneuver?.type === 'arrive' && legIdx < legs.length - 1;
+        // #3 Extract lane guidance from last intersection carrying lanes before maneuver
+        let lanes = null;
+        if (Array.isArray(s.intersections) && s.intersections.length) {
+          for (let i = s.intersections.length - 1; i >= 0; i--) {
+            if (Array.isArray(s.intersections[i]?.lanes) && s.intersections[i].lanes.length >= 2) {
+              lanes = s.intersections[i].lanes;
+              break;
+            }
+          }
+        }
         steps.push({
           instruction: isMidArrive ? 'Llegaste a la parada intermedia' : formatOsrmStepSpanish(s, destLabel),
           maneuver: `${s.maneuver?.type || ''} ${s.maneuver?.modifier || ''}`.toUpperCase(),
           distanceMeters: Math.round(s.distance || 0),
           endLat: loc[1],
-          endLng: loc[0]
+          endLng: loc[0],
+          legIndex: legIdx,
+          exit: s.maneuver?.exit || 0,
+          ref: s.ref || '',
+          destinations: s.destinations || '',
+          lanes
         });
       });
     });
     if (!steps.length) {
-      steps.push({ instruction: `Rumbo a ${destLabel}`, maneuver: 'STRAIGHT', distanceMeters: totalMeters, endLat: destLat, endLng: destLng });
+      steps.push({ instruction: `Rumbo a ${destLabel}`, maneuver: 'STRAIGHT', distanceMeters: totalMeters, endLat: destLat, endLng: destLng, legIndex: 0, exit: 0, ref: '', lanes: null });
     }
-    return { pathLngLat, totalMeters, totalMs, steps };
+    const cumDistM = precomputeRouteMetrics(pathLngLat, steps);
+    return { pathLngLat, cumDistM, totalMeters, totalMs, steps, engine: 'osrm' };
   }
 
   function saveRouteCache() {
@@ -3738,17 +4386,24 @@
     }
 
     const km = (picked.totalMeters / 1000).toFixed(1);
-    const mins = Math.max(1, Math.round(picked.totalMs / 60000));
-    const etaStr = new Date(Date.now() + picked.totalMs).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
+    const adjMs = applyPaceFactor(picked.totalMs, picked.totalMeters);
+    const mins = Math.max(1, Math.round(adjMs / 60000));
+    const etaStr = new Date(Date.now() + adjMs).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
 
     state.activeRoute.steps = picked.steps;
     state.activeRoute.pathLngLat = picked.pathLngLat;
+    state.activeRoute.cumDistM = picked.cumDistM || precomputeRouteMetrics(picked.pathLngLat, picked.steps);
     state.activeRoute.stepIndex = 0;
+    state.activeRoute.progressIdx = 0;
+    state.activeRoute.spokenStage = 0;
+    state.activeRoute.lastActiveDistM = picked.steps[0]?.distanceMeters || 0;
     state.activeRoute.totalMeters = picked.totalMeters;
     state.activeRoute.totalMs = picked.totalMs;
     state.activeRoute.etaStr = etaStr;
     state.activeRoute.lastSpokenStep = -1;
     state.activeRoute.lastFinalSpokenStep = -1;
+    state.traveledRouteGeoJson = { type: 'FeatureCollection', features: [] };
+    state.map?.getSource('route-traveled-source')?.setData(state.traveledRouteGeoJson);
 
     $('routeRemTime').textContent = `${mins} min`;
     $('routeRemDist').textContent = `${km} km`;
@@ -3762,9 +4417,11 @@
       : first.distanceMeters > 0
       ? `En ${first.distanceMeters} m`
       : `${km} km`;
-    $('navManeuverIcon').innerHTML = maneuverSvg(first.maneuver);
+    $('navManeuverIcon').innerHTML = maneuverSvg(first.maneuver, first.exit || 0);
+    syncRoadRefChip('navRoadRef', first.ref);
     $('navTurnCard')?.classList.toggle('turn-soon', first.distanceMeters > 0 && first.distanceMeters <= 120);
     updateChainedNextStep(state.activeRoute);
+    if (state.beelineMode) updateBeelineView();
 
     renderAlternativeChips();
     evaluateFuelStopPlanner(picked.pathLngLat, picked.totalMeters);
@@ -3785,12 +4442,22 @@
     });
   }
 
-  // 100% OpenStreetMap Turn-by-Turn Routing via OSRM (Alternatives #2, Waypoints #3, Offline Cache + Beeline #6)
+  function syncRouteProfileChips() {
+    document.querySelectorAll('#routeProfileRow .route-prof-chip').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.profile === state.routeProfile);
+    });
+  }
+
+  // 100% OpenStreetMap Turn-by-Turn Routing: Valhalla Motorcycle Profiles (#6) + OSRM Fallback
   async function computeMotoRoute(destinationLatLng, destLabel, opts = {}) {
     const destLat = typeof destinationLatLng.lat === 'function' ? destinationLatLng.lat() : destinationLatLng.lat;
     const destLng = typeof destinationLatLng.lng === 'function' ? destinationLatLng.lng() : destinationLatLng.lng;
     const origin = getActiveCenter();
     const waypoints = Array.isArray(opts.waypoints) ? opts.waypoints : [];
+    const profile = opts.profile || state.routeProfile || 'fast';
+    state.routeProfile = profile;
+    localStorage.setItem(STORAGE_KEYS.ROUTE_PROFILE, profile);
+    syncRouteProfileChips();
 
     if (!opts.silentReroute) {
       clearRoute(false);
@@ -3800,27 +4467,73 @@
     }
 
     let candidates = [];
-    const coordPairs = [
-      `${origin.lng},${origin.lat}`,
-      ...waypoints.map((w) => `${w.lng},${w.lat}`),
-      `${destLng},${destLat}`
-    ].join(';');
-    const altParam = waypoints.length === 0 ? '&alternatives=true' : '';
+    let usedValhalla = false;
+    const profileLabels = { fast: 'OSM', notoll: 'Sin Peaje', curvy: 'Curvas', adventure: 'Aventura' };
 
-    try {
-      const url = `https://router.project-osrm.org/route/v1/driving/${coordPairs}?overview=full&geometries=geojson&steps=true${altParam}`;
-      const res = await fetch(url);
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.routes) && data.routes.length) {
-          candidates = data.routes
-            .slice(0, 3)
-            .map((r) => parseOsrmRoute(r, destLat, destLng, destLabel))
-            .filter((r) => r.pathLngLat.length > 0);
+    // #6 Valhalla Motorcycle Engine for Sin Peaje / Curvas / Aventura (zero API keys)
+    if (profile !== 'fast' && !state.isOffline) {
+      const costMap = {
+        notoll: { use_highways: 0.45, use_tolls: 0.0, use_trails: 0.0 },
+        curvy: { use_highways: 0.12, use_tolls: 0.25, use_trails: 0.05 },
+        adventure: { use_highways: 0.10, use_tolls: 0.15, use_trails: 0.85 }
+      };
+      const locs = [
+        { lat: origin.lat, lon: origin.lng },
+        ...waypoints.map((w) => ({ lat: w.lat, lon: w.lng })),
+        { lat: destLat, lon: destLng }
+      ];
+      const payload = {
+        locations: locs,
+        costing: 'motorcycle',
+        costing_options: { motorcycle: costMap[profile] || costMap.curvy },
+        directions_options: { units: 'kilometers', language: 'es-ES' }
+      };
+      try {
+        const ctrl = new AbortController();
+        const tmr = setTimeout(() => ctrl.abort(), 7500);
+        const vUrl = `https://valhalla1.openstreetmap.de/route?json=${encodeURIComponent(JSON.stringify(payload))}`;
+        const vRes = await fetch(vUrl, { signal: ctrl.signal });
+        clearTimeout(tmr);
+        if (vRes.ok) {
+          const vData = await vRes.json();
+          if (vData?.trip?.legs?.length) {
+            const parsed = parseValhallaTrip(vData.trip, destLat, destLng, destLabel);
+            if (parsed.pathLngLat.length > 1) {
+              candidates = [parsed];
+              usedValhalla = true;
+            }
+          }
         }
+      } catch (err) {
+        console.warn('Valhalla fallback to OSRM:', err);
       }
-    } catch (err) {
-      console.warn('OSRM routing error:', err);
+    }
+
+    // Primary for 'fast' / automatic fallback for Valhalla
+    if (!candidates.length) {
+      const coordPairs = [
+        `${origin.lng},${origin.lat}`,
+        ...waypoints.map((w) => `${w.lng},${w.lat}`),
+        `${destLng},${destLat}`
+      ].join(';');
+      const altParam = waypoints.length === 0 ? '&alternatives=true' : '';
+      const excludeParam = profile === 'notoll' ? '&exclude=toll' : '';
+
+      try {
+        const url = `https://router.project-osrm.org/route/v1/driving/${coordPairs}?overview=full&geometries=geojson&steps=true${altParam}${excludeParam}`;
+        const res = await fetch(url);
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.routes) && data.routes.length) {
+            candidates = data.routes
+              .slice(0, 3)
+              .map((r) => parseOsrmRoute(r, destLat, destLng, destLabel))
+              .filter((r) => r.pathLngLat.length > 0);
+          }
+        }
+      } catch (err) {
+        console.warn('OSRM routing error:', err);
+      }
     }
 
     // #6 Offline fallback: straight-line Beeline Compass Arrow mode if network/OSRM unavailable
@@ -3829,9 +4542,10 @@
       const estMs = Math.max(60000, (straightM / 1000 / 50) * 3600000);
       candidates = [{
         pathLngLat: [[origin.lng, origin.lat], [destLng, destLat]],
+        cumDistM: [0, straightM],
         totalMeters: straightM,
         totalMs: estMs,
-        steps: [{ instruction: `Rumbo directo a ${destLabel}`, maneuver: 'STRAIGHT', distanceMeters: straightM, endLat: destLat, endLng: destLng }]
+        steps: [{ instruction: `Rumbo directo a ${destLabel}`, maneuver: 'STRAIGHT', distanceMeters: straightM, endLat: destLat, endLng: destLng, vertexIdx: 1, alongM: straightM, legIndex: 0, exit: 0, ref: '', lanes: null }]
       }];
       showFeedback('Sin conexión · Modo Beeline', 'Guía por flecha GPS directa', 'warn', 'nav');
       opts.forceBeeline = true;
@@ -3855,13 +4569,18 @@
 
     const primary = candidates[0];
     const km = (primary.totalMeters / 1000).toFixed(1);
-    const etaStr = new Date(Date.now() + primary.totalMs).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
+    const adjMs = applyPaceFactor(primary.totalMs, primary.totalMeters);
+    const etaStr = new Date(Date.now() + adjMs).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
 
     state.activeRoute = {
       steps: primary.steps,
       pathLngLat: primary.pathLngLat,
+      cumDistM: primary.cumDistM,
       waypoints,
       stepIndex: 0,
+      progressIdx: 0,
+      spokenStage: 0,
+      lastActiveDistM: primary.steps[0]?.distanceMeters || 0,
       destLatLng: { lat: destLat, lng: destLng },
       destLabel,
       totalMeters: primary.totalMeters,
@@ -3872,7 +4591,8 @@
       lastFinalSpokenStep: -1
     };
 
-    $('routeModeTag').textContent = waypoints.length ? `OSM · +${waypoints.length}` : 'OSM';
+    const modeBase = usedValhalla ? (profileLabels[profile] || 'Moto') : (profile === 'notoll' ? 'OSM s/peaje' : 'OSM');
+    $('routeModeTag').textContent = waypoints.length ? `${modeBase} · +${waypoints.length}` : modeBase;
     selectCandidateRoute(0, !opts.silentReroute);
     recordRecentDestination({ name: destLabel, address: '', lat: destLat, lng: destLng });
 
@@ -3894,7 +4614,8 @@
     fetchRouteElevationProfile(primary.pathLngLat);
     if (!opts.silentReroute && !opts.forceBeeline) {
       const altTxt = candidates.length > 1 ? ` · ${candidates.length} opciones` : '';
-      showFeedback(`Ruta lista (${km} km)`, `Llegada ${etaStr}${altTxt}`, 'ok', 'nav');
+      const engTxt = profile !== 'fast' && !usedValhalla ? ' (fallback OSRM)' : '';
+      showFeedback(`Ruta ${modeBase} (${km} km)`, `Llegada ${etaStr}${altTxt}${engTxt}`, 'ok', 'nav');
     }
   }
 
@@ -3988,6 +4709,9 @@
 
   function clearRoute(clearStorage = true) {
     state.activeRouteGeoJson = null;
+    state.traveledRouteGeoJson = null;
+    state.offRouteGuideGeoJson = null;
+    state.offRouteReturnHint = null;
     state.altRoutesGeoJson = null;
     state.candidateRoutes = [];
     state.selectedRouteIdx = 0;
@@ -3995,11 +4719,19 @@
     state.sharpCurveAlert = null;
     state.offRouteCount = 0;
     state.roundaboutZoomActive = false;
+    state.routeOverviewActive = false;
+    closeJunctionPreview(false);
     setBeelineMode(false, false);
 
     if (state.map) {
       if (state.map.getSource('route-source')) {
         state.map.getSource('route-source').setData({ type: 'FeatureCollection', features: [] });
+      }
+      if (state.map.getSource('route-traveled-source')) {
+        state.map.getSource('route-traveled-source').setData({ type: 'FeatureCollection', features: [] });
+      }
+      if (state.map.getSource('offroute-guide-source')) {
+        state.map.getSource('offroute-guide-source').setData({ type: 'FeatureCollection', features: [] });
       }
       if (state.map.getSource('route-alt-source')) {
         state.map.getSource('route-alt-source').setData({ type: 'FeatureCollection', features: [] });
@@ -4022,6 +4754,8 @@
     state.fuelPlanMidPt = null;
     $('routeElevWrap')?.classList.add('hidden');
     $('navNextStepStrip')?.classList.add('hidden');
+    $('navLanesStrip')?.classList.add('hidden');
+    syncRoadRefChip('navRoadRef', '');
     $('mapSearchOverlay')?.classList.remove('hidden');
     $('mapWeatherHud')?.classList.remove('shifted-up');
     updateSpeedContextChip();
@@ -4146,25 +4880,70 @@
         ? '["amenity"="cafe"]'
         : '["shop"~"car_repair|motorcycle_repair|motorcycle"]';
 
-    const ql = `[out:json][timeout:10];(node${osmTag}(around:6000,${center.lat.toFixed(5)},${center.lng.toFixed(5)});way${osmTag}(around:6000,${center.lat.toFixed(5)},${center.lng.toFixed(5)}););out center 14;`;
+    const ar = state.activeRoute;
+    const onRoute = Boolean(ar?.pathLngLat?.length > 2 && ar.cumDistM?.length === ar.pathLngLat.length);
+    let ql;
+    let curAlongM = 0;
+    if (onRoute) {
+      const startIdx = Math.max(0, ar.progressIdx || 0);
+      curAlongM = ar.cumDistM[startIdx] || 0;
+      const samplePts = [];
+      for (const offsetKm of [2, 8, 16, 28]) {
+        const targetM = curAlongM + offsetKm * 1000;
+        if (targetM > (ar.totalMeters || 0) + 1000 && samplePts.length > 0) break;
+        const foundIdx = ar.cumDistM.findIndex((d) => d >= targetM);
+        const pt = ar.pathLngLat[foundIdx >= 0 ? foundIdx : ar.pathLngLat.length - 1];
+        if (pt) samplePts.push(pt);
+      }
+      if (!samplePts.length) samplePts.push([center.lng, center.lat]);
+      const parts = samplePts
+        .map((p) => `node${osmTag}(around:2500,${p[1].toFixed(4)},${p[0].toFixed(4)});way${osmTag}(around:2500,${p[1].toFixed(4)},${p[0].toFixed(4)});`)
+        .join('');
+      ql = `[out:json][timeout:10];(${parts});out center 24;`;
+    } else {
+      ql = `[out:json][timeout:10];(node${osmTag}(around:6000,${center.lat.toFixed(5)},${center.lng.toFixed(5)});way${osmTag}(around:6000,${center.lat.toFixed(5)},${center.lng.toFixed(5)}););out center 14;`;
+    }
     const data = await queryOverpass(ql, 9500);
 
     let places = [];
     if (data && Array.isArray(data.elements)) {
-      places = data.elements
+      const raw = data.elements
         .map((el) => {
           const lat = typeof el.lat === 'number' ? el.lat : el.center?.lat;
           const lng = typeof el.lon === 'number' ? el.lon : el.center?.lon;
           if (typeof lat !== 'number' || typeof lng !== 'number') return null;
-          return {
+          const base = {
             name: el.tags?.name || el.tags?.brand || titleLabel,
             address: [el.tags?.['addr:street'], el.tags?.['addr:housenumber']].filter(Boolean).join(' ') || el.tags?.brand || 'Cerca de tu ruta',
             lat,
             lng
           };
+          if (onRoute) {
+            const p = projectPointToPolyline(lat, lng, ar.pathLngLat, ar.cumDistM, -1);
+            const aheadM = p.alongM - curAlongM;
+            if (aheadM < -80 || p.distM > 650) return null;
+            const aheadKm = Math.max(0.1, aheadM / 1000).toFixed(1);
+            const detourM = Math.round(p.distM);
+            return {
+              ...base,
+              sortKey: Math.max(0, aheadM),
+              address: `En ${aheadKm} km · +${detourM}m desvío`
+            };
+          }
+          return { ...base, sortKey: haversineKm(center.lat, center.lng, lat, lng) };
         })
-        .filter(Boolean)
-        .sort((a, b) => haversineKm(center.lat, center.lng, a.lat, a.lng) - haversineKm(center.lat, center.lng, b.lat, b.lng))
+        .filter(Boolean);
+
+      // Deduplicate nearby identical names
+      const seen = new Set();
+      places = raw
+        .sort((a, b) => a.sortKey - b.sortKey)
+        .filter((item) => {
+          const key = `${item.name}_${item.lat.toFixed(3)}_${item.lng.toFixed(3)}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
         .slice(0, 6);
     }
 
@@ -4177,7 +4956,8 @@
         el.title = pl.name;
         el.addEventListener('click', (ev) => {
           ev.stopPropagation();
-          computeMotoRoute({ lat: pl.lat, lng: pl.lng }, pl.name);
+          if (state.activeRoute) addWaypointToRoute(pl);
+          else computeMotoRoute({ lat: pl.lat, lng: pl.lng }, pl.name);
         });
         const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
           .setLngLat([pl.lng, pl.lat])
@@ -4186,7 +4966,7 @@
       });
     }
 
-    renderSearchResults(places, titleLabel);
+    renderSearchResults(places, onRoute ? `${titleLabel} (adelante)` : titleLabel);
   }
 
   // ---------------- THEME SYNC: NIGHT / DAY / AVIATION RED-NIGHT (#19) ----------------
@@ -4220,7 +5000,448 @@
     if (updateMapStyle && state.map && !state.mapTypeSatellite) {
       applyMapStyle(getMapStyle());
     }
+    if (state.beelineMode) {
+      updateBeelineView();
+    }
   }
+
+  // ---------------- v27.0 NAVIGATION & HARDWARE HELPERS ----------------
+  // #11 Toggle full remaining route overview vs 3D Look-Ahead follow
+  function toggleRouteOverview() {
+    const ar = state.activeRoute;
+    if (!ar || !Array.isArray(ar.pathLngLat) || ar.pathLngLat.length < 2 || !state.map) return;
+    state.routeOverviewActive = !state.routeOverviewActive;
+    $('btnRouteOverview')?.classList.toggle('active', state.routeOverviewActive);
+    if (state.routeOverviewActive) {
+      state.followMoto = false;
+      $('btnRecenter')?.classList.remove('active');
+      const remCoords = ar.pathLngLat.slice(Math.max(0, ar.progressIdx || 0));
+      const bounds = new maplibregl.LngLatBounds();
+      (remCoords.length >= 2 ? remCoords : ar.pathLngLat).forEach((pt) => bounds.extend(pt));
+      state.lastAppliedPaddingTop = 118;
+      state.map.fitBounds(bounds, {
+        padding: { top: 118, bottom: 88, left: 26, right: 56 },
+        duration: state.reducedMotion ? 0 : 480
+      });
+      showFeedback('Vista panorámica', 'Tocá ETA o el ícono para volver a 3D', 'default', 'nav');
+    } else {
+      applyMapOrientMode(ar.navStarted ? 'nav3d' : 'heading2d', false);
+      showFeedback('Volviendo a ruta', 'Encuadre Look-Ahead activo', 'ok', 'nav');
+    }
+    triggerHaptic('tap');
+  }
+
+  // #18 Critical Junctions Fly-Through & Turn List Modal
+  function collectPreviewJunctions() {
+    const steps = state.activeRoute?.steps || [];
+    if (!steps.length) return [];
+    const critical = steps.filter((s) => /ROUNDABOUT|ROTARY|FORK|RAMP|SHARP|UTURN|MERGE|ARRIVE/i.test(String(s.maneuver || '')));
+    return critical.length >= 3 ? critical : steps;
+  }
+
+  function focusJunctionAt(idx) {
+    const list = state.junctionList;
+    if (!list.length || !state.map) return;
+    state.junctionPreviewIdx = (idx + list.length) % list.length;
+    const st = list[state.junctionPreviewIdx];
+    const dStr = st.distanceMeters >= 1000 ? `${(st.distanceMeters / 1000).toFixed(1)} km` : `${Math.round(st.distanceMeters || 0)} m`;
+    if ($('jpCounter')) $('jpCounter').textContent = `${state.junctionPreviewIdx + 1}/${list.length}`;
+    if ($('jpTitle')) $('jpTitle').textContent = st.instruction;
+    if ($('jpSub')) $('jpSub').textContent = [st.ref, dStr].filter(Boolean).join(' · ') || 'Cruce de ruta';
+    state.followMoto = false;
+    $('btnRecenter')?.classList.remove('active');
+    state.map.easeTo({
+      center: [st.endLng, st.endLat],
+      zoom: 17.2,
+      pitch: 45,
+      padding: { top: 80, bottom: 60, left: 0, right: 0 },
+      duration: state.reducedMotion ? 0 : 450
+    });
+  }
+
+  function openJunctionPreview() {
+    const list = collectPreviewJunctions();
+    if (!list.length) return;
+    state.junctionList = list;
+    state.junctionPreviewIdx = 0;
+    $('routeFooter')?.classList.add('hidden');
+    $('mapWeatherHud')?.classList.add('shifted-up');
+    $('junctionPreviewBar')?.classList.remove('hidden');
+    focusJunctionAt(0);
+    triggerHaptic('tap');
+  }
+
+  function stepJunctionPreview(delta) {
+    if (!state.junctionList.length) return;
+    focusJunctionAt(state.junctionPreviewIdx + delta);
+    triggerHaptic('tap');
+  }
+
+  function closeJunctionPreview(restoreView = true) {
+    $('junctionPreviewBar')?.classList.add('hidden');
+    state.junctionList = [];
+    if (restoreView && state.activeRoute && !state.activeRoute.navStarted) {
+      $('routeFooter')?.classList.remove('hidden');
+      $('mapWeatherHud')?.classList.add('shifted-up');
+      if (state.map && state.activeRoute.pathLngLat?.length) {
+        const bounds = new maplibregl.LngLatBounds();
+        state.activeRoute.pathLngLat.forEach((pt) => bounds.extend(pt));
+        state.map.fitBounds(bounds, {
+          padding: { top: 118, bottom: 88, left: 30, right: 64 },
+          duration: state.reducedMotion ? 0 : 420
+        });
+      }
+    }
+  }
+
+  function openTurnListModal() {
+    const modal = $('turnListModal');
+    const body = $('turnListBody');
+    const steps = state.activeRoute?.steps || [];
+    if (!modal || !body || !steps.length) return;
+    body.innerHTML = steps
+      .map((s, idx) => {
+        const dStr = s.distanceMeters >= 1000 ? `${(s.distanceMeters / 1000).toFixed(1)} km` : `${Math.round(s.distanceMeters || 0)} m`;
+        const refTag = s.ref ? ` · ${escapeHtml(s.ref)}` : '';
+        return `
+          <button type="button" class="turn-list-row" data-step-idx="${idx}">
+            <span class="tlr-arrow">${maneuverMiniArrow(s.maneuver)}</span>
+            <span class="tlr-copy">
+              <b>${escapeHtml(s.instruction)}</b>
+              <span>${dStr}${refTag}</span>
+            </span>
+          </button>`;
+      })
+      .join('');
+    body.querySelectorAll('[data-step-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const st = steps[Number(btn.dataset.stepIdx)];
+        closeTurnListModal();
+        if (st && state.map) {
+          state.junctionList = steps;
+          $('routeFooter')?.classList.add('hidden');
+          $('junctionPreviewBar')?.classList.remove('hidden');
+          focusJunctionAt(Number(btn.dataset.stepIdx));
+        }
+      });
+    });
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeTurnListModal() {
+    const modal = $('turnListModal');
+    if (!modal) return;
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden', 'true');
+  }
+
+  // #15 Current Street / Highway Name in Free-Ride (offline MapLibre query -> Nominatim fallback)
+  async function updateCurrentRoadName() {
+    const now = Date.now();
+    if (now - state.lastRoadQueryAt < 3000) return;
+    state.lastRoadQueryAt = now;
+
+    const c = getActiveCenter();
+    let found = '';
+
+    if (state.map && state.map.isStyleLoaded()) {
+      try {
+        const pt = state.map.project([c.lng, c.lat]);
+        const box = [[pt.x - 28, pt.y - 28], [pt.x + 28, pt.y + 28]];
+        const feats = state.map.queryRenderedFeatures(box);
+        for (const f of feats) {
+          const lid = String(f.layer?.id || '').toLowerCase();
+          if (!/road|street|highway|transport|label/.test(lid)) continue;
+          const p = f.properties || {};
+          const name = p.name || p['name:es'] || p.ref || '';
+          if (name && typeof name === 'string' && name.length >= 3) {
+            found = p.ref && p.name && !p.name.includes(p.ref) ? `${p.ref} · ${p.name}` : name;
+            break;
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (!found && !state.isOffline && (!state.lastRoadQueryPos || haversineKm(state.lastRoadQueryPos.lat, state.lastRoadQueryPos.lng, c.lat, c.lng) > 0.3)) {
+      state.lastRoadQueryPos = { lat: c.lat, lng: c.lng };
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${c.lat.toFixed(5)}&lon=${c.lng.toFixed(5)}&zoom=16&accept-language=es`);
+        if (res.ok) {
+          const d = await res.json();
+          found = d?.address?.road || d?.address?.suburb || d?.address?.neighbourhood || '';
+        }
+      } catch (_) {}
+    }
+
+    if (found) {
+      state.currentRoadName = found;
+      const pill = $('currentRoadPill');
+      if (pill) {
+        pill.textContent = found;
+        pill.classList.toggle('hidden', Boolean(state.activeRoute) || state.beelineMode);
+      }
+      if (state.beelineMode && !state.activeRoute) {
+        updateBeelineView();
+      }
+    }
+  }
+
+  // #9 Long-Press on Map Action Menu
+  function hideLongPressMenu() {
+    $('mapLongPressMenu')?.classList.add('hidden');
+    state.longPressTarget = null;
+    if (state.lpMarker) {
+      state.lpMarker.remove();
+      state.lpMarker = null;
+    }
+  }
+
+  async function showLongPressMenu(clientX, clientY, lngLat) {
+    if (state.rainLocked || state.beelineMode || !lngLat) return;
+    const menu = $('mapLongPressMenu');
+    const zone = document.querySelector('.map-zone');
+    if (!menu || !zone) return;
+
+    const coordLabel = `${lngLat.lat.toFixed(4)}, ${lngLat.lng.toFixed(4)}`;
+    state.longPressTarget = { lat: lngLat.lat, lng: lngLat.lng, name: coordLabel };
+    if ($('lpTitle')) $('lpTitle').textContent = coordLabel;
+    $('btnLpStop')?.classList.toggle('hidden', !state.activeRoute);
+
+    if (state.lpMarker) state.lpMarker.remove();
+    if (state.map && window.maplibregl) {
+      const el = document.createElement('div');
+      el.className = 'dest-map-pin';
+      state.lpMarker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+        .setLngLat([lngLat.lng, lngLat.lat])
+        .addTo(state.map);
+    }
+
+    const zRect = zone.getBoundingClientRect();
+    const left = Math.max(8, Math.min(zRect.width - 218, clientX - zRect.left - 105));
+    const top = Math.max(48, Math.min(zRect.height - 96, clientY - zRect.top - 86));
+    menu.style.left = `${Math.round(left)}px`;
+    menu.style.top = `${Math.round(top)}px`;
+    menu.classList.remove('hidden');
+    triggerHaptic('confirm');
+
+    if (!state.isOffline) {
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lngLat.lat.toFixed(5)}&lon=${lngLat.lng.toFixed(5)}&zoom=17&accept-language=es`);
+        if (res.ok) {
+          const d = await res.json();
+          const nice = d?.name || d?.address?.road || d?.display_name?.split(',')?.[0] || coordLabel;
+          if (state.longPressTarget && Math.abs(state.longPressTarget.lat - lngLat.lat) < 0.0001) {
+            state.longPressTarget.name = nice;
+            if ($('lpTitle')) $('lpTitle').textContent = nice;
+          }
+        }
+      } catch (_) {}
+    }
+  }
+
+  function attachMapLongPress() {
+    const container = $('mapContainer');
+    if (!container || container.dataset.lpBound) return;
+    container.dataset.lpBound = '1';
+    let holdTimer = null;
+    let startX = 0;
+    let startY = 0;
+
+    const cancel = () => {
+      if (holdTimer) {
+        clearTimeout(holdTimer);
+        holdTimer = null;
+      }
+    };
+
+    container.addEventListener('pointerdown', (e) => {
+      if (!state.map || state.rainLocked || state.beelineMode || e.button === 2) return;
+      startX = e.clientX;
+      startY = e.clientY;
+      cancel();
+      holdTimer = setTimeout(() => {
+        holdTimer = null;
+        if (!state.map) return;
+        const rect = container.getBoundingClientRect();
+        const lngLat = state.map.unproject([startX - rect.left, startY - rect.top]);
+        showLongPressMenu(startX, startY, lngLat);
+      }, 550);
+    });
+    container.addEventListener('pointermove', (e) => {
+      if (holdTimer && Math.hypot(e.clientX - startX, e.clientY - startY) > 10) cancel();
+    });
+    container.addEventListener('pointerup', cancel);
+    container.addEventListener('pointercancel', cancel);
+    container.addEventListener('contextmenu', (e) => {
+      if (!state.map || state.rainLocked || state.beelineMode) return;
+      e.preventDefault();
+      const rect = container.getBoundingClientRect();
+      const lngLat = state.map.unproject([e.clientX - rect.left, e.clientY - rect.top]);
+      showLongPressMenu(e.clientX, e.clientY, lngLat);
+    });
+  }
+
+  // #16 Tunnel / Underpass Dead Reckoning (prevents frozen arrow & false reroute during brief GPS dropout)
+  function runDeadReckoningTick() {
+    if (document.hidden || state.lat === null || state.speedKmh < 18 || !state.lastRealGpsTime) {
+      state.lastDrTickTime = Date.now();
+      return;
+    }
+    const now = Date.now();
+    const elapsed = (now - state.lastRealGpsTime) / 1000;
+    const dt = Math.min(0.6, Math.max(0.05, (now - (state.lastDrTickTime || now)) / 1000));
+    state.lastDrTickTime = now;
+    if (elapsed < 2.5 || elapsed > 18) return;
+
+    const vMs = (state.speedKmh / 3.6) * Math.pow(0.95, elapsed);
+    const stepM = vMs * dt;
+    let brg = state.targetHeadingDeg;
+    const ar = state.activeRoute;
+    if (ar?.pathLngLat?.length > 2) {
+      const nextPt = ar.pathLngLat[Math.min(ar.pathLngLat.length - 1, (ar.progressIdx || 0) + 2)];
+      if (nextPt) brg = bearingDeg(state.lat, state.lng, nextPt[1], nextPt[0]);
+    }
+    const rad = (brg * Math.PI) / 180;
+    const dLat = (stepM * Math.cos(rad)) / 111320;
+    const dLng = (stepM * Math.sin(rad)) / (111320 * Math.cos((state.lat * Math.PI) / 180));
+    state.lat += dLat;
+    state.lng += dLng;
+    state.deadReckoningActive = true;
+    const gpsPill = $('gpsStatus');
+    if (gpsPill) {
+      const txt = gpsPill.querySelector('.gps-text');
+      if (txt) txt.textContent = 'GPS ~ Túnel';
+      gpsPill.className = 'gps-pill pill-warn';
+    }
+    updateMapPosition();
+    updateActiveNavigation();
+  }
+
+  // #27 1-File JSON Backup & Restore
+  function exportFullBackup() {
+    const data = {};
+    Object.values(STORAGE_KEYS).forEach((k) => {
+      const val = localStorage.getItem(k);
+      if (val !== null) data[k] = val;
+    });
+    const payload = {
+      app: 'MotoCockpitPro',
+      version: 27,
+      exportedAt: new Date().toISOString(),
+      data
+    };
+    const json = JSON.stringify(payload, null, 2);
+    const dateStr = new Date().toISOString().slice(0, 10);
+    const filename = `motocockpit-backup-${dateStr}.json`;
+
+    if (window.AndroidCockpit && typeof window.AndroidCockpit.exportBackupJson === 'function') {
+      window.AndroidCockpit.exportBackupJson(filename, json);
+      showFeedback('Exportando backup', filename, 'ok', 'check');
+      return;
+    }
+    try {
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showFeedback('Backup descargado', filename, 'ok', 'check');
+    } catch (_) {
+      showFeedback('Error al exportar', 'Intentá nuevamente', 'danger', 'warn');
+    }
+  }
+
+  function importFullBackup(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || '{}'));
+        if (parsed?.app !== 'MotoCockpitPro' || !parsed.data || typeof parsed.data !== 'object') {
+          showFeedback('Archivo inválido', 'No es un backup de MotoCockpit', 'danger', 'warn');
+          return;
+        }
+        const allowed = new Set(Object.values(STORAGE_KEYS));
+        let count = 0;
+        Object.entries(parsed.data).forEach(([k, v]) => {
+          if (allowed.has(k) && typeof v === 'string') {
+            localStorage.setItem(k, v);
+            count += 1;
+          }
+        });
+        showFeedback('Backup restaurado', `${count} ajustes cargados · Reiniciando…`, 'ok', 'check');
+        setTimeout(() => location.reload(), 650);
+      } catch (_) {
+        showFeedback('Error de lectura', 'JSON corrupto o inválido', 'danger', 'warn');
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  // #19 Hardware Volume Buttons Bridge
+  function syncVolumeButtonsPref() {
+    try {
+      if (window.AndroidCockpit && typeof window.AndroidCockpit.setVolumeButtonsMode === 'function') {
+        window.AndroidCockpit.setVolumeButtonsMode(Boolean(state.volumeButtonsEnabled));
+      }
+    } catch (_) {}
+  }
+
+  window.__onHardwareVolumeKey = (action) => {
+    if (!state.volumeButtonsEnabled) return;
+    if (action === 'vol_up_short') {
+      if (state.beelineMode && state.activeRoute) {
+        setBeelineSubmode(state.beelineSubmode === 'route' ? 'compass' : 'route', true);
+      } else if (state.map) {
+        state.lastManualZoomTime = Date.now();
+        state.map.zoomIn({ duration: state.reducedMotion ? 0 : 180 });
+      }
+    } else if (action === 'vol_down_short') {
+      if (state.map) {
+        state.lastManualZoomTime = Date.now();
+        state.map.zoomOut({ duration: state.reducedMotion ? 0 : 180 });
+      }
+    } else if (action === 'vol_up_long') {
+      if (state.activeRoute) {
+        repeatCurrentInstruction();
+      } else {
+        $('btnRecenter')?.click();
+      }
+    } else if (action === 'vol_down_long') {
+      dispatchMedia('next');
+    }
+    triggerHaptic('tap');
+  };
+
+  // #24 Real Ambient Light Sensor Auto-Theme with Hysteresis (tunnels & storm clouds)
+  window.__onNativeLightLux = (lux) => {
+    if (!state.lightSensorEnabled || !state.autoTheme || state.theme === 'rednight') return;
+    const now = Date.now();
+    if (now < state.manualThemeUntil) return;
+    if (lux < 25) {
+      state.lightBrightSince = 0;
+      if (!state.lightDarkSince) state.lightDarkSince = now;
+      else if (now - state.lightDarkSince >= 4000 && state.theme !== 'night') {
+        applyTheme('night', true);
+        showFeedback('Luz baja detectada', 'Pasando a modo Noche', 'default', 'theme');
+      }
+    } else if (lux > 220) {
+      state.lightDarkSince = 0;
+      if (!state.lightBrightSince) state.lightBrightSince = now;
+      else if (now - state.lightBrightSince >= 6000 && state.theme !== 'day') {
+        applyTheme('day', true);
+        showFeedback('Luz solar detectada', 'Pasando a modo Día', 'default', 'theme');
+      }
+    } else {
+      state.lightDarkSince = 0;
+      state.lightBrightSince = 0;
+    }
+  };
 
   // #22 3 Switchable TFT Layouts (balanced -> sport -> mapfull)
   function applyLayoutMode(mode, notify = true) {
@@ -4973,6 +6194,9 @@
     if ($('ttsPauseMusicToggle')) $('ttsPauseMusicToggle').checked = state.ttsPauseMusic;
     if ($('autoVolumeToggle')) $('autoVolumeToggle').checked = state.autoVolume;
     if ($('gloveModeToggle')) $('gloveModeToggle').checked = state.gloveMode;
+    if ($('volumeButtonsToggle')) $('volumeButtonsToggle').checked = state.volumeButtonsEnabled;
+    if ($('lightSensorToggle')) $('lightSensorToggle').checked = state.lightSensorEnabled;
+    if ($('restReminderToggle')) $('restReminderToggle').checked = state.restReminderEnabled;
     if ($('crashDetectToggle')) $('crashDetectToggle').checked = state.crashDetect;
     if ($('emergencyContactInput')) $('emergencyContactInput').value = state.emergencyPhone || '';
     if ($('mediaBarToggle')) $('mediaBarToggle').checked = state.mediaBarEnabled;
@@ -5023,6 +6247,8 @@
     applyMapDim(state.mapDimLevel, false);
     applyBrightnessIdx(state.brightnessIdx, false);
     syncTtsPausePref();
+    syncRouteProfileChips();
+    syncVolumeButtonsPref();
     setBeelineSubmode(state.beelineSubmode, false);
     syncMediaPillVisibility();
     $('btnRadars')?.classList.toggle('active', state.radarsEnabled);
@@ -5030,6 +6256,7 @@
     // 3-way Theme cycle: Night -> Day -> Red-Night (Aviation) (#19)
     $('btnTheme').addEventListener('click', () => {
       state.manualThemeOverride = true;
+      state.manualThemeUntil = Date.now() + 20 * 60000;
       const next = state.theme === 'night' ? 'day' : state.theme === 'day' ? 'rednight' : 'night';
       applyTheme(next, true);
       triggerHaptic('tap');
@@ -5081,11 +6308,111 @@
     $('btnRainLock')?.addEventListener('click', () => setRainLock(true));
     attachLongPress($('rainUnlockBtn'), () => setRainLock(false), 2000);
 
-    // Beeline Moto II Mode (Ruta / Brújula)
+    // Beeline Moto II Mode (B1-B8: Ruta / Brújula / Voice / Stop / Sin Destino)
     $('btnBeelineToggle')?.addEventListener('click', () => setBeelineMode(!state.beelineMode, true));
+    $('btnBeelineTool')?.addEventListener('click', () => {
+      toggleMapTools(false);
+      setBeelineMode(!state.beelineMode, true);
+    });
     $('btnExitBeeline')?.addEventListener('click', () => setBeelineMode(false, true));
     $('btnBeelineSubmode')?.addEventListener('click', () => {
+      if (!state.activeRoute) return;
       setBeelineSubmode(state.beelineSubmode === 'route' ? 'compass' : 'route', true);
+    });
+    $('btnBeelineVoice')?.addEventListener('click', () => $('btnVoiceToggle')?.click());
+    $('btnBeelineStop')?.addEventListener('click', () => $('btnClearRoute')?.click());
+    $('bl2TurnCard')?.addEventListener('click', () => {
+      if (state.activeRoute) repeatCurrentInstruction();
+    });
+
+    // #4 Tap banner to repeat voice & #11 Tap ETA / overview icon for route overview
+    $('navManeuverIcon')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      repeatCurrentInstruction();
+    });
+    $('navTurnBody')?.addEventListener('click', (e) => {
+      if (e.target.closest('#navEtaBadge')) return;
+      repeatCurrentInstruction();
+    });
+    $('navEtaBadge')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleRouteOverview();
+    });
+    $('btnRouteOverview')?.addEventListener('click', () => {
+      toggleMapTools(false);
+      toggleRouteOverview();
+    });
+
+    // #6 Motorcycle Routing Profile Chips (Valhalla + OSRM fallback)
+    $('routeProfileRow')?.addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-profile]');
+      if (!chip) return;
+      const prof = chip.dataset.profile;
+      if (!prof || prof === state.routeProfile) return;
+      state.routeProfile = prof;
+      localStorage.setItem(STORAGE_KEYS.ROUTE_PROFILE, prof);
+      syncRouteProfileChips();
+      triggerHaptic('tap');
+      if (state.activeRoute?.destLatLng) {
+        computeMotoRoute(state.activeRoute.destLatLng, state.activeRoute.destLabel, {
+          waypoints: state.activeRoute.waypoints || [],
+          profile: prof,
+          autoStart: state.activeRoute.navStarted
+        });
+      }
+    });
+
+    // #18 / #11 Junction Preview Bar & Turn List Modal
+    $('btnPreviewJunctions')?.addEventListener('click', openJunctionPreview);
+    $('btnJpPrev')?.addEventListener('click', () => stepJunctionPreview(-1));
+    $('btnJpNext')?.addEventListener('click', () => stepJunctionPreview(1));
+    $('btnJpList')?.addEventListener('click', openTurnListModal);
+    $('btnJpClose')?.addEventListener('click', () => closeJunctionPreview(true));
+    $('btnCloseTurnList')?.addEventListener('click', closeTurnListModal);
+    $('turnListModal')?.addEventListener('click', (e) => {
+      if (e.target === $('turnListModal')) closeTurnListModal();
+    });
+
+    // #9 Map Long-Press Menu
+    $('btnLpClose')?.addEventListener('click', hideLongPressMenu);
+    $('btnLpGo')?.addEventListener('click', () => {
+      const t = state.longPressTarget;
+      hideLongPressMenu();
+      if (t) computeMotoRoute({ lat: t.lat, lng: t.lng }, t.name);
+    });
+    $('btnLpStop')?.addEventListener('click', () => {
+      const t = state.longPressTarget;
+      hideLongPressMenu();
+      if (t && state.activeRoute) addWaypointToRoute(t);
+    });
+    $('btnLpFav')?.addEventListener('click', () => {
+      const t = state.longPressTarget;
+      hideLongPressMenu();
+      if (!t) return;
+      if (!state.favorites.home) setFavoriteSlot('home', t);
+      else if (!state.favorites.work) setFavoriteSlot('work', t);
+      else {
+        recordRecentDestination({ name: t.name, address: 'Marcador guardado', lat: t.lat, lng: t.lng });
+        showFeedback('Guardado en recientes', t.name, 'ok', 'check');
+      }
+    });
+
+    // #28 Rest / Fatigue Banner
+    $('btnRestFindCafe')?.addEventListener('click', () => {
+      $('restStopBanner')?.classList.add('hidden');
+      searchNearbyPOI('cafe');
+    });
+    $('btnRestDismiss')?.addEventListener('click', () => {
+      $('restStopBanner')?.classList.add('hidden');
+    });
+
+    // #27 JSON Backup & Restore
+    $('btnExportBackup')?.addEventListener('click', exportFullBackup);
+    $('btnImportBackup')?.addEventListener('click', () => $('importBackupInput')?.click());
+    $('importBackupInput')?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (file) importFullBackup(file);
+      e.target.value = '';
     });
 
     // Offline Maps (#1)
@@ -5464,6 +6791,7 @@
     $('btnVoiceToggle').addEventListener('click', () => {
       state.voiceEnabled = !state.voiceEnabled;
       $('btnVoiceToggle').classList.toggle('active', state.voiceEnabled);
+      syncBeelineVoiceBtn();
       if (!state.voiceEnabled) {
         stopSpeech();
       } else {
@@ -5599,6 +6927,9 @@
         if ($('ttsPauseMusicToggle')) state.ttsPauseMusic = $('ttsPauseMusicToggle').checked;
         if ($('autoVolumeToggle')) state.autoVolume = $('autoVolumeToggle').checked;
         if ($('gloveModeToggle')) applyGloveMode($('gloveModeToggle').checked, true);
+        if ($('volumeButtonsToggle')) state.volumeButtonsEnabled = $('volumeButtonsToggle').checked;
+        if ($('lightSensorToggle')) state.lightSensorEnabled = $('lightSensorToggle').checked;
+        if ($('restReminderToggle')) state.restReminderEnabled = $('restReminderToggle').checked;
         if ($('crashDetectToggle')) state.crashDetect = $('crashDetectToggle').checked;
         if ($('emergencyContactInput')) state.emergencyPhone = $('emergencyContactInput').value.trim();
         applySkin(pendingSkin, true);
@@ -5618,6 +6949,9 @@
         localStorage.setItem(STORAGE_KEYS.ECO_THERMAL, String(state.ecoThermalEnabled));
         localStorage.setItem(STORAGE_KEYS.TTS_PAUSE_MUSIC, String(state.ttsPauseMusic));
         localStorage.setItem(STORAGE_KEYS.AUTO_VOLUME, String(state.autoVolume));
+        localStorage.setItem(STORAGE_KEYS.VOLUME_BUTTONS, String(state.volumeButtonsEnabled));
+        localStorage.setItem(STORAGE_KEYS.LIGHT_SENSOR, String(state.lightSensorEnabled));
+        localStorage.setItem(STORAGE_KEYS.REST_REMINDER, String(state.restReminderEnabled));
         localStorage.setItem(STORAGE_KEYS.CRASH_DETECT, String(state.crashDetect));
         localStorage.setItem(STORAGE_KEYS.EMERGENCY_PHONE, state.emergencyPhone);
         localStorage.setItem(STORAGE_KEYS.MEDIA_BAR, String(state.mediaBarEnabled));
@@ -5628,7 +6962,11 @@
         if (!state.ecoThermalEnabled && state.ecoThermalActive) {
           setEcoThermalActive(false, false);
         }
+        if (!state.restReminderEnabled) {
+          $('restStopBanner')?.classList.add('hidden');
+        }
         syncTtsPausePref();
+        syncVolumeButtonsPref();
         updateAutoVolumeBySpeed(state.speedKmh);
 
         if (nextRadars !== state.radarsEnabled) {
@@ -5695,5 +7033,10 @@
     const initCenter = getActiveCenter();
     fetchWeather(initCenter.lat, initCenter.lng);
     initOsmMap();
+    attachMapLongPress();
+    setInterval(runDeadReckoningTick, 500);
+    setInterval(() => {
+      if (!document.hidden) updateCurrentRoadName();
+    }, 4500);
   });
 })();

@@ -100,6 +100,11 @@ All numeric telemetry enforces `font-variant-numeric: tabular-nums`.
 5. **High-Contrast Wind HUD & Streamlines (`v26.0`):**
    - Opaque `#mapWeatherHud` card (`#080C12` Night / `#FFFFFF` Day / `#100404` Red-Night with `2px` border), `54×54` radar, `7.5` SVG vector stroke, enlarged arrowhead, and solid high-contrast badges (`.crosswind` `#F59E0B`/`#090D16`, `.headwind` `#DC2626`/`#FFFFFF`, `.tailwind` `#16A34A`/`#FFFFFF`).
    - Canvas streamlines: `26` bold particles (`2.5–3.2px`), dark/light halo casing, and `5px` chevron arrowhead tips.
+6. **Beeline Moto II 2-Column Theme-Aware Overhaul & Look-Ahead Nav (`v27.0`):**
+   - **Beeline II (`B1`–`B8`):** Full Day (`#DCE3EC` bg, `#FFFFFF` dial with `3px #090D16` border, `#0044FF` arc/route), Night OLED (`#000000` bg, `#00E5FF` arc, `#FFFFFF` route), and Red-Night (`#100404` dial, `#FF453A` arc/route) support.
+   - Left `204px` circular dial holds adaptive-zoom route schematic + real junction angle + opaque bottom-center `#beelineDist` pill (`1.48rem`).
+   - Right `.bl2-info-panel` holds clickable `#bl2TurnCard` (2–3 line full bold `#beelineDest`, highway shield, lane guidance, `"Luego"` strip), `#bl2MetaStrip`, and 4-button `.bl2-actions-bar` (`Ruta/Brújula`, `Voz`, `Stop`, `Mapa`). Top `#bl2AlertBar` preserves radar/curve/off-route alerts.
+   - **Look-Ahead Framing:** `padding: { top: 150, bottom: 20 }` while actively navigating in heading-up modes keeps the moto arrow in the lower third with unobstructed road ahead.
 
 ---
 
