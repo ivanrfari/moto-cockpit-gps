@@ -4,26 +4,28 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#000000" />
-  <meta name="description" content="MotoCockpit Pro TFT — Dashboard GPS Liquid Glass para motocicleta con navegación 3D, velocímetro tabular, rumbo GPS/brújula, viento relativo, inclinación y autonomía." />
+  <meta name="description" content="MotoCockpit Pro TFT — Tablero GPS para motocicleta con navegación OpenStreetMap, Beeline II, velocímetro tabular, rumbo GPS, viento relativo, inclinación y autonomía." />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>MotoCockpit Pro TFT · Liquid Glass</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23050608'/%3E%3Cpolygon points='16,5 26,26 16,21 6,26' fill='%2300d4ff'/%3E%3C/svg%3E" />
+  <title>MotoCockpit Pro TFT</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23050608'/%3E%3Cpolygon points='16,5 26,26 16,21 6,26' fill='%2300e5ff'/%3E%3C/svg%3E" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="./styles.css?v=28" />
+  <link rel="stylesheet" href="./styles.css?v=29" />
 </head>
 <body class="theme-night" data-accent="cyan" data-layout="balanced" data-skin="voge">
-  <!-- MOTOCOCKPIT PRO TFT v28 — DIRECT SUNLIGHT DAY CONTRAST + BEELINE II -->
-  <div id="peripheralAura" class="peripheral-aura" aria-hidden="true"></div>
+  <!-- MOTOCOCKPIT PRO TFT v29 — ZERO-SLOP OEM INSTRUMENT DESIGN -->
 
-  <!-- CRASH DETECTION 30s SOS COUNTDOWN MODAL (#8) -->
+  <!-- CRASH DETECTION 30s SOS COUNTDOWN MODAL -->
   <div id="crashModal" class="crash-modal hidden" role="alertdialog" aria-modal="true" aria-labelledby="crashTitle">
     <div class="crash-card">
-      <div class="crash-badge">⚠ IMPACTO DETECTADO</div>
+      <div class="crash-badge">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <span>IMPACTO DETECTADO</span>
+      </div>
       <h2 id="crashTitle" class="crash-title">¿ESTÁS BIEN?</h2>
       <div id="crashCountdown" class="crash-countdown">30</div>
       <p id="crashSub" class="crash-sub">Enviando ubicación SOS automáticamente al llegar a 0</p>
@@ -34,9 +36,9 @@
     </div>
   </div>
 
-  <!-- RAIN TOUCH LOCK OVERLAY (#20) -->
+  <!-- RAIN TOUCH LOCK OVERLAY -->
   <div id="rainLockOverlay" class="rain-lock-overlay hidden" role="dialog" aria-label="Bloqueo táctil Modo Lluvia">
-    <div id="rainUnlockBtn" class="rain-unlock-pill glass-surface holdable" role="button" tabindex="0">
+    <div id="rainUnlockBtn" class="rain-unlock-pill holdable" role="button" tabindex="0">
       <div class="hold-progress"></div>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
       <span>Modo Lluvia · Mantener 2s</span>
@@ -44,11 +46,11 @@
   </div>
 
   <main class="cockpit">
-    <!-- ==================== LEFT: OPENSTREETMAP (MAPLIBRE GL) + DYNAMIC ISLAND + LIQUID BAR ==================== -->
+    <!-- ==================== LEFT: OPENSTREETMAP (MAPLIBRE GL) ==================== -->
     <section class="map-zone" aria-label="Navegación OpenStreetMap">
-      <h1 class="sr-only">MotoCockpit Pro TFT — Tablero GPS Voge 300DS</h1>
+      <h1 class="sr-only">MotoCockpit Pro TFT — Tablero GPS</h1>
 
-      <!-- DYNAMIC ISLAND: Status / Hazard / Speed Limit / Turn-by-Turn + Voice Glow -->
+      <!-- STATUS BAR / TURN-BY-TURN BANNER -->
       <div id="dynamicIsland" class="dynamic-island island-idle" role="region" aria-live="polite" aria-label="Estado y navegación">
         <div class="island-compact">
           <span id="gpsStatus" class="gps-pill pill-warn">
@@ -57,9 +59,9 @@
           </span>
           <span class="island-sep"></span>
           <span id="clockDisplay" class="cap-clock">--:--</span>
-          <span id="sunsetDisplay" class="cap-sun hidden" title="Luz solar restante">☀ --</span>
+          <span id="sunsetDisplay" class="cap-sun hidden" title="Luz solar restante">Luz --</span>
           <span id="batteryDisplay" class="cap-bat">--%</span>
-          <span id="thermalBadge" class="cap-therm hidden" title="Temperatura del dispositivo">🌡 --°</span>
+          <span id="thermalBadge" class="cap-therm hidden" title="Temperatura del dispositivo">-- °C</span>
           <span id="islandAlertChip" class="island-alert-chip hidden"></span>
         </div>
 
@@ -75,9 +77,6 @@
             </div>
             <div id="navInstruction" class="nav-instruction">Seguí recto por la ruta</div>
           </div>
-          <div id="voiceWave" class="voice-wave hidden" aria-hidden="true">
-            <span></span><span></span><span></span><span></span>
-          </div>
           <div class="nav-turn-actions">
             <button id="btnBeelineToggle" class="nav-mini-btn" type="button" title="Modo Beeline II" aria-label="Modo Beeline II">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 19 21 12 17 5 21 12 2"/></svg>
@@ -91,17 +90,14 @@
           </div>
         </div>
 
-        <!-- LANE GUIDANCE STRIP (#3) -->
         <div id="navLanesStrip" class="nav-lanes-strip hidden" aria-label="Carriles recomendados"></div>
 
-        <!-- CHAINED NEXT MANEUVER STRIP (#4) -->
         <div id="navNextStepStrip" class="island-next-strip hidden">
           <span class="next-lbl">Luego</span>
           <span id="navNextArrow" class="next-arrow">↰</span>
           <span id="navNextText" class="next-text">Girá a la izquierda</span>
         </div>
 
-        <!-- RADAR / TOLL / RAIL / SHARP CURVE PROXIMITY STRIP (#9, #10, #11) -->
         <div id="navRadarStrip" class="island-radar-strip hidden" role="alert">
           <span id="navRadarIcon" class="radar-strip-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
@@ -111,10 +107,10 @@
         </div>
       </div>
 
-      <!-- FREE-RIDE CURRENT STREET / HIGHWAY PILL (#15) -->
-      <div id="currentRoadPill" class="current-road-pill glass-surface hidden" aria-live="polite"></div>
+      <!-- FREE-RIDE CURRENT STREET PILL -->
+      <div id="currentRoadPill" class="current-road-pill hidden" aria-live="polite"></div>
 
-      <!-- HARDWARE-COUPLED SIDE FEEDBACK PILL -->
+      <!-- FEEDBACK TOAST (bottom-centered on map) -->
       <div id="sideFeedbackPill" class="side-feedback-pill" role="status" aria-live="polite">
         <span id="sideFeedbackIcon" class="sfp-icon"></span>
         <div class="sfp-copy">
@@ -123,17 +119,19 @@
         </div>
       </div>
 
-      <!-- LOW-FUEL ON-ROUTE DETOUR SUGGESTION (#28) -->
-      <button id="fuelRouteBanner" class="fuel-route-banner glass-surface hidden" type="button">
-        <span class="frb-dot" aria-hidden="true">⛽</span>
+      <!-- LOW-FUEL ON-ROUTE DETOUR BANNER -->
+      <button id="fuelRouteBanner" class="fuel-route-banner hidden" type="button">
+        <span class="frb-dot" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M15 10h2a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2v0a2 2 0 0 0 2-2V9.8a2 2 0 0 0-.6-1.4L19 5"/><path d="M6 10h6"/></svg>
+        </span>
         <span id="fuelRouteText" class="frb-text">Nafta baja · Desviar a estación</span>
         <span class="frb-cta">+ Parada</span>
       </button>
 
-      <!-- CLEAN MORPHING SEARCH BAR (POI buttons removed; fuel search lives on Autonomía) -->
+      <!-- SEARCH TRIGGER & EXPANDABLE BAR -->
       <div id="mapSearchOverlay" class="liquid-bar-wrap">
         <div id="liquidBar" class="liquid-bar">
-          <div id="liquidSearchPill" class="liquid-search-pill glass-surface hide-riding">
+          <div id="liquidSearchPill" class="liquid-search-pill hide-riding">
             <button id="btnToggleSearch" class="search-trigger-btn" type="button" title="Buscar destino o favoritos" aria-label="Buscar destino" aria-expanded="false">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             </button>
@@ -147,20 +145,18 @@
           </div>
         </div>
 
-        <!-- UNCLIPPED LIQUID GLASS SEARCH / FAVORITES / POI RESULTS PANEL -->
-        <div id="searchResultsPanel" class="search-results-panel glass-surface hidden" role="listbox" aria-label="Resultados de búsqueda"></div>
+        <div id="searchResultsPanel" class="search-results-panel hidden" role="listbox" aria-label="Resultados de búsqueda"></div>
       </div>
 
-      <!-- MapLibre OpenStreetMap Canvas + Mountain/Night Dimmer (#8) -->
+      <!-- MapLibre OpenStreetMap Canvas + Dimmer -->
       <div id="mapContainer" class="map-container"></div>
       <div id="mapDimOverlay" class="map-dim-overlay" aria-hidden="true"></div>
 
-      <!-- BEELINE MOTO II 2-COLUMN HIGH-CONTRAST INSTRUMENT (Day/Night/Red-Night, B1-B8) -->
+      <!-- BEELINE MOTO II 2-COLUMN INSTRUMENT -->
       <div id="beelineOverlay" class="beeline-overlay beeline2-mode hidden" role="region" aria-label="Modo Beeline Moto II">
         <div id="bl2AlertBar" class="bl2-alert-bar hidden" role="alert"></div>
         <div class="bl2-stage">
           <div id="bl2Dial" class="bl2-dial">
-            <!-- Outer Beeline II dotted bezel, progress arc & rotating orange waypoint dot -->
             <svg class="bl2-ring-svg" viewBox="0 0 220 220" aria-hidden="true">
               <circle cx="110" cy="110" r="103" class="bl2-outer-bezel" />
               <circle cx="110" cy="110" r="96" class="bl2-dots-ring" />
@@ -169,9 +165,7 @@
                 <circle cx="110" cy="14" r="5.5" class="bl2-orbit-dot" />
               </g>
             </svg>
-            <!-- Center Schematic Junction / Compass Canvas -->
             <canvas id="beeline2Canvas" class="bl2-canvas" width="220" height="220"></canvas>
-            <!-- Opaque High-Contrast Distance Pill (never collides with canvas strokes) -->
             <div class="bl2-dist-pill">
               <div id="beelineDist" class="beeline-dist">-- m</div>
             </div>
@@ -199,7 +193,7 @@
             </div>
 
             <div class="bl2-actions-bar">
-              <button id="btnBeelineSubmode" class="bl2-pill-btn" type="button" title="Alternar Vista Ruta esquemática / Brújula">Ruta</button>
+              <button id="btnBeelineSubmode" class="bl2-pill-btn" type="button" title="Alternar Vista Ruta / Brújula">Ruta</button>
               <button id="btnBeelineVoice" class="bl2-pill-btn bl2-icon-btn active" type="button" title="Guía por voz" aria-label="Guía por voz">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
               </button>
@@ -215,8 +209,8 @@
       <!-- Animated Wind Streamlines Overlay -->
       <canvas id="windMapCanvas" class="wind-map-canvas"></canvas>
 
-      <!-- ON-MAP WEATHER + RELATIVE WIND + 2H RAIN FORECAST LIQUID HUD -->
-      <div id="mapWeatherHud" class="map-weather-hud glass-surface">
+      <!-- WEATHER + RELATIVE WIND HUD -->
+      <div id="mapWeatherHud" class="map-weather-hud">
         <div class="mwh-radar">
           <svg id="windSvg" class="mwh-svg" viewBox="0 0 120 120" aria-label="Viento relativo a la moto">
             <defs>
@@ -235,38 +229,25 @@
             <circle cx="60" cy="60" r="34" class="wind-ring-inner" />
             <line x1="60" y1="10" x2="60" y2="110" class="wind-axis" />
             <line x1="10" y1="60" x2="110" y2="60" class="wind-axis" />
-            <!-- Top-Down Metallic Gray Voge 300DS Adventure Motorcycle -->
             <g transform="translate(60,60)">
-              <!-- Front & Rear ADV Tires -->
               <rect x="-3.4" y="-31" width="6.8" height="12" rx="3" fill="#1e293b" stroke="#0f172a" stroke-width="0.9" />
               <rect x="-4.4" y="19" width="8.8" height="13" rx="3.2" fill="#1e293b" stroke="#0f172a" stroke-width="0.9" />
-              <!-- Side Exhaust Pipe (right side) -->
               <path d="M 5.5 8 L 8.2 12 L 8.2 24 L 5.6 24 Z" fill="#94a3b8" stroke="#334155" stroke-width="0.6" />
-              <!-- ADV Front Beak / Mudguard (Gray) -->
               <path d="M -3.5 -24 Q 0 -29.5 3.5 -24 L 5.5 -16 L -5.5 -16 Z" fill="url(#vogeGrayFairing)" stroke="#334155" stroke-width="0.7" />
-              <!-- Wide ADV Handlebars + Grips + Handguards -->
               <path d="M -18 -13.5 Q -10 -15.5 0 -14 Q 10 -15.5 18 -13.5" fill="none" stroke="#cbd5e1" stroke-width="2.4" stroke-linecap="round" />
               <rect x="-20" y="-15.2" width="5.2" height="3.2" rx="1.4" fill="#1e293b" />
               <rect x="14.8" y="-15.2" width="5.2" height="3.2" rx="1.4" fill="#1e293b" />
-              <!-- Side Mirrors -->
               <ellipse cx="-14.5" cy="-18.2" rx="3.4" ry="1.8" fill="#475569" stroke="#cbd5e1" stroke-width="0.7" />
               <ellipse cx="14.5" cy="-18.2" rx="3.4" ry="1.8" fill="#475569" stroke="#cbd5e1" stroke-width="0.7" />
-              <!-- Tall ADV Touring Windscreen -->
               <path d="M -6.2 -19.5 Q 0 -22.5 6.2 -19.5 L 5 -13.5 L -5 -13.5 Z" fill="rgba(186, 230, 253, 0.55)" stroke="#e0f2fe" stroke-width="0.8" />
-              <!-- Sculpted Gray 16L Fuel Tank + Side Shrouds -->
               <path d="M -8.6 -12.5 L 8.6 -12.5 L 9.8 -3.5 L 7.2 3.5 L -7.2 3.5 L -9.8 -3.5 Z" fill="url(#vogeGrayTank)" stroke="#334155" stroke-width="0.8" />
-              <!-- Voge Red Accent Stripes on Tank Shrouds -->
               <line x1="-8.2" y1="-9.5" x2="-8.8" y2="-3.5" stroke="#ef4444" stroke-width="1.3" stroke-linecap="round" />
               <line x1="8.2" y1="-9.5" x2="8.8" y2="-3.5" stroke="#ef4444" stroke-width="1.3" stroke-linecap="round" />
-              <!-- Alloy Fuel Cap -->
               <circle cx="0" cy="-6.8" r="2.1" fill="#e2e8f0" stroke="#475569" stroke-width="0.7" />
-              <!-- Two-Piece Black ADV Touring Seat -->
               <path d="M -6.4 3.5 L 6.4 3.5 L 7.4 13.5 L 5.4 20.5 L -5.4 20.5 L -7.4 13.5 Z" fill="#111827" stroke="#334155" stroke-width="0.8" />
               <line x1="-6.2" y1="12.5" x2="6.2" y2="12.5" stroke="#334155" stroke-width="0.8" />
-              <!-- Rear Aluminum Luggage Rack & Grab Rails -->
               <path d="M -7.2 15.5 L -7.8 23.5 L 7.8 23.5 L 7.2 15.5" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-linejoin="round" />
               <rect x="-4.5" y="21.5" width="9" height="4.2" rx="1.2" fill="#475569" stroke="#cbd5e1" stroke-width="0.6" />
-              <!-- Rear LED Taillight -->
               <rect x="-3" y="26" width="6" height="1.8" rx="0.8" fill="#ef4444" />
             </g>
             <g id="windArrowGroup" transform="translate(60,60) rotate(0)" opacity="0.25">
@@ -289,8 +270,8 @@
         </div>
       </div>
 
-      <!-- NATIVE MEDIA PLAYBACK MINI-CONTROL (#27) -->
-      <div id="mediaControlPill" class="media-pill glass-surface" role="group" aria-label="Control de música">
+      <!-- MEDIA MINI-CONTROL -->
+      <div id="mediaControlPill" class="media-pill" role="group" aria-label="Control de música">
         <button id="btnMediaPrev" class="media-btn" type="button" title="Pista anterior" aria-label="Pista anterior">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
         </button>
@@ -302,8 +283,8 @@
         </button>
       </div>
 
-      <!-- Route Preview Footer Pill (Alternative Routes + Profiles + Elevation Profile + Offline Download + Iniciar 3D) -->
-      <div id="routeFooter" class="route-footer glass-surface hidden">
+      <!-- ROUTE PREVIEW PANEL -->
+      <div id="routeFooter" class="route-footer hidden">
         <div class="route-footer-left">
           <div class="route-footer-stats">
             <b id="routeRemTime">-- min</b>
@@ -311,7 +292,6 @@
             <span id="routeRemDist">-- km</span>
             <span id="routeModeTag" class="mode-tag">OSM</span>
           </div>
-          <!-- #6 Motorcycle Routing Profiles (Valhalla + OSRM fallback) -->
           <div id="routeProfileRow" class="route-profile-row" role="radiogroup" aria-label="Tipo de ruta">
             <button type="button" class="route-prof-chip active" data-profile="fast">Rápida</button>
             <button type="button" class="route-prof-chip" data-profile="notoll">Sin Peaje</button>
@@ -320,14 +300,14 @@
           </div>
           <div id="routeAltRow" class="route-alt-row hidden"></div>
           <div id="routeMetaAlerts" class="route-meta-alerts hidden"></div>
-          <!-- #15 On-Route Fuel Stop Planner Banner -->
-          <button id="fuelPlanBanner" class="fuel-plan-chip hidden" type="button" title="Agregar estación de servicio en el tramo sugerido">⛽ Necesitás cargar nafta · Buscar parada</button>
-          <!-- #14 Route Weather Timeline (25% / 50% / 75% / 100%) -->
+          <button id="fuelPlanBanner" class="fuel-plan-chip hidden" type="button" title="Agregar estación de servicio en el tramo sugerido">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 22V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M15 10h2a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2v0a2 2 0 0 0 2-2V9.8a2 2 0 0 0-.6-1.4L19 5"/><path d="M6 10h6"/></svg>
+            <span id="fuelPlanText">Autonomía justa · Buscar parada</span>
+          </button>
           <div id="routeWeatherTimeline" class="route-wx-timeline hidden"></div>
-          <!-- #16 Route Elevation Profile Sparkline -->
           <div id="routeElevWrap" class="route-elev-wrap hidden">
             <svg id="routeElevSvg" class="route-elev-svg" viewBox="0 0 180 24" preserveAspectRatio="none"></svg>
-            <span id="routeElevMeta" class="route-elev-meta">▲ -- m</span>
+            <span id="routeElevMeta" class="route-elev-meta">+-- m</span>
           </div>
         </div>
         <div class="route-footer-btns">
@@ -344,86 +324,100 @@
         </div>
       </div>
 
-      <!-- #9 Map Long-Press Action Menu -->
-      <div id="mapLongPressMenu" class="map-lp-menu glass-surface hidden" role="dialog" aria-label="Acciones en este punto">
+      <!-- MAP LONG-PRESS ACTION MENU -->
+      <div id="mapLongPressMenu" class="map-lp-menu hidden" role="dialog" aria-label="Acciones en este punto">
         <div class="map-lp-head">
           <span id="lpTitle" class="map-lp-title">Punto en el mapa</span>
-          <button id="btnLpClose" class="map-lp-close" type="button" aria-label="Cerrar">✕</button>
+          <button id="btnLpClose" class="map-lp-close" type="button" aria-label="Cerrar">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
         </div>
         <div class="map-lp-btns">
           <button id="btnLpGo" class="map-lp-btn primary" type="button">Ir acá</button>
           <button id="btnLpStop" class="map-lp-btn" type="button">+ Parada</button>
-          <button id="btnLpFav" class="map-lp-btn" type="button">★ Favorito</button>
+          <button id="btnLpFav" class="map-lp-btn" type="button">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <span>Favorito</span>
+          </button>
         </div>
       </div>
 
-      <!-- #18 / #11 Junction Preview Bar -->
-      <div id="junctionPreviewBar" class="junction-preview-bar glass-surface hidden" role="region" aria-label="Vista previa de cruces">
+      <!-- JUNCTION PREVIEW BAR -->
+      <div id="junctionPreviewBar" class="junction-preview-bar hidden" role="region" aria-label="Vista previa de cruces">
         <span id="jpCounter" class="jp-counter">1/1</span>
         <div class="jp-copy">
           <b id="jpTitle" class="jp-title">Cruce</b>
           <span id="jpSub" class="jp-sub">--</span>
         </div>
         <div class="jp-btns">
-          <button id="btnJpPrev" class="jp-btn" type="button" aria-label="Anterior">◀</button>
-          <button id="btnJpNext" class="jp-btn" type="button" aria-label="Siguiente">▶</button>
+          <button id="btnJpPrev" class="jp-btn" type="button" aria-label="Anterior">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <button id="btnJpNext" class="jp-btn" type="button" aria-label="Siguiente">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
           <button id="btnJpList" class="jp-btn jp-list" type="button">Lista</button>
-          <button id="btnJpClose" class="jp-btn jp-close" type="button" aria-label="Cerrar">✕</button>
+          <button id="btnJpClose" class="jp-btn jp-close" type="button" aria-label="Cerrar">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
         </div>
       </div>
 
-      <!-- #28 Interactive Rest / Fatigue Stop Banner -->
-      <div id="restStopBanner" class="rest-stop-banner glass-surface hidden" role="alert">
-        <span class="rsb-copy">☕ 1h30 rodando · ¿Hacemos pausa?</span>
+      <!-- REST / FATIGUE STOP BANNER -->
+      <div id="restStopBanner" class="rest-stop-banner hidden" role="alert">
+        <span class="rsb-copy">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="10" y1="9" x2="10" y2="15"/><line x1="14" y1="9" x2="14" y2="15"/></svg>
+          <span>1h30 rodando · ¿Hacemos pausa?</span>
+        </span>
         <button id="btnRestFindCafe" class="rsb-btn" type="button">Parador</button>
-        <button id="btnRestDismiss" class="rsb-close" type="button" aria-label="Descartar">✕</button>
+        <button id="btnRestDismiss" class="rsb-close" type="button" aria-label="Descartar">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
       </div>
 
-      <!-- Lightweight Map Loading / Offline Fallback Overlay -->
+      <!-- MAP LOADING / OFFLINE FALLBACK -->
       <div id="mapPlaceholder" class="map-placeholder">
-        <div class="setup-ambient" aria-hidden="true"></div>
-        <div class="setup-glass glass-surface">
+        <div class="setup-glass">
           <div class="setup-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
           </div>
-          <div class="setup-badge">OPENSTREETMAP · MOTOCOCKPIT</div>
-          <p id="mapErrorText" class="setup-desc">Cargando mapa vectorial <strong>OpenStreetMap</strong> sin API Keys…</p>
+          <p id="mapErrorText" class="setup-desc">Cargando mapa…</p>
           <button id="btnRetryMap" class="btn-primary hidden" type="button">Reintentar mapa</button>
         </div>
       </div>
 
-      <!-- GLOVE-FRIENDLY PROGRESSIVE-DISCLOSURE MAP CONTROLS (HIG / M3) -->
+      <!-- MAP CONTROLS -->
       <div class="map-fabs">
-        <div class="zoom-stack glass-surface">
+        <div class="zoom-stack">
           <button id="btnZoomIn" class="zoom-btn" type="button" title="Acercar" aria-label="Acercar mapa">+</button>
           <div class="h-div"></div>
           <button id="btnZoomOut" class="zoom-btn" type="button" title="Alejar" aria-label="Alejar mapa">−</button>
         </div>
-        <button id="btnRecenter" class="map-fab glass-surface active" type="button" title="Seguir moto" aria-label="Seguir moto">
+        <button id="btnRecenter" class="map-fab active" type="button" title="Seguir moto" aria-label="Seguir moto">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="8"/></svg>
         </button>
         <div class="map-tools-anchor hide-riding">
-          <button id="btnMapTools" class="map-fab glass-surface" type="button" title="Capas y herramientas del mapa" aria-label="Herramientas del mapa" aria-expanded="false">
+          <button id="btnMapTools" class="map-fab" type="button" title="Capas y herramientas del mapa" aria-label="Herramientas del mapa" aria-expanded="false">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
           </button>
-          <div id="mapToolsPopover" class="map-tools-popover glass-surface hidden" role="toolbar" aria-label="Capas del mapa">
-            <button id="btnBeelineTool" class="map-fab glass-surface" type="button" title="Modo Beeline II (también sin destino)" aria-label="Modo Beeline II">
+          <div id="mapToolsPopover" class="map-tools-popover hidden" role="toolbar" aria-label="Capas del mapa">
+            <button id="btnBeelineTool" class="map-fab" type="button" title="Modo Beeline II" aria-label="Modo Beeline II">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 19 21 12 17 5 21 12 2"/></svg>
             </button>
-            <button id="btnRouteOverview" class="map-fab glass-surface hidden" type="button" title="Vista completa de ruta" aria-label="Vista completa de ruta">
+            <button id="btnRouteOverview" class="map-fab hidden" type="button" title="Vista completa de ruta" aria-label="Vista completa de ruta">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
             </button>
-            <button id="btnNav3D" class="map-fab glass-surface active" type="button" title="Orientación mapa: Rumbo 2D / 3D / Norte">R↑</button>
-            <button id="btnWindOverlay" class="map-fab glass-surface active" type="button" title="Capa de viento" aria-label="Capa de viento">
+            <button id="btnNav3D" class="map-fab active" type="button" title="Orientación mapa: Rumbo 2D / 3D / Norte">R↑</button>
+            <button id="btnWindOverlay" class="map-fab active" type="button" title="Capa de viento" aria-label="Capa de viento">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/></svg>
             </button>
-            <button id="btnRadars" class="map-fab glass-surface active" type="button" title="Radares, peajes, vías, lomos y ripio (OSM)" aria-label="Alertas viales OSM">
+            <button id="btnRadars" class="map-fab active" type="button" title="Alertas viales OSM" aria-label="Alertas viales OSM">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
             </button>
-            <button id="btnMapDim" class="map-fab glass-surface" type="button" title="Atenuar mapa (Paso de Montaña / Noche Total)" aria-label="Atenuar mapa">
+            <button id="btnMapDim" class="map-fab" type="button" title="Atenuar mapa" aria-label="Atenuar mapa">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
             </button>
-            <button id="btnMapType" class="map-fab glass-surface" type="button" title="Satélite" aria-label="Vista satélite">
+            <button id="btnMapType" class="map-fab" type="button" title="Satélite" aria-label="Vista satélite">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
             </button>
           </div>
@@ -431,17 +425,15 @@
       </div>
     </section>
 
-    <!-- ==================== RIGHT: VOGE 300DS OEM HIGH-GLANCE TFT CLUSTER ==================== -->
-    <section class="cluster-zone" aria-label="Tablero TFT Voge 300DS">
-      <!-- HERO: GIANT 0.4s GLANCE SPEEDOMETER + ROAD-SIGN LIMIT + 24-LED BAR + FUEL RANGE -->
+    <!-- ==================== RIGHT: SEAMLESS OEM TFT INSTRUMENT PANEL ==================== -->
+    <section class="cluster-zone" aria-label="Tablero TFT">
+      <!-- HERO: SPEEDOMETER + ROAD-SIGN LIMIT + 24-LED BAR + FUEL RANGE -->
       <div id="speedCard" class="tft-card card-speed-hero voge-sport-cluster">
-        <!-- 12-LED Shift / Speed-Limit Bar -->
-        <div id="vogeShiftBar" class="voge-shift-bar" aria-hidden="true"></div>
-
         <div class="card-head">
           <div class="speed-mini-stats">
-            <button id="btnLayoutMode" class="mini-layout-btn" type="button" title="Cambiar vista: Equilibrada / Sport / Mapa Full" aria-label="Cambiar vista">⊞</button>
-            <span class="voge-model-badge" title="Voge 300DS Rally-Sport TFT">300DS</span>
+            <button id="btnLayoutMode" class="mini-layout-btn" type="button" title="Cambiar vista: Equilibrada / Sport / Mapa Full" aria-label="Cambiar vista">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="13" y1="4" x2="13" y2="20"/></svg>
+            </button>
             <button id="btnResetMaxSpeed" class="mini-stat-btn" type="button" title="Tocá para reiniciar velocidad máxima">MÁX <b id="maxSpeedValue">0</b></button>
             <span class="dot-sep">·</span>
             <span class="mini-stat">PROM <b id="avgSpeedValue">0</b></span>
@@ -455,58 +447,30 @@
         </div>
 
         <div class="speed-gauge-box">
-          <!-- Left Flank: Physical Road-Sign Speed Limit Preset -->
           <button id="btnQuickLimit" class="speed-flank-chip left" type="button" title="Tocá para cambiar límite rápido (60/80/100/110/130)">
             <span class="sf-lbl">LÍM</span>
             <b id="speedLimitVal" class="sf-val">110</b>
           </button>
-
-          <svg class="speed-arc voge-arc" viewBox="24 0 212 88" aria-hidden="true">
-            <defs>
-              <linearGradient id="speedGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="#00e5ff" />
-                <stop offset="48%" stop-color="#22d3ee" />
-                <stop offset="72%" stop-color="#32e262" />
-                <stop offset="88%" stop-color="#ff9f0a" />
-                <stop offset="100%" stop-color="#ff2a3c" />
-              </linearGradient>
-              <filter id="speedGlowFilter" x="-25%" y="-25%" width="150%" height="150%">
-                <feGaussianBlur stdDeviation="2.8" result="blur" />
-                <feMerge>
-                  <feMergeNode in="blur" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
-            </defs>
-            <path class="arc-bezel" d="M 46.8 55.1 A 112 112 0 0 1 213.2 55.1" />
-            <g id="speedGaugeTicks" class="arc-ticks-group"></g>
-            <path class="arc-inner-ring" d="M 63.1 69.8 A 90 90 0 0 1 196.9 69.8" />
-            <g id="speedSegments" class="speed-segments-group"></g>
-            <path id="speedLimitZone" class="arc-limit-zone" d="M 55.0 62.4 A 101 101 0 0 1 205.0 62.4" />
-            <line id="speedLimitTick" class="arc-limit-tick" x1="145" y1="22" x2="149" y2="38" />
-            <polygon id="speedNeedlePtr" class="arc-needle-ptr" points="63.1,69.8 69,66 69,73" />
-          </svg>
 
           <div class="speed-center">
             <span id="speedValue" class="speed-num">0</span>
             <span id="speedUnit" class="speed-unit">km/h</span>
           </div>
 
-          <!-- Right Flank: Riding Thermal Sensation (switches to ETA during navigation) -->
           <div id="speedContextChip" class="speed-flank-chip right" title="Sensación térmica rodando / Hora de llegada">
             <span id="speedCtxLbl" class="sf-lbl">TÉRM</span>
             <b id="speedCtxVal" class="sf-val">--°</b>
           </div>
         </div>
 
-        <!-- Horizontal 24-LED Speed / Progress Bar (OEM flat blocks) -->
+        <!-- Single 24-Block Horizontal Speed Bar -->
         <div id="sportSpeedBar" class="sport-led-bar" aria-hidden="true"></div>
 
         <div id="fuelBarWrap" class="fuel-bar-wrap" role="button" tabindex="0" title="Autonomía estimada según Trip A (tocá para buscar nafta)">
           <div class="fuel-head">
             <span class="fuel-lbl">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M15 10h2a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2v0a2 2 0 0 0 2-2V9.8a2 2 0 0 0-.6-1.4L19 5"/><path d="M6 10h6"/></svg>
-              AUTONOMÍA
+              <span>AUTONOMÍA</span>
               <button id="btnLoadProfile" class="load-profile-chip" type="button" title="Ajustar consumo según carga (Solo / Cargado / Viento)">Solo</button>
             </span>
             <span id="fuelRemainText" class="fuel-val">100% · 360 km</span>
@@ -540,7 +504,7 @@
         </div>
       </div>
 
-      <!-- SPORT PERFORMANCE CARD: G-FORCE + 0-60 / 0-100 SPRINT TIMERS (#22, #25, #33) -->
+      <!-- SPORT PERFORMANCE PANEL (visible in Sport layout) -->
       <div id="perfCard" class="tft-card card-perf">
         <div class="perf-g-col">
           <div class="card-head">
@@ -563,7 +527,7 @@
         </button>
       </div>
 
-      <!-- BOTTOM: LONG-PRESS (1s) TRIPS + ODO (Collapses to TRIP A only in riding-mode) -->
+      <!-- TRIPS + ODO -->
       <div class="tft-card card-trips-bar">
         <div id="tripACell" class="trip-col holdable" role="button" tabindex="0" title="Mantené 1s para cargar combustible y reiniciar Trip A">
           <div class="hold-progress"></div>
@@ -582,17 +546,17 @@
         <div class="trip-col trip-secondary">
           <span class="micro-lbl">ODO</span>
           <div class="trip-val"><b id="odoValue">0.0</b><small>km</small></div>
-          <span class="trip-sub hold-hint">Mant. 1s</span>
+          <span class="trip-sub">Total</span>
         </div>
       </div>
 
-      <!-- CLEAN GLOVE-FRIENDLY ACTION DOCK (Theme · Brightness · Rain Lock · SOS · Settings) -->
+      <!-- INTEGRATED BOTTOM UTILITY BAR (no box-inside-box) -->
       <div class="tft-card action-dock">
         <button id="btnTheme" class="q-btn" type="button" title="Cambiar Noche / Día / Visión Nocturna" aria-label="Cambiar tema">
           <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           <span id="themeLabel">Día</span>
         </button>
-        <button id="btnBrightness" class="q-btn q-icon-btn" type="button" title="Brillo rápido de pantalla (Auto / 100% / 60% / 25%)" aria-label="Control de brillo">
+        <button id="btnBrightness" class="q-btn q-icon-btn" type="button" title="Brillo rápido de pantalla" aria-label="Control de brillo">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>
         </button>
         <button id="btnRainLock" class="q-btn q-icon-btn" type="button" title="Bloqueo táctil Modo Lluvia" aria-label="Activar Modo Lluvia">
@@ -610,15 +574,15 @@
     </section>
   </main>
 
-  <!-- POST-TRIP SUMMARY MODAL (#13) -->
+  <!-- POST-TRIP SUMMARY MODAL -->
   <div id="tripSummaryModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="tripSummaryTitle" aria-hidden="true">
-    <div class="modal-card modal-card-sm glass-surface">
+    <div class="modal-card modal-card-sm">
       <div class="modal-head">
         <div>
           <h2 id="tripSummaryTitle">Resumen del viaje</h2>
-          <p id="tripSummarySub" class="modal-subtitle">Voge 300DS · Telemetría registrada</p>
+          <p id="tripSummarySub" class="modal-subtitle">Telemetría registrada</p>
         </div>
-        <button id="btnCloseTripSummary" class="q-btn modal-close-btn" type="button" aria-label="Cerrar">
+        <button id="btnCloseTripSummary" class="modal-close-btn" type="button" aria-label="Cerrar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
       </div>
@@ -639,15 +603,15 @@
     </div>
   </div>
 
-  <!-- REFUEL AUTO-CALIBRATION MODAL (#29) -->
+  <!-- REFUEL AUTO-CALIBRATION MODAL -->
   <div id="refuelModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="refuelTitle" aria-hidden="true">
-    <div class="modal-card modal-card-sm glass-surface">
+    <div class="modal-card modal-card-sm">
       <div class="modal-head">
         <div>
           <h2 id="refuelTitle">Carga de combustible</h2>
-          <p id="refuelSub" class="modal-subtitle">Calibrá el consumo real de tu moto</p>
+          <p id="refuelSub" class="modal-subtitle">Calibrá el consumo real</p>
         </div>
-        <button id="btnCloseRefuel" class="q-btn modal-close-btn" type="button" aria-label="Cerrar">
+        <button id="btnCloseRefuel" class="modal-close-btn" type="button" aria-label="Cerrar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
       </div>
@@ -671,15 +635,15 @@
     </div>
   </div>
 
-  <!-- #11 / #18 TURN LIST MODAL -->
+  <!-- TURN LIST MODAL -->
   <div id="turnListModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="turnListTitle" aria-hidden="true">
-    <div class="modal-card modal-card-sm glass-surface">
+    <div class="modal-card modal-card-sm">
       <div class="modal-head">
         <div>
           <h2 id="turnListTitle">Giros y cruces</h2>
-          <p id="turnListSub" class="modal-subtitle">Tocá un giro para inspeccionarlo en el mapa</p>
+          <p id="turnListSub" class="modal-subtitle">Tocá un giro para verlo en el mapa</p>
         </div>
-        <button id="btnCloseTurnList" class="q-btn modal-close-btn" type="button" aria-label="Cerrar">
+        <button id="btnCloseTurnList" class="modal-close-btn" type="button" aria-label="Cerrar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
       </div>
@@ -687,265 +651,251 @@
     </div>
   </div>
 
-  <!-- LIQUID GLASS SETTINGS SHEET -->
+  <!-- SETTINGS SHEET (4 clean OEM groups) -->
   <div id="settingsModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" aria-hidden="true">
-    <div class="modal-card glass-surface">
+    <div class="modal-card">
       <div class="modal-head">
         <div>
-          <h2 id="settingsTitle">MotoCockpit Pro v28 · 300DS</h2>
-          <p class="modal-subtitle">Modo Día Solar · Beeline II · Voge 300DS</p>
+          <h2 id="settingsTitle">Configuración</h2>
+          <p class="modal-subtitle">MotoCockpit v29 · Voge 300DS</p>
         </div>
-        <button id="btnCloseSettings" class="q-btn modal-close-btn" type="button" aria-label="Cerrar">
+        <button id="btnCloseSettings" class="modal-close-btn" type="button" aria-label="Cerrar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
       </div>
 
       <div class="modal-body">
-        <div class="osm-provider-banner">
-          <div class="osm-banner-dot" aria-hidden="true"></div>
-          <div class="osm-banner-copy">
-            <strong>OpenStreetMap + MapLibre + Beeline II</strong>
-            <small>100% gratuito · Caché Offline · Servicio GPS en 2º plano</small>
-          </div>
-        </div>
+        <!-- GROUP 1: NAVEGACIÓN Y MAPA -->
+        <section class="settings-group" aria-labelledby="sgNavTitle">
+          <h3 id="sgNavTitle" class="settings-group-title">Navegación y Mapa</h3>
 
-        <!-- #1 OFFLINE MAPS MANAGER -->
-        <div class="setting-section offline-box">
-          <div class="slider-head">
-            <span class="setting-lbl">Mapas Offline (ahorra 4G y baja calor)</span>
-            <span id="offlineCacheStats" class="slider-val">0 tiles · 0.0 MB</span>
+          <div class="setting-section offline-box">
+            <div class="slider-head">
+              <span class="setting-lbl">Mapas offline</span>
+              <span id="offlineCacheStats" class="slider-val">0 tiles · 0.0 MB</span>
+            </div>
+            <div id="offlineProgressWrap" class="offline-progress-wrap hidden">
+              <div id="offlineProgressBar" class="offline-progress-bar"></div>
+            </div>
+            <div class="offline-btn-row">
+              <button id="btnOfflineArea" class="btn-glass-secondary btn-sm" type="button">Zona 12 km</button>
+              <button id="btnOfflineRoute" class="btn-glass-secondary btn-sm" type="button">Ruta actual</button>
+              <button id="btnOfflineClear" class="btn-glass-secondary btn-sm" type="button">Borrar</button>
+            </div>
           </div>
-          <div id="offlineProgressWrap" class="offline-progress-wrap hidden">
-            <div id="offlineProgressBar" class="offline-progress-bar"></div>
-          </div>
-          <div class="offline-btn-row">
-            <button id="btnOfflineArea" class="btn-glass-secondary btn-sm" type="button">Descargar zona (12 km)</button>
-            <button id="btnOfflineRoute" class="btn-glass-secondary btn-sm" type="button">Ruta actual</button>
-            <button id="btnOfflineClear" class="btn-glass-secondary btn-sm" type="button">Borrar</button>
-          </div>
-        </div>
 
-        <label class="ios-toggle-row">
-          <div class="ios-toggle-copy">
-            <span>Alertas viales OSM (Radares, peajes, vías, lomos, ripio)</span>
-            <small>Muestra alertas en mapa, Dynamic Island y voz</small>
-          </div>
-          <input id="radarsToggle" type="checkbox" class="ios-switch" checked />
-        </label>
-
-        <label class="ios-toggle-row">
-          <div class="ios-toggle-copy">
-            <span>Límite de velocidad automático (OSM)</span>
-            <small>Lee la máxima real de la calle o ruta donde circulás</small>
-          </div>
-          <input id="autoSpeedLimitToggle" type="checkbox" class="ios-switch" checked />
-        </label>
-
-        <label class="ios-toggle-row">
-          <div class="ios-toggle-copy">
-            <span>Modo Anti-Calor automático (≥ 42 °C)</span>
-            <small>Reduce carga gráfica si el celular calienta al sol</small>
-          </div>
-          <input id="ecoThermalToggle" type="checkbox" class="ios-switch" checked />
-        </label>
-
-        <label class="ios-toggle-row">
-          <div class="ios-toggle-copy">
-            <span>Intercom BT: pausar música al hablar</span>
-            <small>Pausa Spotify/YT Music durante la indicación y reanuda</small>
-          </div>
-          <input id="ttsPauseMusicToggle" type="checkbox" class="ios-switch" />
-        </label>
-
-        <div class="setting-section" style="margin-top:4px;margin-bottom:8px;">
-          <button id="btnTestVoice" class="btn-glass-secondary btn-sm" type="button" style="width:100%;">🔊 Probar voz en intercomunicador Bluetooth</button>
-        </div>
-
-        <!-- #28 Speed-Compensated Auto-Volume -->
-        <label class="ios-toggle-row">
-          <div class="ios-toggle-copy">
-            <span>Volumen automático por velocidad</span>
-            <small>Compensa el ruido del viento al superar 75 / 105 km/h</small>
-          </div>
-          <input id="autoVolumeToggle" type="checkbox" class="ios-switch" checked />
-        </label>
-
-        <!-- #34 Winter Glove Extra-Large Targets Mode -->
-        <label class="ios-toggle-row">
-          <div class="ios-toggle-copy">
-            <span>Modo Guantes de Invierno (botones XL)</span>
-            <small>Agranda controles críticos para usar con guantes gruesos</small>
-          </div>
-          <input id="gloveModeToggle" type="checkbox" class="ios-switch" />
-        </label>
-
-        <!-- #19 Hardware Volume Buttons Control -->
-        <label class="ios-toggle-row">
-          <div class="ios-toggle-copy">
-            <span>Botones Vol+ / Vol− controlan el mapa</span>
-            <small>Corto: Zoom +/− · Mantener: Voz / Siguiente tema</small>
-          </div>
-          <input id="volumeButtonsToggle" type="checkbox" class="ios-switch" />
-        </label>
-
-        <!-- #24 Real Ambient Light Sensor -->
-        <label class="ios-toggle-row">
-          <div class="ios-toggle-copy">
-            <span>Sensor de luz real (túneles y sombra)</span>
-            <small>Oscurece automáticamente al entrar a túneles o tormentas</small>
-          </div>
-          <input id="lightSensorToggle" type="checkbox" class="ios-switch" checked />
-        </label>
-
-        <!-- #28 Rest / Fatigue Reminder -->
-        <label class="ios-toggle-row">
-          <div class="ios-toggle-copy">
-            <span>Aviso de descanso en ruta (cada 90 min)</span>
-            <small>Sugiere pausa y busca paradores adelante en tu camino</small>
-          </div>
-          <input id="restReminderToggle" type="checkbox" class="ios-switch" checked />
-        </label>
-
-        <!-- #27 1-File JSON Backup & Restore -->
-        <div class="setting-section backup-box">
-          <div class="slider-head">
-            <span class="setting-lbl">Backup y restauración (1 archivo JSON)</span>
-          </div>
-          <div class="offline-btn-row">
-            <button id="btnExportBackup" class="btn-glass-secondary btn-sm" type="button">Exportar JSON</button>
-            <button id="btnImportBackup" class="btn-glass-secondary btn-sm" type="button">Importar JSON</button>
-            <input id="importBackupInput" type="file" accept=".json,application/json" class="hidden" />
-          </div>
-        </div>
-
-        <!-- #8 Crash Detection + Emergency SOS Contact -->
-        <div class="setting-section glass-tint-box" style="margin-top:6px;">
-          <label class="ios-toggle-row" style="padding:0;border:none;margin-bottom:6px;">
+          <label class="ios-toggle-row">
             <div class="ios-toggle-copy">
-              <span>Detección de caída + Alerta SOS (30s)</span>
-              <small>Detecta impacto fuerte (>4G) + detención e inicia cuenta regresiva</small>
+              <span>Alertas viales OSM</span>
+              <small>Radares, peajes, vías, lomos y ripio</small>
+            </div>
+            <input id="radarsToggle" type="checkbox" class="ios-switch" checked />
+          </label>
+
+          <label class="ios-toggle-row">
+            <div class="ios-toggle-copy">
+              <span>Límite de velocidad automático</span>
+            </div>
+            <input id="autoSpeedLimitToggle" type="checkbox" class="ios-switch" checked />
+          </label>
+
+          <label class="ios-toggle-row">
+            <div class="ios-toggle-copy">
+              <span>Auto-zoom por velocidad y rotondas</span>
+            </div>
+            <input id="autoZoomToggle" type="checkbox" class="ios-switch" checked />
+          </label>
+
+          <div class="setting-section">
+            <span class="setting-lbl">Fuente de rumbo</span>
+            <div id="headingSegmented" class="segmented-control" role="radiogroup" aria-label="Fuente de rumbo">
+              <div class="seg-thumb" aria-hidden="true"></div>
+              <button type="button" class="seg-opt active" data-heading="auto" role="radio" aria-checked="true">Auto (GPS + Brújula)</button>
+              <button type="button" class="seg-opt" data-heading="gps" role="radio" aria-checked="false">Solo GPS</button>
+            </div>
+            <small id="sensorStatusHint" class="help-text">Detectando sensores…</small>
+          </div>
+
+          <label class="ios-toggle-row">
+            <div class="ios-toggle-copy">
+              <span>Vol+ / Vol− controlan el mapa</span>
+              <small>Corto: zoom · Mantener: voz / siguiente pista</small>
+            </div>
+            <input id="volumeButtonsToggle" type="checkbox" class="ios-switch" />
+          </label>
+        </section>
+
+        <!-- GROUP 2: AUDIO Y CONDUCCIÓN -->
+        <section class="settings-group" aria-labelledby="sgRideTitle">
+          <h3 id="sgRideTitle" class="settings-group-title">Audio y Conducción</h3>
+
+          <label class="ios-toggle-row">
+            <div class="ios-toggle-copy">
+              <span>Pausar música al hablar (BT)</span>
+            </div>
+            <input id="ttsPauseMusicToggle" type="checkbox" class="ios-switch" />
+          </label>
+
+          <button id="btnTestVoice" class="btn-glass-secondary btn-sm btn-block" type="button">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+            <span>Probar voz en intercomunicador BT</span>
+          </button>
+
+          <label class="ios-toggle-row">
+            <div class="ios-toggle-copy">
+              <span>Volumen automático por velocidad</span>
+            </div>
+            <input id="autoVolumeToggle" type="checkbox" class="ios-switch" checked />
+          </label>
+
+          <label class="ios-toggle-row">
+            <div class="ios-toggle-copy">
+              <span>Control de música en mapa</span>
+            </div>
+            <input id="mediaBarToggle" type="checkbox" class="ios-switch" checked />
+          </label>
+
+          <label class="ios-toggle-row">
+            <div class="ios-toggle-copy">
+              <span>Modo guantes de invierno (botones XL)</span>
+            </div>
+            <input id="gloveModeToggle" type="checkbox" class="ios-switch" />
+          </label>
+
+          <label class="ios-toggle-row">
+            <div class="ios-toggle-copy">
+              <span>Simplificar tablero en marcha (&gt;15 km/h)</span>
+            </div>
+            <input id="autoRideToggle" type="checkbox" class="ios-switch" checked />
+          </label>
+
+          <label class="ios-toggle-row">
+            <div class="ios-toggle-copy">
+              <span>Aviso de descanso (90 min)</span>
+            </div>
+            <input id="restReminderToggle" type="checkbox" class="ios-switch" checked />
+          </label>
+        </section>
+
+        <!-- GROUP 3: MOTO Y TABLERO -->
+        <section class="settings-group" aria-labelledby="sgBikeTitle">
+          <h3 id="sgBikeTitle" class="settings-group-title">Moto y Tablero</h3>
+
+          <div class="setting-section">
+            <span class="setting-lbl">Perfil visual (Skin)</span>
+            <div id="skinSegmented" class="skin-grid" role="radiogroup" aria-label="Estilo de tablero TFT">
+              <button type="button" class="skin-opt active" data-skin="voge" role="radio" aria-checked="true">Voge 300DS</button>
+              <button type="button" class="skin-opt" data-skin="bmw" role="radio" aria-checked="false">BMW GS</button>
+              <button type="button" class="skin-opt" data-skin="ktm" role="radio" aria-checked="false">KTM Adv</button>
+              <button type="button" class="skin-opt" data-skin="retro" role="radio" aria-checked="false">Retro</button>
+            </div>
+          </div>
+
+          <div class="accent-row">
+            <span class="setting-lbl">Acento</span>
+            <div class="accent-swatches" role="radiogroup" aria-label="Color de acento">
+              <button type="button" class="swatch active" data-accent="cyan" title="Cian" style="--sw:#00e5ff"></button>
+              <button type="button" class="swatch" data-accent="blue" title="Azul" style="--sw:#2563eb"></button>
+              <button type="button" class="swatch" data-accent="amber" title="Ámbar" style="--sw:#f59e0b"></button>
+              <button type="button" class="swatch" data-accent="green" title="Verde" style="--sw:#22c55e"></button>
+            </div>
+          </div>
+
+          <div class="setting-section">
+            <span class="setting-lbl">Unidades</span>
+            <div id="unitSegmented" class="segmented-control" role="radiogroup" aria-label="Unidad">
+              <div class="seg-thumb" aria-hidden="true"></div>
+              <button type="button" class="seg-opt active" data-unit="kmh" role="radio" aria-checked="true">km/h · km</button>
+              <button type="button" class="seg-opt" data-unit="mph" role="radio" aria-checked="false">mph · mi</button>
+            </div>
+          </div>
+
+          <div class="form-row-3">
+            <div class="float-field">
+              <input id="speedLimitInput" type="number" class="float-input" value="110" min="30" max="300" placeholder=" " />
+              <label for="speedLimitInput" class="float-label">Límite</label>
+            </div>
+            <div class="float-field">
+              <input id="fuelRangeInput" type="number" class="float-input" value="360" min="50" max="900" placeholder=" " />
+              <label for="fuelRangeInput" class="float-label">Auton. km</label>
+            </div>
+            <div class="float-field">
+              <input id="tankLitersInput" type="number" step="0.5" class="float-input" value="16" min="3" max="40" placeholder=" " />
+              <label for="tankLitersInput" class="float-label">Tanque L</label>
+            </div>
+          </div>
+
+          <div class="float-field">
+            <input id="odoInput" type="number" class="float-input" step="0.1" min="0" value="0" placeholder=" " />
+            <label for="odoInput" class="float-label">Odómetro total (km)</label>
+          </div>
+
+          <label class="ios-toggle-row">
+            <div class="ios-toggle-copy">
+              <span>Día / Noche automático por sol</span>
+            </div>
+            <input id="autoThemeToggle" type="checkbox" class="ios-switch" checked />
+          </label>
+
+          <label class="ios-toggle-row">
+            <div class="ios-toggle-copy">
+              <span>Sensor de luz (túneles y sombra)</span>
+            </div>
+            <input id="lightSensorToggle" type="checkbox" class="ios-switch" checked />
+          </label>
+        </section>
+
+        <!-- GROUP 4: SEGURIDAD Y SISTEMA -->
+        <section class="settings-group" aria-labelledby="sgSysTitle">
+          <h3 id="sgSysTitle" class="settings-group-title">Seguridad y Sistema</h3>
+
+          <label class="ios-toggle-row">
+            <div class="ios-toggle-copy">
+              <span>Detección de caída + SOS (30s)</span>
+              <small>Impacto &gt;4G seguido de detención</small>
             </div>
             <input id="crashDetectToggle" type="checkbox" class="ios-switch" checked />
           </label>
-          <div class="float-field" style="margin-top:4px;">
+
+          <div class="float-field">
             <input id="emergencyContactInput" type="tel" class="float-input" placeholder=" " />
-            <label for="emergencyContactInput" class="float-label">Teléfono de emergencia SOS (opcional)</label>
+            <label for="emergencyContactInput" class="float-label">Teléfono de emergencia SOS</label>
           </div>
-          <button id="btnTestCrash" class="btn-glass-secondary btn-sm" type="button" style="width:100%;margin-top:6px;">⚠ Probar alarma de caída (simulacro)</button>
-        </div>
 
-        <!-- #21 Interchangeable TFT Dashboard Skins -->
-        <div class="setting-section">
-          <span class="setting-lbl">Estilo de tablero TFT (Skin)</span>
-          <div id="skinSegmented" class="skin-grid" role="radiogroup" aria-label="Estilo de tablero TFT">
-            <button type="button" class="skin-opt active" data-skin="voge" role="radio" aria-checked="true">Voge 300DS</button>
-            <button type="button" class="skin-opt" data-skin="bmw" role="radio" aria-checked="false">BMW GS</button>
-            <button type="button" class="skin-opt" data-skin="ktm" role="radio" aria-checked="false">KTM Adv</button>
-            <button type="button" class="skin-opt" data-skin="retro" role="radio" aria-checked="false">Retro</button>
-          </div>
-        </div>
+          <button id="btnTestCrash" class="btn-glass-secondary btn-sm btn-block" type="button">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span>Probar alarma de caída (simulacro)</span>
+          </button>
 
-        <label class="ios-toggle-row">
-          <div class="ios-toggle-copy">
-            <span>Día / Noche automático por sol real</span>
-            <small>Cambia solo al amanecer y atardecer de tu zona</small>
-          </div>
-          <input id="autoThemeToggle" type="checkbox" class="ios-switch" checked />
-        </label>
+          <label class="ios-toggle-row">
+            <div class="ios-toggle-copy">
+              <span>Modo anti-calor automático (≥42 °C)</span>
+            </div>
+            <input id="ecoThermalToggle" type="checkbox" class="ios-switch" checked />
+          </label>
 
-        <label class="ios-toggle-row">
-          <div class="ios-toggle-copy">
-            <span>Auto-Zoom por velocidad y rotondas</span>
-            <small>Acerca al llegar a rotondas (&lt;180m) y aleja en ruta</small>
-          </div>
-          <input id="autoZoomToggle" type="checkbox" class="ios-switch" checked />
-        </label>
+          <label class="ios-toggle-row">
+            <div class="ios-toggle-copy">
+              <span>Reducir movimiento</span>
+            </div>
+            <input id="reduceMotionToggle" type="checkbox" class="ios-switch" />
+          </label>
 
-        <label class="ios-toggle-row">
-          <div class="ios-toggle-copy">
-            <span>Control de música (Spotify / YT Music)</span>
-            <small>Mini-barra Play/Pausa/Siguiente apta guantes</small>
-          </div>
-          <input id="mediaBarToggle" type="checkbox" class="ios-switch" checked />
-        </label>
-
-        <div class="setting-section">
-          <span class="setting-lbl">Unidad de velocidad y distancia</span>
-          <div id="unitSegmented" class="segmented-control" role="radiogroup" aria-label="Unidad">
-            <div class="seg-thumb" aria-hidden="true"></div>
-            <button type="button" class="seg-opt active" data-unit="kmh" role="radio" aria-checked="true">km/h · km</button>
-            <button type="button" class="seg-opt" data-unit="mph" role="radio" aria-checked="false">mph · mi</button>
-          </div>
-        </div>
-
-        <div class="setting-section">
-          <span class="setting-lbl">Fuente de rumbo (mapa y viento)</span>
-          <div id="headingSegmented" class="segmented-control" role="radiogroup" aria-label="Fuente de rumbo">
-            <div class="seg-thumb" aria-hidden="true"></div>
-            <button type="button" class="seg-opt active" data-heading="auto" role="radio" aria-checked="true">Auto (GPS + Brújula)</button>
-            <button type="button" class="seg-opt" data-heading="gps" role="radio" aria-checked="false">Solo GPS (sin imanes)</button>
-          </div>
-          <small id="sensorStatusHint" class="help-text">Detectando sensores del dispositivo…</small>
-        </div>
-
-        <div class="form-row-3">
-          <div class="float-field">
-            <input id="speedLimitInput" type="number" class="float-input" value="110" min="30" max="300" placeholder=" " />
-            <label for="speedLimitInput" class="float-label">Alerta Vel.</label>
-          </div>
-          <div class="float-field">
-            <input id="fuelRangeInput" type="number" class="float-input" value="360" min="50" max="900" placeholder=" " />
-            <label for="fuelRangeInput" class="float-label">Auton. (km)</label>
-          </div>
-          <div class="float-field">
-            <input id="tankLitersInput" type="number" step="0.5" class="float-input" value="16" min="3" max="40" placeholder=" " />
-            <label for="tankLitersInput" class="float-label">Tanque (L)</label>
-          </div>
-        </div>
-
-        <div class="float-field" style="margin-top:8px;">
-          <input id="odoInput" type="number" class="float-input" step="0.1" min="0" value="0" placeholder=" " />
-          <label for="odoInput" class="float-label">Odómetro total (km)</label>
-        </div>
-
-        <div class="setting-section glass-tint-box">
-          <div class="slider-head">
-            <span class="setting-lbl">Glass Tint · Opacidad de cristal</span>
-            <span id="glassTintValue" class="slider-val">84%</span>
-          </div>
-          <input id="glassTintSlider" type="range" class="glass-slider" min="45" max="96" value="84" />
-          <div class="accent-row">
-            <span class="setting-lbl">Acento adaptativo</span>
-            <div class="accent-swatches" role="radiogroup" aria-label="Color de acento">
-              <button type="button" class="swatch active" data-accent="cyan" title="Cian TFT" style="--sw:#00e5ff"></button>
-              <button type="button" class="swatch" data-accent="blue" title="Azul iOS" style="--sw:#2997ff"></button>
-              <button type="button" class="swatch" data-accent="amber" title="Ámbar Rally" style="--sw:#ffaa1d"></button>
-              <button type="button" class="swatch" data-accent="green" title="Verde Track" style="--sw:#32e262"></button>
+          <div class="setting-section backup-box">
+            <span class="setting-lbl">Backup JSON</span>
+            <div class="offline-btn-row">
+              <button id="btnExportBackup" class="btn-glass-secondary btn-sm" type="button">Exportar JSON</button>
+              <button id="btnImportBackup" class="btn-glass-secondary btn-sm" type="button">Importar JSON</button>
+              <input id="importBackupInput" type="file" accept=".json,application/json" class="hidden" />
             </div>
           </div>
-        </div>
-
-        <label class="ios-toggle-row">
-          <div class="ios-toggle-copy">
-            <span>Modo "En Marcha" automático</span>
-            <small>Simplifica controles al superar 15 km/h</small>
-          </div>
-          <input id="autoRideToggle" type="checkbox" class="ios-switch" checked />
-        </label>
-
-        <label class="ios-toggle-row">
-          <div class="ios-toggle-copy">
-            <span>Reducir movimiento</span>
-            <small>Menor carga gráfica y transiciones directas</small>
-          </div>
-          <input id="reduceMotionToggle" type="checkbox" class="ios-switch" />
-        </label>
+        </section>
       </div>
 
       <div class="modal-foot">
         <button id="btnCancelSettings" class="btn-glass-secondary" type="button">Cancelar</button>
         <button id="btnSaveSettings" class="btn-primary" type="button">
-          <span class="btn-label">Guardar cambios</span>
+          <span class="btn-label">Guardar</span>
           <span class="btn-spinner" aria-hidden="true"></span>
         </button>
       </div>
@@ -953,6 +903,6 @@
   </div>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script src="./app.js?v=28"></script>
+  <script src="./app.js?v=29"></script>
 </body>
 </html>
