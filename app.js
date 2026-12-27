@@ -1621,7 +1621,7 @@
     resize();
     window.addEventListener('resize', resize);
 
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 26; i++) {
       windParticles.push({ x: Math.random(), y: Math.random(), age: Math.random() * 60, maxAge: 42 + Math.random() * 40 });
     }
 
@@ -1645,24 +1645,35 @@
       const cosR = Math.cos(rad);
       const sinR = Math.sin(rad);
       const stepPx = (state.reducedMotion ? 0.5 : 1.7) * Math.min(5.0, 0.8 + spdKmh * 0.08);
-      const lenPx = Math.min(34, 12 + spdKmh * 0.4);
+      const lenPx = Math.min(46, 18 + spdKmh * 0.5);
       const vx = cosR * stepPx;
       const vy = sinR * stepPx;
 
       const isDay = state.theme === 'day';
       const colorBase =
         spdKmh >= 40
-          ? '255, 69, 58'
+          ? isDay
+            ? '220, 38, 38'
+            : '255, 69, 58'
           : spdKmh >= 20
           ? isDay
-            ? '217, 119, 6'
-            : '255, 159, 10'
+            ? '194, 65, 12'
+            : '251, 191, 36'
           : isDay
-          ? '0, 122, 255'
-          : '0, 212, 255';
+          ? '0, 72, 214'
+          : '56, 189, 248';
+      const casingBase = isDay ? '255, 255, 255' : '0, 0, 0';
+      const casingFactor = isDay ? 0.8 : 0.85;
+      const strokeW = spdKmh >= 30 ? 3.2 : 2.5;
+      const headLen = 5;
+      const headAngle = 0.62;
+      const h1x = Math.cos(rad + Math.PI - headAngle) * headLen;
+      const h1y = Math.sin(rad + Math.PI - headAngle) * headLen;
+      const h2x = Math.cos(rad + Math.PI + headAngle) * headLen;
+      const h2y = Math.sin(rad + Math.PI + headAngle) * headLen;
 
-      ctx.lineWidth = spdKmh >= 35 ? 2.0 : 1.5;
       ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
 
       for (let i = 0; i < windParticles.length; i++) {
         const p = windParticles[i];
@@ -1677,16 +1688,25 @@
         }
 
         const life = Math.sin((p.age / p.maxAge) * Math.PI);
-        const alpha = Math.min(0.68, (0.24 + spdKmh * 0.008) * life);
+        const alpha = Math.min(0.92, (0.50 + spdKmh * 0.01) * life);
         const px = p.x * w;
         const py = p.y * h;
         const tx = px - cosR * lenPx;
         const ty = py - sinR * lenPx;
 
-        ctx.strokeStyle = `rgba(${colorBase}, ${alpha.toFixed(2)})`;
         ctx.beginPath();
         ctx.moveTo(tx, ty);
         ctx.lineTo(px, py);
+        ctx.moveTo(px + h1x, py + h1y);
+        ctx.lineTo(px, py);
+        ctx.lineTo(px + h2x, py + h2y);
+
+        ctx.lineWidth = strokeW + 2.2;
+        ctx.strokeStyle = `rgba(${casingBase}, ${(alpha * casingFactor).toFixed(2)})`;
+        ctx.stroke();
+
+        ctx.lineWidth = strokeW;
+        ctx.strokeStyle = `rgba(${colorBase}, ${alpha.toFixed(2)})`;
         ctx.stroke();
       }
     };
@@ -2279,27 +2299,47 @@
 
       try {
         if (layer.type === 'background') {
-          map.setPaintProperty(id, 'background-color', isDay ? '#eef3f9' : isRed ? '#050000' : '#070b12');
+          map.setPaintProperty(id, 'background-color', isDay ? '#DCE4EE' : isRed ? '#050000' : '#020408');
           continue;
         }
 
-        if (layer.type === 'fill' && low.includes('water')) {
-          map.setPaintProperty(id, 'fill-color', isDay ? '#93c5fd' : isRed ? '#180404' : '#0b1d36');
+        if (layer.type === 'fill') {
+          if (low.includes('water')) {
+            map.setPaintProperty(id, 'fill-color', isDay ? '#3B82F6' : isRed ? '#180404' : '#071D3B');
+            continue;
+          }
+          if (low.includes('park') || low.includes('grass') || low.includes('wood') || low.includes('forest') || low.includes('green')) {
+            map.setPaintProperty(id, 'fill-color', isDay ? '#B7E4C7' : isRed ? '#120303' : '#061E14');
+            continue;
+          }
+          if (low.includes('building')) {
+            map.setPaintProperty(id, 'fill-color', isDay ? '#C2CEDC' : isRed ? '#1E0606' : '#111A2B');
+            if (isDay) {
+              try {
+                map.setPaintProperty(id, 'fill-outline-color', '#94A3B8');
+              } catch (_) {}
+            }
+            continue;
+          }
+        }
+
+        if (layer.type === 'fill-extrusion' && low.includes('building')) {
+          map.setPaintProperty(id, 'fill-extrusion-color', isDay ? '#C2CEDC' : isRed ? '#1E0606' : '#111A2B');
           continue;
         }
 
         if (layer.type === 'line') {
           if (isDay) {
             if (low.includes('casing')) {
-              map.setPaintProperty(id, 'line-color', low.includes('motorway') || low.includes('trunk') || low.includes('primary') ? '#1e293b' : '#475569');
+              map.setPaintProperty(id, 'line-color', low.includes('motorway') || low.includes('trunk') || low.includes('primary') ? '#0F172A' : '#334155');
             } else if (low.includes('motorway')) {
-              map.setPaintProperty(id, 'line-color', '#ea580c');
+              map.setPaintProperty(id, 'line-color', '#EA580C');
             } else if (low.includes('trunk') || low.includes('primary')) {
-              map.setPaintProperty(id, 'line-color', '#f59e0b');
+              map.setPaintProperty(id, 'line-color', '#F59E0B');
             } else if (low.includes('secondary') || low.includes('tertiary') || low.includes('major')) {
-              map.setPaintProperty(id, 'line-color', '#fef08a');
+              map.setPaintProperty(id, 'line-color', '#FDE047');
             } else if (low.includes('minor') || low.includes('street') || low.includes('service')) {
-              map.setPaintProperty(id, 'line-color', '#ffffff');
+              map.setPaintProperty(id, 'line-color', '#FFFFFF');
             }
           } else if (isRed) {
             if (low.includes('casing')) {
@@ -2315,15 +2355,15 @@
             }
           } else {
             if (low.includes('casing')) {
-              map.setPaintProperty(id, 'line-color', '#02050c');
+              map.setPaintProperty(id, 'line-color', '#000000');
             } else if (low.includes('motorway')) {
-              map.setPaintProperty(id, 'line-color', low.includes('subtle') ? '#38bdf8' : '#60a5fa');
+              map.setPaintProperty(id, 'line-color', '#F59E0B');
             } else if (low.includes('major') || low.includes('trunk') || low.includes('primary')) {
-              map.setPaintProperty(id, 'line-color', low.includes('subtle') ? '#94a3b8' : '#cbd5e1');
+              map.setPaintProperty(id, 'line-color', '#E2E8F0');
             } else if (low.includes('secondary') || low.includes('tertiary')) {
-              map.setPaintProperty(id, 'line-color', '#94a3b8');
-            } else if (low.includes('minor') || low.includes('street')) {
-              map.setPaintProperty(id, 'line-color', '#475569');
+              map.setPaintProperty(id, 'line-color', '#94A3B8');
+            } else if (low.includes('minor') || low.includes('street') || low.includes('service')) {
+              map.setPaintProperty(id, 'line-color', '#64748B');
             }
           }
           continue;
@@ -2332,16 +2372,16 @@
         if (layer.type === 'symbol' && layer.layout && layer.layout['text-field']) {
           if (isDay) {
             map.setPaintProperty(id, 'text-color', '#000000');
-            map.setPaintProperty(id, 'text-halo-color', '#ffffff');
-            map.setPaintProperty(id, 'text-halo-width', 2.2);
+            map.setPaintProperty(id, 'text-halo-color', '#FFFFFF');
+            map.setPaintProperty(id, 'text-halo-width', 2.8);
           } else if (isRed) {
             map.setPaintProperty(id, 'text-color', '#fca5a5');
             map.setPaintProperty(id, 'text-halo-color', '#0a0000');
-            map.setPaintProperty(id, 'text-halo-width', 2.0);
+            map.setPaintProperty(id, 'text-halo-width', 2.2);
           } else {
-            map.setPaintProperty(id, 'text-color', '#f1f5f9');
-            map.setPaintProperty(id, 'text-halo-color', '#02050c');
-            map.setPaintProperty(id, 'text-halo-width', 2.0);
+            map.setPaintProperty(id, 'text-color', '#FFFFFF');
+            map.setPaintProperty(id, 'text-halo-color', '#000000');
+            map.setPaintProperty(id, 'text-halo-width', 2.6);
           }
         }
       } catch (_) {}
@@ -2393,8 +2433,8 @@
       const isDay = state.theme === 'day' && !state.mapTypeSatellite;
       const isRed = state.theme === 'rednight' && !state.mapTypeSatellite;
       const casingColor = isDay ? '#FFFFFF' : isRed ? '#1A0000' : '#000000';
-      const casingWidth = isDay ? 13.5 : 13;
-      const lineColor = isDay ? '#0055FF' : isRed ? '#FF3B30' : '#38BDF8';
+      const casingWidth = isRed ? 15 : 15.5;
+      const lineColor = isDay ? '#0044FF' : isRed ? '#FF3B30' : '#00E5FF';
 
       const routeData = state.activeRouteGeoJson || { type: 'FeatureCollection', features: [] };
       if (!map.getSource('route-source')) {
@@ -2409,7 +2449,7 @@
           type: 'line',
           source: 'route-source',
           layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: { 'line-color': casingColor, 'line-width': casingWidth, 'line-opacity': 0.94 }
+          paint: { 'line-color': casingColor, 'line-width': casingWidth, 'line-opacity': 0.96 }
         });
       }
       if (!map.getLayer('route-line')) {
@@ -2418,7 +2458,7 @@
           type: 'line',
           source: 'route-source',
           layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: { 'line-color': lineColor, 'line-width': 7.5, 'line-opacity': 1 }
+          paint: { 'line-color': lineColor, 'line-width': 8.5, 'line-opacity': 1 }
         });
       }
 
