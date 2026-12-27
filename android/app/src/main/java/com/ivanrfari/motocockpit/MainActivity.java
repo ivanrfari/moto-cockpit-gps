@@ -33,6 +33,7 @@ import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -66,6 +67,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class MainActivity extends Activity implements SensorEventListener {
 
     private static final int REQ_LOCATION = 1001;
+    private static final int REQ_FILE_PICK = 1002;
     private static final String APP_ORIGIN = "https://appassets.androidplatform.net";
     private static final String ENTRY_URL = APP_ORIGIN + "/assets/www/index.html";
     private static final long SENSOR_PUSH_INTERVAL_MS = 65L;
@@ -73,7 +75,15 @@ public class MainActivity extends Activity implements SensorEventListener {
     private WebView webView;
     private GeolocationPermissions.Callback pendingGeoCallback;
     private String pendingGeoOrigin;
+    private ValueCallback<Uri[]> filePathCallback;
     private long lastBackPressMs = 0L;
+
+    // Hardware volume button controls (#19)
+    private volatile boolean volumeButtonsEnabled = false;
+    private long volUpDownAt = 0L;
+    private long volDownDownAt = 0L;
+    private boolean volUpLongFired = false;
+    private boolean volDownLongFired = false;
 
     // Native Offline Vector Tile Disk Cache (#1) & Background Prefetcher
     private File tileCacheDir;
@@ -99,10 +109,12 @@ public class MainActivity extends Activity implements SensorEventListener {
     private Sensor accelSensor;
     private Sensor magSensor;
     private Sensor gyroSensor;
+    private Sensor lightSensor;
 
     private boolean hasCompass = false;
     private boolean hasGyro = false;
     private boolean hasAccel = false;
+    private boolean hasLight = false;
     private boolean webPageReady = false;
 
     private final float[] gravity = new float[3];
@@ -116,7 +128,9 @@ public class MainActivity extends Activity implements SensorEventListener {
     private float latestLeanDeg = Float.NaN;
     private float latestLongG = 0f;
     private float latestPeakTotalG = 1f;
+    private float latestLux = Float.NaN;
     private long lastSensorPushMs = 0L;
+    private long lastLightPushMs = 0L;
 
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
     @Override
@@ -241,6 +255,25 @@ public class MainActivity extends Activity implements SensorEventListener {
                 resultMsg.sendToTarget();
                 return true;
             }
+
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams fileChooserParams) {
+                if (filePathCallback != null) {
+                    filePathCallback.onReceiveValue(null);
+                }
+                filePathCallback = callback;
+                try {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+                    intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "text/plain", "*/*"});
+                    startActivityForResult(Intent.createChooser(intent, "Importar backup MotoCockpit"), REQ_FILE_PICK);
+                    return true;
+                } catch (Exception e) {
+                    filePathCallback = null;
+                    return false;
+                }
+            }
         });
 
         if (savedInstanceState != null) {
@@ -259,9 +292,11 @@ public class MainActivity extends Activity implements SensorEventListener {
         gyroSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
         rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
         geoRotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR);
+        lightSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT);
 
         hasAccel = accelSensor != null;
         hasGyro = gyroSensor != null;
+        hasLight = lightSensor != null;
         // True physical/geomagnetic compass check (Moto G05 has no magnetometer/gyro)
         hasCompass = (magSensor != null) || (rotationSensor != null) || (geoRotationSensor != null);
     }
@@ -270,6 +305,9 @@ public class MainActivity extends Activity implements SensorEventListener {
         if (sensorManager == null) return;
         if (hasAccel) {
             sensorManager.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_UI);
+        }
+        if (hasLight) {
+            sensorManager.registerListener(this, lightSensor, SensorManager.SENSOR_DELAY_NORMAL);
         }
         if (hasCompass) {
             if (rotationSensor != null) {
@@ -410,6 +448,23 @@ public class MainActivity extends Activity implements SensorEventListener {
         } else if ((type == Sensor.TYPE_ROTATION_VECTOR || type == Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR) && hasCompass) {
             SensorManager.getRotationMatrixFromVector(rotMatrix, event.values);
             computeTiltCompensatedAzimuth(rotMatrix);
+        } else if (type == Sensor.TYPE_LIGHT && hasLight) {
+            float rawLux = Math.max(0f, event.values[0]);
+            latestLux = Float.isNaN(latestLux) ? rawLux : latestLux + 0.35f * (rawLux - latestLux);
+            long nowLux = System.currentTimeMillis();
+            if (webPageReady && webView != null && (nowLux - lastLightPushMs) >= 1500L) {
+                lastLightPushMs = nowLux;
+                final String luxArg = String.format(Locale.US, "%.1f", latestLux);
+                webView.post(() -> {
+                    if (webView != null) {
+                        webView.evaluateJavascript(
+                                "window.__onNativeLightLux && window.__onNativeLightLux(" + luxArg + ");",
+                                null
+                        );
+                    }
+                });
+            }
+            return;
         }
 
         long now = System.currentTimeMillis();
@@ -531,6 +586,72 @@ public class MainActivity extends Activity implements SensorEventListener {
         if (webView != null) {
             webView.saveState(outState);
         }
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_FILE_PICK && filePathCallback != null) {
+            Uri[] results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            filePathCallback.onReceiveValue(results);
+            filePathCallback = null;
+        }
+    }
+
+    private void emitVolumeKeyAction(final String action) {
+        if (webView == null || !webPageReady) return;
+        webView.post(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript(
+                        "window.__onHardwareVolumeKey && window.__onHardwareVolumeKey('" + action + "');",
+                        null
+                );
+            }
+        });
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (volumeButtonsEnabled) {
+            int code = event.getKeyCode();
+            int action = event.getAction();
+            if (code == KeyEvent.KEYCODE_VOLUME_UP) {
+                if (action == KeyEvent.ACTION_DOWN) {
+                    if (event.getRepeatCount() == 0) {
+                        volUpDownAt = SystemClock.uptimeMillis();
+                        volUpLongFired = false;
+                    } else if (!volUpLongFired && (SystemClock.uptimeMillis() - volUpDownAt) >= 480L) {
+                        volUpLongFired = true;
+                        emitVolumeKeyAction("vol_up_long");
+                    }
+                } else if (action == KeyEvent.ACTION_UP) {
+                    if (!volUpLongFired) {
+                        emitVolumeKeyAction("vol_up_short");
+                    }
+                    volUpLongFired = false;
+                }
+                return true;
+            }
+            if (code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+                if (action == KeyEvent.ACTION_DOWN) {
+                    if (event.getRepeatCount() == 0) {
+                        volDownDownAt = SystemClock.uptimeMillis();
+                        volDownLongFired = false;
+                    } else if (!volDownLongFired && (SystemClock.uptimeMillis() - volDownDownAt) >= 480L) {
+                        volDownLongFired = true;
+                        emitVolumeKeyAction("vol_down_long");
+                    }
+                } else if (action == KeyEvent.ACTION_UP) {
+                    if (!volDownLongFired) {
+                        emitVolumeKeyAction("vol_down_short");
+                    }
+                    volDownLongFired = false;
+                }
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     @SuppressWarnings("deprecation")
@@ -1024,11 +1145,31 @@ public class MainActivity extends Activity implements SensorEventListener {
         public String getSensorCaps() {
             return String.format(
                     Locale.US,
-                    "{\"native\":true,\"hasCompass\":%b,\"hasGyro\":%b,\"hasAccel\":%b,\"hasTts\":true,\"hasMedia\":true,\"hasOfflineCache\":true,\"hasThermal\":true,\"hasBrightness\":true,\"hasBgService\":true,\"hasAutoVol\":true}",
+                    "{\"native\":true,\"hasCompass\":%b,\"hasGyro\":%b,\"hasAccel\":%b,\"hasLight\":%b,\"hasTts\":true,\"hasMedia\":true,\"hasOfflineCache\":true,\"hasThermal\":true,\"hasBrightness\":true,\"hasBgService\":true,\"hasAutoVol\":true,\"hasVolKeys\":true}",
                     hasCompass,
                     hasGyro,
-                    hasAccel
+                    hasAccel,
+                    hasLight
             );
+        }
+
+        @JavascriptInterface
+        public void setVolumeButtonsMode(final boolean enabled) {
+            volumeButtonsEnabled = enabled;
+        }
+
+        @JavascriptInterface
+        public void exportBackupJson(final String filename, final String jsonContent) {
+            runOnUiThread(() -> {
+                try {
+                    Intent sendIntent = new Intent(Intent.ACTION_SEND);
+                    sendIntent.setType("application/json");
+                    sendIntent.putExtra(Intent.EXTRA_SUBJECT, filename);
+                    sendIntent.putExtra(Intent.EXTRA_TEXT, jsonContent);
+                    startActivity(Intent.createChooser(sendIntent, "Guardar backup MotoCockpit"));
+                } catch (Exception ignored) {
+                }
+            });
         }
 
         @JavascriptInterface
