@@ -38,20 +38,20 @@ jobs:
         run: gradle assembleRelease
 
       - name: Prepare named APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk MotoCockpit-Pro-TFT-v27.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk MotoCockpit-Pro-TFT-v28.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MotoCockpit-Pro-TFT-v27-APK
-          path: MotoCockpit-Pro-TFT-v27.apk
+          name: MotoCockpit-Pro-TFT-v28-APK
+          path: MotoCockpit-Pro-TFT-v28.apk
 
-      - name: Attach APK to GitHub Release v27.0
+      - name: Attach APK to GitHub Release v28.0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v27.0 >/dev/null 2>&1; then
-            gh release upload v27.0 MotoCockpit-Pro-TFT-v27.apk --clobber
+          if gh release view v28.0 >/dev/null 2>&1; then
+            gh release upload v28.0 MotoCockpit-Pro-TFT-v28.apk --clobber
           else
-            gh release create v27.0 MotoCockpit-Pro-TFT-v27.apk --title "MotoCockpit Pro TFT v27.0 Beeline II Day/Night & Precision Nav Engine (Android APK)" --generate-notes
+            gh release create v28.0 MotoCockpit-Pro-TFT-v28.apk --title "MotoCockpit Pro TFT v28.0 Direct Sunlight Ultra-Contrast Day Mode (Android APK)" --generate-notes
           fi

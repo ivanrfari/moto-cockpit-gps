@@ -43,16 +43,16 @@ Derived from `@Jackmudr`'s official design-spec methodology without mixing confl
 | `--radius-pill` | `999px` | Idle status pill, speed-limit sign, zoom stack, toggles |
 
 ### Tonal Surface System (Zero Neon/Stripe Noise)
-| Token | Night (OLED) | Day (Sunlight IPS) | Red-Night (Aviation) |
+| Token | Night (OLED) | Day (Sunlight IPS · v28) | Red-Night (Aviation) |
 | :--- | :--- | :--- | :--- |
-| `--bg` | `#000000` | `#DCE3EC` | `#000000` |
+| `--bg` | `#000000` | `#B6C3D4` | `#000000` |
 | `--surface-1` | `#0E1218` | `#FFFFFF` | `#100404` |
-| `--surface-2` | `#171D26` | `#F1F5F9` | `#1C0707` |
-| `--surface-3` | `#212936` | `#E2E8F0` | `#290B0B` |
-| `--hairline` | `rgba(255,255,255,0.10)` | `rgba(9,13,22,0.16)` | `rgba(255,69,58,0.22)` |
-| `--hairline-strong` | `rgba(255,255,255,0.20)` | `rgba(9,13,22,0.28)` | `rgba(255,69,58,0.38)` |
-| `--text` | `#FFFFFF` | `#090D16` | `#FFD1CC` |
-| `--muted` | `#94A3B8` | `#475569` | `#D4726A` |
+| `--surface-2` | `#171D26` | `#E2E8F0` | `#1C0707` |
+| `--surface-3` | `#212936` | `#CBD5E1` | `#290B0B` |
+| `--hairline` | `rgba(255,255,255,0.10)` | `rgba(0,0,0,0.52)` | `rgba(255,69,58,0.22)` |
+| `--hairline-strong` | `rgba(255,255,255,0.20)` | `#000000` | `rgba(255,69,58,0.38)` |
+| `--text` | `#FFFFFF` | `#000000` | `#FFD1CC` |
+| `--muted` | `#94A3B8` | `#1E293B` | `#D4726A` |
 
 **Forbidden Patterns:**
 - No diagonal carbon-fiber stripe backgrounds on cards.
@@ -95,7 +95,7 @@ All numeric telemetry enforces `font-variant-numeric: tabular-nums`.
    - **Zero Top Banner Collision:** Feedback toast (`#sideFeedbackPill`) slides up centered at the **bottom** of the map pane (`bottom: 92px`, `132px` with `#routeFooter`), never over `#dynamicIsland`.
 4. **High-Contrast Map & Route (`v26.0`):**
    - **Night (OLED):** `#020408` land, `#071D3B` water, `#061E14` parks, `#111A2B` buildings, `#000000` casings, `#F59E0B` amber highways (prevents clash with route), `#E2E8F0` major roads, `#64748B` minor roads, `#FFFFFF` text (`2.6` black halo). Route `#00E5FF` (`8.5px`) over `#000000` casing (`15.5px`).
-   - **Day (Sunlight IPS):** `#DCE4EE` land, `#3B82F6` water, `#B7E4C7` parks, `#C2CEDC` buildings (`#94A3B8` outline), `#0F172A`/`#334155` casings, `#EA580C`/`#F59E0B`/`#FDE047`/`#FFFFFF` roads, `#000000` text (`2.8` white halo). Route `#0044FF` (`8.5px`) over `#FFFFFF` casing (`15.5px`).
+   - **Day (Sunlight IPS · v28.0):** `#E8EEF5` land, `#DFE7F0` landuse, `#1D4ED8` water, `#86EFAC` parks, `#CBD5E1`/`#B8C7D9` buildings (`0.62` 3D opacity), `#000000`/`#0F172A` casings, `#DC2626`/`#EA580C`/`#F59E0B`/`#FFFFFF` roads, `#000000` text (`3.2` white halo). **3-layer route sandwich:** `#0033FF` (`9.5px`) over `#FFFFFF` (`15px`) over `#000000` outer casing (`19px`).
    - **Red-Night:** `#FF3B30` route line (`8.5px`) over `#1A0000` casing (`15px`).
 5. **High-Contrast Wind HUD & Streamlines (`v26.0`):**
    - Opaque `#mapWeatherHud` card (`#080C12` Night / `#FFFFFF` Day / `#100404` Red-Night with `2px` border), `54×54` radar, `7.5` SVG vector stroke, enlarged arrowhead, and solid high-contrast badges (`.crosswind` `#F59E0B`/`#090D16`, `.headwind` `#DC2626`/`#FFFFFF`, `.tailwind` `#16A34A`/`#FFFFFF`).

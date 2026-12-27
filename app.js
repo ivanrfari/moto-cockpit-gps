@@ -1696,19 +1696,22 @@
       const colorBase =
         spdKmh >= 40
           ? isDay
-            ? '220, 38, 38'
+            ? '185, 28, 28'
             : '255, 69, 58'
           : spdKmh >= 20
           ? isDay
-            ? '194, 65, 12'
+            ? '180, 83, 9'
             : '251, 191, 36'
           : isDay
-          ? '0, 72, 214'
+          ? '0, 51, 204'
           : '56, 189, 248';
       const casingBase = isDay ? '255, 255, 255' : '0, 0, 0';
-      const casingFactor = isDay ? 0.8 : 0.85;
-      const strokeW = spdKmh >= 30 ? 3.2 : 2.5;
-      const headLen = 5;
+      const casingFactor = isDay ? 0.96 : 0.85;
+      const strokeW = isDay ? (spdKmh >= 30 ? 3.6 : 2.9) : (spdKmh >= 30 ? 3.2 : 2.5);
+      const casingPad = isDay ? 2.8 : 2.2;
+      const baseAlpha = isDay ? 0.62 : 0.50;
+      const maxAlpha = isDay ? 0.98 : 0.92;
+      const headLen = isDay ? 6 : 5;
       const headAngle = 0.62;
       const h1x = Math.cos(rad + Math.PI - headAngle) * headLen;
       const h1y = Math.sin(rad + Math.PI - headAngle) * headLen;
@@ -1731,7 +1734,7 @@
         }
 
         const life = Math.sin((p.age / p.maxAge) * Math.PI);
-        const alpha = Math.min(0.92, (0.50 + spdKmh * 0.01) * life);
+        const alpha = Math.min(maxAlpha, (baseAlpha + spdKmh * 0.01) * life);
         const px = p.x * w;
         const py = p.y * h;
         const tx = px - cosR * lenPx;
@@ -1744,7 +1747,7 @@
         ctx.lineTo(px, py);
         ctx.lineTo(px + h2x, py + h2y);
 
-        ctx.lineWidth = strokeW + 2.2;
+        ctx.lineWidth = strokeW + casingPad;
         ctx.strokeStyle = `rgba(${casingBase}, ${(alpha * casingFactor).toFixed(2)})`;
         ctx.stroke();
 
@@ -2343,28 +2346,32 @@
     for (const layer of style.layers) {
       const id = String(layer.id || '');
       const low = id.toLowerCase();
-      if (id === 'route-casing' || id === 'route-line' || id === 'route-alt-line' || id === 'route-traveled-line' || id === 'offroute-guide-line' || id.startsWith('radars-')) continue;
+      if (id === 'route-outer-casing' || id === 'route-casing' || id === 'route-line' || id === 'route-alt-line' || id === 'route-traveled-line' || id === 'offroute-guide-line' || id.startsWith('radars-')) continue;
 
       try {
         if (layer.type === 'background') {
-          map.setPaintProperty(id, 'background-color', isDay ? '#DCE4EE' : isRed ? '#050000' : '#020408');
+          map.setPaintProperty(id, 'background-color', isDay ? '#E8EEF5' : isRed ? '#050000' : '#020408');
           continue;
         }
 
         if (layer.type === 'fill') {
           if (low.includes('water')) {
-            map.setPaintProperty(id, 'fill-color', isDay ? '#3B82F6' : isRed ? '#180404' : '#071D3B');
+            map.setPaintProperty(id, 'fill-color', isDay ? '#1D4ED8' : isRed ? '#180404' : '#071D3B');
             continue;
           }
-          if (low.includes('park') || low.includes('grass') || low.includes('wood') || low.includes('forest') || low.includes('green')) {
-            map.setPaintProperty(id, 'fill-color', isDay ? '#B7E4C7' : isRed ? '#120303' : '#061E14');
+          if (low.includes('park') || low.includes('grass') || low.includes('wood') || low.includes('forest') || low.includes('green') || low.includes('cemetery') || low.includes('meadow')) {
+            map.setPaintProperty(id, 'fill-color', isDay ? '#86EFAC' : isRed ? '#120303' : '#061E14');
+            continue;
+          }
+          if (isDay && (low.includes('landcover') || low.includes('landuse') || low.includes('residential') || low.includes('commercial') || low.includes('industrial') || low.includes('pedestrian') || low.includes('sand') || low.includes('farmland') || low.includes('aeroway'))) {
+            map.setPaintProperty(id, 'fill-color', '#DFE7F0');
             continue;
           }
           if (low.includes('building')) {
-            map.setPaintProperty(id, 'fill-color', isDay ? '#C2CEDC' : isRed ? '#1E0606' : '#111A2B');
+            map.setPaintProperty(id, 'fill-color', isDay ? '#CBD5E1' : isRed ? '#1E0606' : '#111A2B');
             if (isDay) {
               try {
-                map.setPaintProperty(id, 'fill-outline-color', '#94A3B8');
+                map.setPaintProperty(id, 'fill-outline-color', '#64748B');
               } catch (_) {}
             }
             continue;
@@ -2372,20 +2379,30 @@
         }
 
         if (layer.type === 'fill-extrusion' && low.includes('building')) {
-          map.setPaintProperty(id, 'fill-extrusion-color', isDay ? '#C2CEDC' : isRed ? '#1E0606' : '#111A2B');
+          map.setPaintProperty(id, 'fill-extrusion-color', isDay ? '#B8C7D9' : isRed ? '#1E0606' : '#111A2B');
+          if (isDay) {
+            try {
+              map.setPaintProperty(id, 'fill-extrusion-opacity', 0.62);
+            } catch (_) {}
+          }
           continue;
         }
 
         if (layer.type === 'line') {
           if (isDay) {
             if (low.includes('casing')) {
-              map.setPaintProperty(id, 'line-color', low.includes('motorway') || low.includes('trunk') || low.includes('primary') ? '#0F172A' : '#334155');
+              map.setPaintProperty(id, 'line-color', low.includes('motorway') || low.includes('trunk') || low.includes('primary') ? '#000000' : '#0F172A');
+              try {
+                map.setPaintProperty(id, 'line-opacity', 1);
+              } catch (_) {}
+            } else if (low.includes('rail')) {
+              map.setPaintProperty(id, 'line-color', '#1E293B');
             } else if (low.includes('motorway')) {
-              map.setPaintProperty(id, 'line-color', '#EA580C');
+              map.setPaintProperty(id, 'line-color', '#DC2626');
             } else if (low.includes('trunk') || low.includes('primary')) {
-              map.setPaintProperty(id, 'line-color', '#F59E0B');
+              map.setPaintProperty(id, 'line-color', '#EA580C');
             } else if (low.includes('secondary') || low.includes('tertiary') || low.includes('major')) {
-              map.setPaintProperty(id, 'line-color', '#FDE047');
+              map.setPaintProperty(id, 'line-color', '#F59E0B');
             } else if (low.includes('minor') || low.includes('street') || low.includes('service')) {
               map.setPaintProperty(id, 'line-color', '#FFFFFF');
             }
@@ -2421,7 +2438,10 @@
           if (isDay) {
             map.setPaintProperty(id, 'text-color', '#000000');
             map.setPaintProperty(id, 'text-halo-color', '#FFFFFF');
-            map.setPaintProperty(id, 'text-halo-width', 2.8);
+            map.setPaintProperty(id, 'text-halo-width', 3.2);
+            try {
+              map.setPaintProperty(id, 'text-opacity', 1);
+            } catch (_) {}
           } else if (isRed) {
             map.setPaintProperty(id, 'text-color', '#fca5a5');
             map.setPaintProperty(id, 'text-halo-color', '#0a0000');
@@ -2469,9 +2489,9 @@
           source: 'route-alt-source',
           layout: { 'line-join': 'round', 'line-cap': 'round' },
           paint: {
-            'line-color': state.theme === 'day' ? '#64748b' : state.theme === 'rednight' ? '#7f1d1d' : '#94a3b8',
-            'line-width': 5.2,
-            'line-opacity': 0.58,
+            'line-color': state.theme === 'day' ? '#1E293B' : state.theme === 'rednight' ? '#7f1d1d' : '#94a3b8',
+            'line-width': state.theme === 'day' ? 5.5 : 5.2,
+            'line-opacity': state.theme === 'day' ? 0.78 : 0.58,
             'line-dasharray': [2, 1.4]
           }
         });
@@ -2491,19 +2511,20 @@
           source: 'route-traveled-source',
           layout: { 'line-join': 'round', 'line-cap': 'round' },
           paint: {
-            'line-color': state.theme === 'day' ? '#94A3B8' : state.theme === 'rednight' ? '#450A0A' : '#334155',
-            'line-width': 6,
-            'line-opacity': 0.55
+            'line-color': state.theme === 'day' ? '#475569' : state.theme === 'rednight' ? '#450A0A' : '#334155',
+            'line-width': state.theme === 'day' ? 6.5 : 6,
+            'line-opacity': state.theme === 'day' ? 0.72 : 0.55
           }
         });
       }
 
-      // 1. Active Route GeoJSON source + theme-tuned high-contrast dual-stroke layers
+      // 1. Active Route GeoJSON source + 3-layer Sunlight Sandwich (Black -> White -> Electric Blue in Day)
       const isDay = state.theme === 'day' && !state.mapTypeSatellite;
       const isRed = state.theme === 'rednight' && !state.mapTypeSatellite;
       const casingColor = isDay ? '#FFFFFF' : isRed ? '#1A0000' : '#000000';
-      const casingWidth = isRed ? 15 : 15.5;
-      const lineColor = isDay ? '#0044FF' : isRed ? '#FF3B30' : '#00E5FF';
+      const casingWidth = isDay ? 15 : isRed ? 15 : 15.5;
+      const lineColor = isDay ? '#0033FF' : isRed ? '#FF3B30' : '#00E5FF';
+      const lineWidth = isDay ? 9.5 : 8.5;
 
       const routeData = state.activeRouteGeoJson || { type: 'FeatureCollection', features: [] };
       if (!map.getSource('route-source')) {
@@ -2512,13 +2533,26 @@
         map.getSource('route-source').setData(routeData);
       }
 
+      if (!map.getLayer('route-outer-casing')) {
+        map.addLayer({
+          id: 'route-outer-casing',
+          type: 'line',
+          source: 'route-source',
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: {
+            'line-color': '#000000',
+            'line-width': 19,
+            'line-opacity': isDay ? 0.95 : 0
+          }
+        });
+      }
       if (!map.getLayer('route-casing')) {
         map.addLayer({
           id: 'route-casing',
           type: 'line',
           source: 'route-source',
           layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: { 'line-color': casingColor, 'line-width': casingWidth, 'line-opacity': 0.96 }
+          paint: { 'line-color': casingColor, 'line-width': casingWidth, 'line-opacity': isDay ? 1 : 0.96 }
         });
       }
       if (!map.getLayer('route-line')) {
@@ -2527,7 +2561,7 @@
           type: 'line',
           source: 'route-source',
           layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: { 'line-color': lineColor, 'line-width': 8.5, 'line-opacity': 1 }
+          paint: { 'line-color': lineColor, 'line-width': lineWidth, 'line-opacity': 1 }
         });
       }
 
@@ -2545,8 +2579,8 @@
           source: 'offroute-guide-source',
           layout: { 'line-join': 'round', 'line-cap': 'round' },
           paint: {
-            'line-color': '#F59E0B',
-            'line-width': 4.5,
+            'line-color': isDay ? '#B45309' : '#F59E0B',
+            'line-width': isDay ? 5.5 : 4.5,
             'line-dasharray': [2, 1.8],
             'line-opacity': 0.95
           }
@@ -3361,16 +3395,16 @@
     const cy = H / 2;
     ctx.clearRect(0, 0, W, H);
 
-    // B1: Theme-aware high-contrast palette
+    // B1: Theme-aware high-contrast palette (v28 Direct Sunlight Day boost)
     const isDay = state.theme === 'day';
     const isRed = state.theme === 'rednight';
-    const ribbonMain = isDay ? '#0044FF' : isRed ? '#FF453A' : '#FFFFFF';
-    const ribbonShoulder = isDay ? 'rgba(9, 13, 22, 0.16)' : isRed ? 'rgba(255, 69, 58, 0.22)' : 'rgba(255, 255, 255, 0.2)';
-    const stubColor = isDay ? 'rgba(9, 13, 22, 0.28)' : isRed ? 'rgba(255, 110, 100, 0.34)' : 'rgba(255, 255, 255, 0.28)';
-    const riderFill = isDay ? '#090D16' : isRed ? '#FF6961' : '#00E5FF';
+    const ribbonMain = isDay ? '#0033FF' : isRed ? '#FF453A' : '#FFFFFF';
+    const ribbonShoulder = isDay ? 'rgba(0, 0, 0, 0.24)' : isRed ? 'rgba(255, 69, 58, 0.22)' : 'rgba(255, 255, 255, 0.2)';
+    const stubColor = isDay ? 'rgba(0, 0, 0, 0.38)' : isRed ? 'rgba(255, 110, 100, 0.34)' : 'rgba(255, 255, 255, 0.28)';
+    const riderFill = isDay ? '#000000' : isRed ? '#FF6961' : '#00E5FF';
     const riderStroke = isDay ? '#FFFFFF' : '#000000';
-    const compassFill = isDay ? '#090D16' : isRed ? '#FFD1CC' : '#FFFFFF';
-    const compassStroke = isDay ? '#EA580C' : '#FF5A1F';
+    const compassFill = isDay ? '#000000' : isRed ? '#FFD1CC' : '#FFFFFF';
+    const compassStroke = isDay ? '#C2410C' : '#FF5A1F';
 
     // Sub-mode 1: Compass Arrow (with or without destination, B8)
     if (!ar || state.beelineSubmode === 'compass' || !ar.pathLngLat || ar.pathLngLat.length < 2) {
@@ -3472,7 +3506,7 @@
       ctx.moveTo(pts[0][0], pts[0][1]);
       for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
       ctx.strokeStyle = ribbonMain;
-      ctx.lineWidth = 8.5;
+      ctx.lineWidth = isDay ? 9.5 : 8.5;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.stroke();
