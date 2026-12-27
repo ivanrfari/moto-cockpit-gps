@@ -68,34 +68,38 @@ All numeric telemetry enforces `font-variant-numeric: tabular-nums`.
 
 | Role | Font | Idle Size | Riding Size (`>15 km/h`) | Weight |
 | :--- | :--- | :--- | :--- | :--- |
-| Hero Speed (`#speedValue`) | Chakra Petch | `4.5rem` (`72px`) | `5.5rem` (`88px`) | `700` |
-| Nav Turn Distance (`.nav-step-dist`) | Chakra Petch | `1.65rem` (`26px`) | `1.85rem` (`30px`) | `700` |
-| Road-Sign Limit (`.sf-val`) | Chakra Petch | `1.12rem` (`18px`) | `1.12rem` (`18px`) | `700` |
-| Secondary Telemetry (Lean / Alt) | Chakra Petch | `1.45rem` (`23px`) | `1.7rem` (`27px`) | `700` |
-| Nav Instruction (`.nav-instruction`) | Inter | `0.95rem` (`15px`) | `1rem` (`16px`) | `700` |
-| Micro Labels (`.micro-lbl`) | Inter | `0.69rem` (`11px`) | `0.69rem` (`11px`) | `600` uppercase |
+| Hero Speed (`#speedValue`) | Chakra Petch | `4.65rem` (`74px`) | `5.75rem` (`92px`) | `700` |
+| Nav Turn Distance (`.nav-step-dist`) | Chakra Petch | `1.8rem` (`28.8px`) | `2.05rem` (`33px`) | `700` |
+| Road-Sign Limit (`.sf-val`) | Chakra Petch | `1.32rem` (`21px`) | `1.32rem` (`21px`) | `700` |
+| Secondary Telemetry (Lean / Alt) | Chakra Petch | `1.72rem` (`27.5px`) | `2.0rem` (`32px`) | `700` |
+| Trip Value (`.trip-val`) | Chakra Petch | `1.22rem` (`19.5px`) | `1.5rem` (`24px`) | `700` |
+| Nav Instruction (`.nav-instruction`) | Inter | `1.04rem` (`16.6px`) | `1.15rem` (`18.4px`) | `700` |
+| Micro Labels (`.micro-lbl`) | Inter | `0.74rem` (`11.8px`) | `0.74rem` (`11.8px`) | `600` uppercase |
 
 ---
 
 ## 4. Glanceability & Progressive Disclosure Rules
 
 1. **Max 3 Primary Anchors While Riding (`body.riding-mode`):**
-   - Giant Speed (`88px`) + circular physical-style **Road-Sign Speed Limit** (`52×52px`) + 24-LED horizontal bar.
+   - Giant Speed (`92px`) + circular physical-style **Road-Sign Speed Limit** (`56×56px`, `4px` border) + 24-LED horizontal bar.
    - Solid automotive-fill **Navigation Turn Banner** (`#14532D` Night / `#15803D` Day, bold `#B45309` Amber `< 150m`) over an unobstructed map.
    - Autonomy (`Fuel`) + `Lean / Altitude` + single-line `TRIP A`.
 2. **Riding Mode (`> 15 km/h`) Auto-Simplification:**
    - Hides `.action-dock`, `.trip-secondary` (`Trip B` and `ODO`), `.speed-mini-stats` secondary counters (`MÁX`/`PROM`), `#btnMapTools`, and `#mapToolsPopover`.
-   - Expands hero speed to `88px` and turn distance to `30px`.
+   - Expands hero speed to `92px`, turn distance to `33px`, secondary telemetry to `32px`, and Trip A to `24px`.
    - Specificity MUST beat base `.voge-sport-cluster` rules (`body.riding-mode .voge-sport-cluster .speed-num`).
 3. **Map Chrome Discipline:**
    - Right edge shows only **3 primary FAB controls**: Zoom stack (`+ / −`), Recenter, and Map Tools (`#btnMapTools`).
    - Secondary map tools (`R↑`, `Wind`, `Radars`, `Dim`, `Sat`) live inside `#mapToolsPopover`.
    - **Zero Stacked Bottom Cards:** When `#routeFooter` is open, `#mapWeatherHud` cleanly hides (`.shifted-up`).
-   - **Zero Top Banner Collision:** Feedback toast (`#sideFeedbackPill`) slides up centered at the **bottom** of the map pane, never over `#dynamicIsland`.
-4. **High-Contrast Map Route:**
-   - Night: `#38BDF8` route line (`7.5px`) over `#000000` casing (`13px`), crisp `#070B12` background and `#CBD5E1`/`#94A3B8` primary roads.
-   - Day: `#0055FF` route line (`7.5px`) over `#FFFFFF` casing (`13.5px`).
-   - Red-Night: `#FF3B30` route line over `#1A0000` casing.
+   - **Zero Top Banner Collision:** Feedback toast (`#sideFeedbackPill`) slides up centered at the **bottom** of the map pane (`bottom: 92px`, `132px` with `#routeFooter`), never over `#dynamicIsland`.
+4. **High-Contrast Map & Route (`v26.0`):**
+   - **Night (OLED):** `#020408` land, `#071D3B` water, `#061E14` parks, `#111A2B` buildings, `#000000` casings, `#F59E0B` amber highways (prevents clash with route), `#E2E8F0` major roads, `#64748B` minor roads, `#FFFFFF` text (`2.6` black halo). Route `#00E5FF` (`8.5px`) over `#000000` casing (`15.5px`).
+   - **Day (Sunlight IPS):** `#DCE4EE` land, `#3B82F6` water, `#B7E4C7` parks, `#C2CEDC` buildings (`#94A3B8` outline), `#0F172A`/`#334155` casings, `#EA580C`/`#F59E0B`/`#FDE047`/`#FFFFFF` roads, `#000000` text (`2.8` white halo). Route `#0044FF` (`8.5px`) over `#FFFFFF` casing (`15.5px`).
+   - **Red-Night:** `#FF3B30` route line (`8.5px`) over `#1A0000` casing (`15px`).
+5. **High-Contrast Wind HUD & Streamlines (`v26.0`):**
+   - Opaque `#mapWeatherHud` card (`#080C12` Night / `#FFFFFF` Day / `#100404` Red-Night with `2px` border), `54×54` radar, `7.5` SVG vector stroke, enlarged arrowhead, and solid high-contrast badges (`.crosswind` `#F59E0B`/`#090D16`, `.headwind` `#DC2626`/`#FFFFFF`, `.tailwind` `#16A34A`/`#FFFFFF`).
+   - Canvas streamlines: `26` bold particles (`2.5–3.2px`), dark/light halo casing, and `5px` chevron arrowhead tips.
 
 ---
 

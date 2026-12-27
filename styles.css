@@ -4339,7 +4339,7 @@ body.theme-rednight {
 }
 
 .cluster-zone {
-  grid-template-rows: 1.8fr 0.92fr auto auto;
+  grid-template-rows: 1.9fr 0.96fr auto auto;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-2) var(--space-2) 0;
 }
@@ -4352,7 +4352,7 @@ body.theme-rednight .voge-sport-cluster {
   background: var(--surface-1) !important;
   border: 1px solid var(--hairline);
   border-radius: var(--radius-lg);
-  padding: var(--space-2) var(--space-3);
+  padding: 5px var(--space-3);
   box-shadow: none;
 }
 
@@ -4363,13 +4363,13 @@ body.theme-day .voge-sport-cluster {
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
 }
 
-/* ---- HERO SPEEDOMETER: GIANT 72px IDLE / 88px RIDING ---- */
+/* ---- HERO SPEEDOMETER: GIANT 74px IDLE / 92px RIDING ---- */
 .card-speed-hero.voge-sport-cluster {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 2px;
-  padding: 6px var(--space-3);
+  padding: 5px var(--space-3);
 }
 
 .voge-shift-bar {
@@ -4382,6 +4382,17 @@ body.theme-day .voge-sport-cluster {
 .card-speed-hero .card-head {
   min-height: 22px;
   gap: var(--space-1);
+}
+
+.speed-mini-stats {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.speed-mini-stats b {
+  font-size: 0.9rem;
+  color: var(--text);
 }
 
 .mini-layout-btn {
@@ -4397,16 +4408,26 @@ body.theme-day .voge-sport-cluster {
   font-style: normal;
   letter-spacing: 0.06em;
   border-radius: 6px;
-  padding: 2px 6px;
-  font-size: 0.625rem;
+  padding: 2px 7px;
+  font-size: 0.68rem;
 }
 
 .heading-pill {
-  padding: 2px var(--space-2);
+  padding: 2px 8px;
   border: 1px solid var(--hairline);
   background: var(--surface-2);
   border-radius: var(--radius-pill);
-  font-size: 0.72rem;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.heading-pill .muted {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.src-tag {
+  font-size: 0.64rem;
 }
 
 /* Replace cramped 88px SVG arc with spacious flex row + full-width 24-LED bar */
@@ -4437,10 +4458,11 @@ body.theme-day .voge-sport-cluster {
 }
 
 .voge-sport-cluster .speed-num {
-  font-size: 4.25rem; /* 68px idle — leaves breathing room for ALTURA SNM */
+  font-size: 4.65rem; /* 74px idle */
   font-style: normal;
   font-weight: 700;
   line-height: 0.86;
+  margin-bottom: 1px;
   letter-spacing: -0.03em;
   transform: none;
   text-shadow: none;
@@ -4453,16 +4475,16 @@ body.theme-rednight .voge-sport-cluster .speed-num {
 }
 
 .voge-sport-cluster .speed-unit {
-  font-size: 0.625rem;
+  font-size: 0.68rem;
   font-style: normal;
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   background: transparent;
   border: none;
   padding: 0;
   margin-top: 2px;
-  color: var(--muted);
+  color: var(--text-secondary);
 }
 
 /* Physical Circular Road-Sign Speed Limit Chip */
@@ -4473,32 +4495,33 @@ body.theme-rednight .voge-sport-cluster .speed-num {
   margin: 0;
 }
 
-.voge-sport-cluster .speed-flank-chip.left {
-  width: 52px;
-  height: 52px;
-  min-width: 52px;
+.voge-sport-cluster .speed-flank-chip.left,
+body.theme-day .voge-sport-cluster .speed-flank-chip.left {
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
   padding: 0;
   border-radius: var(--radius-pill);
-  border: 3.5px solid #EF4444;
-  border-left: 3.5px solid #EF4444;
+  border: 4px solid #DC2626;
+  border-left: 4px solid #DC2626;
   background: #FFFFFF;
   color: #090D16;
   box-shadow: none;
 }
 
 .voge-sport-cluster .speed-flank-chip.left .sf-lbl {
-  font-size: 0.5rem;
-  font-weight: 700;
+  font-size: 0.56rem;
+  font-weight: 800;
   letter-spacing: 0.05em;
-  color: #64748B;
+  color: #334155;
   line-height: 1;
 }
 
 .voge-sport-cluster .speed-flank-chip.left .sf-val {
-  font-size: 1.125rem; /* 18px bold road sign */
+  font-size: 1.32rem; /* 21px extra-bold road sign */
   font-weight: 700;
   color: #090D16;
-  line-height: 1.05;
+  line-height: 1.02;
   margin-top: 1px;
 }
 
@@ -4526,10 +4549,10 @@ body.theme-rednight .voge-sport-cluster .speed-flank-chip.left .sf-val { color: 
 
 /* Clean Right Context Metric Tile (ETA / TÉRM) */
 .voge-sport-cluster .speed-flank-chip.right {
-  width: 54px;
-  min-width: 54px;
-  height: 52px;
-  padding: var(--space-1);
+  width: 64px;
+  min-width: 64px;
+  height: 56px;
+  padding: 4px;
   border-radius: var(--radius-md);
   border: 1px solid var(--hairline);
   border-right: 1px solid var(--hairline);
@@ -4538,20 +4561,20 @@ body.theme-rednight .voge-sport-cluster .speed-flank-chip.left .sf-val { color: 
 }
 
 .voge-sport-cluster .speed-flank-chip.right .sf-lbl {
-  font-size: 0.5625rem;
-  font-weight: 700;
-  color: var(--muted);
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: var(--text-secondary);
 }
 
 .voge-sport-cluster .speed-flank-chip.right .sf-val {
-  font-size: 0.96rem;
+  font-size: 1.16rem; /* 18.5px bold */
   font-weight: 700;
   color: var(--text);
 }
 
 .voge-sport-cluster .speed-flank-chip.right.chip-eta {
-  background: rgba(34, 197, 94, 0.16);
-  border-color: rgba(34, 197, 94, 0.45);
+  background: rgba(34, 197, 94, 0.18);
+  border-color: rgba(34, 197, 94, 0.55);
 }
 .voge-sport-cluster .speed-flank-chip.right.chip-eta .sf-val {
   color: var(--ok);
@@ -4607,44 +4630,65 @@ body.theme-day[data-skin="retro"] .voge-sport-cluster .speed-num { color: #6B420
 body.theme-rednight #sportSpeedBar .sled.lit { background: #EF4444; }
 body.theme-rednight #sportSpeedBar .sled.zone-red.lit { background: #FF2A3C; }
 
-/* Fuel Range Bar (clean spacing, high contrast) */
+/* Fuel Range Bar (clean spacing, high contrast, larger readable text) */
 .fuel-bar-wrap {
   padding: 2px 0 0;
   margin: 0;
-  gap: 3px;
+  gap: 2px;
 }
 .fuel-bar-wrap:hover { background: transparent; }
+.fuel-head {
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+.load-profile-chip {
+  font-size: 0.68rem;
+  padding: 1px 7px;
+}
 .fuel-track {
-  height: 7px;
+  height: 8px;
   border: none;
   background: var(--surface-3);
 }
 .fuel-val {
-  font-size: 0.84rem;
+  font-size: 1.02rem; /* 16.3px bold */
 }
 
-/* ---- MIDDLE PAIR (LEAN + ALTITUDE) — Generous vertical room, ZERO clipping ---- */
+/* ---- MIDDLE PAIR (LEAN + ALTITUDE) — Enlarged crisp digits, ZERO clipping ---- */
 .mid-pair {
   gap: var(--space-2);
 }
 .card-lean,
 .card-alt {
-  padding: 6px var(--space-3);
+  padding: 5px var(--space-3);
   justify-content: space-between;
-  gap: 2px;
+  gap: 1px;
 }
 .micro-lbl {
-  font-size: 0.625rem;
-  letter-spacing: 0.06em;
-  color: var(--muted);
+  font-size: 0.74rem; /* 11.8px bold */
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+}
+.cal-tag,
+.grade-badge {
+  font-size: 0.76rem; /* 12.2px bold */
+  font-weight: 700;
+  padding: 1px 7px;
 }
 .lean-readout,
 .alt-readout {
-  font-size: 1.32rem;
-  line-height: 1.05;
+  font-size: 1.72rem; /* 27.5px bold */
+  line-height: 1.0;
+}
+.alt-readout small {
+  font-size: 0.92rem;
+  color: var(--text-secondary);
 }
 .alt-sub {
-  font-size: 0.62rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-secondary);
   line-height: 1.15;
 }
 .lean-bar-track {
@@ -4659,19 +4703,24 @@ body.theme-rednight #sportSpeedBar .sled.zone-red.lit { background: #FF2A3C; }
 
 /* ---- TRIPS BAR ---- */
 .card-trips-bar {
-  padding: 6px var(--space-3);
+  padding: 5px var(--space-3);
 }
 .trip-col {
   gap: 1px;
 }
 .trip-val {
-  font-size: 0.98rem;
-  line-height: 1.08;
+  font-size: 1.22rem; /* 19.5px bold */
+  line-height: 1.06;
+}
+.trip-val small {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
 }
 .trip-sub {
-  font-size: 0.625rem;
+  font-size: 0.76rem;
+  font-weight: 700;
   line-height: 1.1;
-  color: var(--muted);
+  color: var(--text-secondary);
 }
 
 /* ---- CLEAN UNIFIED BOTTOM ACTION DOCK (No Multi-Border Noise) ---- */
@@ -4690,11 +4739,16 @@ body.theme-rednight #sportSpeedBar .sled.zone-red.lit { background: #FF2A3C; }
   border-radius: var(--radius-sm);
   border: none;
   background: transparent;
-  color: var(--text-secondary);
-  font-size: 0.74rem;
-  font-weight: 600;
+  color: var(--text);
+  font-size: 0.84rem;
+  font-weight: 700;
   padding: 0 var(--space-2);
   box-shadow: none;
+}
+
+.action-dock .q-btn svg {
+  width: 17px;
+  height: 17px;
 }
 
 .action-dock .q-btn:hover,
@@ -4709,13 +4763,13 @@ body.theme-rednight #sportSpeedBar .sled.zone-red.lit { background: #FF2A3C; }
 }
 
 .action-dock .q-btn.sos-btn {
-  background: rgba(239, 68, 68, 0.16);
+  background: rgba(239, 68, 68, 0.18);
   color: var(--danger);
   border: none;
-  font-weight: 700;
+  font-weight: 800;
 }
 body.theme-day .action-dock .q-btn.sos-btn {
-  background: rgba(220, 38, 38, 0.12);
+  background: rgba(220, 38, 38, 0.14);
   color: #B91C1C;
   border: none;
 }
@@ -4729,20 +4783,37 @@ body.theme-day .action-dock .q-btn.sos-btn {
 }
 
 .dynamic-island.island-idle {
-  min-height: 32px;
+  min-height: 34px;
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-pill);
 }
 
+.cap-clock {
+  font-size: 1.04rem;
+  font-weight: 700;
+}
+
+.gps-pill,
+.cap-sun,
+.cap-bat,
+.cap-therm {
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
 .dynamic-island.island-nav-active {
   left: max(var(--space-2), env(safe-area-inset-left));
-  right: 56px;
+  right: max(var(--space-2), env(safe-area-inset-right));
   max-width: 520px;
   border-radius: var(--radius-lg);
-  padding: var(--space-2) 10px;
+  padding: 6px 10px;
   background: var(--nav-green-deep);
   border: none;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
+}
+
+.dynamic-island.island-nav-active .island-nav {
+  gap: 8px;
 }
 
 .dynamic-island.island-nav-active.island-speaking {
@@ -4762,8 +4833,8 @@ body.theme-day .action-dock .q-btn.sos-btn {
 }
 
 .dynamic-island.island-nav-active .nav-maneuver-icon {
-  width: 44px;
-  height: 44px;
+  width: 42px;
+  height: 42px;
   border-radius: var(--radius-md);
   background: rgba(0, 0, 0, 0.24);
   border: none;
@@ -4779,20 +4850,20 @@ body.theme-day .action-dock .q-btn.sos-btn {
   flex-wrap: nowrap;
   align-items: baseline;
   justify-content: flex-start;
-  gap: 8px;
+  gap: 6px;
 }
 
 .dynamic-island.island-nav-active .nav-step-dist {
-  font-size: 1.48rem;
+  font-size: 1.8rem; /* 28.8px bold */
   color: #FFFFFF;
-  line-height: 1.02;
+  line-height: 1.0;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .dynamic-island.island-nav-active .nav-eta-badge {
   color: #DCFCE7;
-  font-size: 0.68rem;
+  font-size: 0.78rem; /* 12.5px bold */
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -4804,24 +4875,35 @@ body.theme-day .action-dock .q-btn.sos-btn {
 }
 
 .dynamic-island.island-nav-active .nav-instruction {
-  font-size: 0.88rem;
-  line-height: 1.18;
-  color: rgba(255, 255, 255, 0.96);
+  font-size: 1.04rem; /* 16.6px bold */
+  line-height: 1.16;
+  color: rgba(255, 255, 255, 0.98);
   font-weight: 700;
 }
 
 .dynamic-island.island-nav-active .island-next-strip {
   margin-top: var(--space-1);
-  padding: 3px var(--space-2);
+  padding: 4px var(--space-2);
   border-radius: var(--radius-sm);
-  background: rgba(0, 0, 0, 0.34);
+  background: rgba(0, 0, 0, 0.36);
   color: #FFFFFF;
+  font-size: 0.84rem;
+  font-weight: 700;
   border: none;
 }
 
+.dynamic-island.island-nav-active .island-radar-strip {
+  font-size: 0.96rem;
+  font-weight: 800;
+}
+
+.dynamic-island.island-nav-active .nav-turn-actions {
+  gap: 4px;
+}
+
 .dynamic-island.island-nav-active .nav-mini-btn {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   background: rgba(0, 0, 0, 0.24);
   border: none;
   color: #FFFFFF;
@@ -4831,14 +4913,14 @@ body.theme-day .action-dock .q-btn.sos-btn {
   color: #FFFFFF;
 }
 .dynamic-island.island-nav-active .nav-mini-btn.stop {
-  background: rgba(239, 68, 68, 0.88);
+  background: rgba(239, 68, 68, 0.9);
   color: #FFFFFF;
 }
 
 /* ---- ZERO-OVERLAP TOAST (Always floats cleanly above bottom HUD / popovers / routeFooter) ---- */
 .side-feedback-pill {
   top: auto !important;
-  bottom: 84px;
+  bottom: 92px;
   left: 50%;
   right: auto;
   z-index: 25;
@@ -4851,7 +4933,7 @@ body.theme-day .action-dock .q-btn.sos-btn {
   padding: 6px var(--space-3) 6px 8px;
 }
 body:has(#routeFooter:not(.hidden)) .side-feedback-pill {
-  bottom: 126px;
+  bottom: 132px;
 }
 .side-feedback-pill.visible {
   opacity: 1;
@@ -4863,17 +4945,28 @@ body.theme-day .side-feedback-pill {
   border-color: var(--hairline-strong);
 }
 
-/* ---- ZERO-OVERLAP WIND HUD + ROUTE FOOTER ---- */
+/* ---- HIGH-CONTRAST WIND HUD (Opaque Surface + Solid Badges + Bold Arrow) ---- */
 .map-weather-hud {
   bottom: max(var(--space-2), env(safe-area-inset-bottom));
   left: max(var(--space-2), env(safe-area-inset-left));
   padding: 6px 10px 6px 6px;
   border-radius: var(--radius-md);
   gap: var(--space-2);
-  background: var(--glass-bg);
-  border: 1px solid var(--hairline-strong);
-  box-shadow: var(--glass-shadow);
+  background: #080C12;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   transition: opacity 0.2s ease, transform 0.22s ease;
+}
+body.theme-day .map-weather-hud {
+  background: #FFFFFF;
+  border: 2px solid #090D16;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.26);
+}
+body.theme-rednight .map-weather-hud {
+  background: #100404;
+  border: 2px solid rgba(255, 69, 58, 0.55);
 }
 .map-weather-hud.shifted-up {
   opacity: 0 !important;
@@ -4881,10 +4974,118 @@ body.theme-day .side-feedback-pill {
   transform: translateY(12px) !important;
 }
 .mwh-radar {
-  width: 44px;
-  height: 44px;
+  width: 54px;
+  height: 54px;
+}
+.wind-ring {
+  fill: #0F172A;
+  stroke: #64748B;
+  stroke-width: 2.4;
+}
+body.theme-day .wind-ring {
+  fill: #E2E8F0;
+  stroke: #090D16;
+  stroke-width: 2.8;
+}
+.wind-ring-inner {
+  stroke: rgba(255, 255, 255, 0.28);
+  stroke-width: 1.3;
+}
+body.theme-day .wind-ring-inner {
+  stroke: rgba(9, 13, 22, 0.34);
+}
+.wind-axis {
+  stroke: rgba(255, 255, 255, 0.24);
+  stroke-width: 1;
+}
+body.theme-day .wind-axis {
+  stroke: rgba(9, 13, 22, 0.26);
+}
+.wind-vector-line {
+  stroke: #FFB000;
+  stroke-width: 7.5;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9));
+}
+.wind-vector-head {
+  fill: #FFB000;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9));
+}
+body.theme-day .wind-vector-line {
+  stroke: #C2410C;
+  filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.95));
+}
+body.theme-day .wind-vector-head {
+  fill: #C2410C;
+  filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.95));
+}
+.map-weather-hud.wind-danger .wind-vector-line { stroke: #FF3B30; }
+.map-weather-hud.wind-danger .wind-vector-head { fill: #FF3B30; }
+body.theme-day .map-weather-hud.wind-danger .wind-vector-line { stroke: #DC2626; }
+body.theme-day .map-weather-hud.wind-danger .wind-vector-head { fill: #DC2626; }
+.map-weather-hud.wind-safe .wind-vector-line { stroke: #22C55E; }
+.map-weather-hud.wind-safe .wind-vector-head { fill: #22C55E; }
+body.theme-day .map-weather-hud.wind-safe .wind-vector-line { stroke: #15803D; }
+body.theme-day .map-weather-hud.wind-safe .wind-vector-head { fill: #15803D; }
+
+.mwh-temp {
+  font-size: 1.42rem;
+  color: var(--text);
+}
+.mwh-chill,
+body.theme-day .mwh-chill {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+.mwh-spd {
+  font-size: 1.18rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.mwh-sub {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+.wind-badge,
+body.theme-day .wind-badge {
+  font-size: 0.82rem;
+  font-weight: 800;
+  padding: 3px 9px;
+  border: none;
+  border-radius: var(--radius-pill);
+  letter-spacing: 0.03em;
+}
+.wind-badge.crosswind,
+body.theme-day .wind-badge.crosswind {
+  background: #F59E0B;
+  color: #090D16;
+  border: none;
+}
+.wind-badge.headwind,
+body.theme-day .wind-badge.headwind {
+  background: #DC2626;
+  color: #FFFFFF;
+  border: none;
+}
+.wind-badge.tailwind,
+body.theme-day .wind-badge.tailwind {
+  background: #16A34A;
+  color: #FFFFFF;
+  border: none;
 }
 
+.media-pill {
+  right: 54px;
+  padding: 3px 4px;
+  gap: 2px;
+}
+.media-btn {
+  width: 34px;
+  height: 34px;
+}
+
+/* ---- ROUTE FOOTER ---- */
 .route-footer {
   bottom: max(var(--space-2), env(safe-area-inset-bottom));
   left: max(var(--space-2), env(safe-area-inset-left));
@@ -4900,8 +5101,19 @@ body.theme-day .side-feedback-pill {
   flex: 1;
   overflow: hidden;
 }
+.route-footer-stats {
+  font-size: 1.08rem;
+}
+.route-footer-stats b {
+  font-size: 1.22rem;
+}
 .route-wx-timeline {
   max-width: 100%;
+}
+.wx-tl-node,
+.route-elev-meta,
+.fuel-plan-chip {
+  font-size: 0.74rem;
 }
 .btn-start-nav {
   background: #16A34A;
@@ -4909,7 +5121,8 @@ body.theme-day .side-feedback-pill {
   border-radius: var(--radius-md);
   height: 38px;
   padding: 0 var(--space-4);
-  font-size: 0.84rem;
+  font-size: 0.94rem;
+  font-weight: 800;
 }
 .btn-native-maps {
   border-radius: var(--radius-md);
@@ -4917,6 +5130,22 @@ body.theme-day .side-feedback-pill {
   background: var(--surface-2);
   width: 36px;
   height: 36px;
+}
+
+/* ---- BEELINE MOTO II LARGER DRIVING TYPOGRAPHY ---- */
+.beeline2-mode .beeline-dist {
+  font-size: 1.76rem;
+}
+.beeline2-mode .beeline-dest {
+  font-size: 0.74rem;
+  color: #E2E8F0;
+}
+.bl2-meta-strip b {
+  font-size: 1.32rem;
+}
+.bl2-meta-strip span {
+  font-size: 0.8rem;
+  color: #CBD5E1;
 }
 
 /* ---- COMPACT 3-CONTROL MAP FABS + PROGRESSIVE-DISCLOSURE POPOVER ---- */
@@ -4982,7 +5211,7 @@ body.theme-day .side-feedback-pill {
 }
 
 .liquid-bar-wrap {
-  top: calc(max(var(--space-2), env(safe-area-inset-top)) + 40px);
+  top: calc(max(var(--space-2), env(safe-area-inset-top)) + 42px);
   left: max(var(--space-2), env(safe-area-inset-left));
   right: 56px;
 }
@@ -4996,7 +5225,7 @@ body[data-layout="sport"] .cluster-zone {
   gap: 6px;
 }
 body[data-layout="sport"] .voge-sport-cluster .speed-num {
-  font-size: 3.6rem;
+  font-size: 3.85rem;
 }
 body[data-layout="sport"] .card-speed-hero.voge-sport-cluster {
   padding: 6px var(--space-2);
@@ -5021,7 +5250,7 @@ body[data-layout="mapfull"] .cockpit {
   grid-template-columns: 2.9fr 1fr;
 }
 body[data-layout="mapfull"] .voge-sport-cluster .speed-num {
-  font-size: 3.25rem;
+  font-size: 3.45rem;
 }
 body[data-layout="mapfull"] #sportSpeedBar.sport-led-bar {
   height: 6px;
@@ -5048,13 +5277,15 @@ body.riding-mode .cluster-zone {
 }
 
 body.riding-mode .voge-sport-cluster .speed-num {
-  font-size: 5.5rem; /* 88px helmet-visor hero speed */
-  line-height: 0.86;
+  font-size: 5.75rem; /* 92px helmet-visor hero speed */
+  line-height: 0.84;
 }
 
+body.riding-mode .lean-readout,
+body.riding-mode .alt-readout,
 body.riding-mode .lean-readout b,
 body.riding-mode .alt-readout b {
-  font-size: 1.7rem;
+  font-size: 2.0rem; /* 32px bold */
 }
 
 body.riding-mode .card-trips-bar {
@@ -5074,22 +5305,26 @@ body.riding-mode #tripACell {
 }
 
 body.riding-mode #tripACell .trip-val {
-  font-size: 1.25rem;
+  font-size: 1.5rem; /* 24px bold */
+}
+
+body.riding-mode #tripACell .trip-sub {
+  font-size: 0.92rem;
 }
 
 body.riding-mode .dynamic-island.island-nav-active .nav-step-dist {
-  font-size: 1.7rem;
+  font-size: 2.05rem; /* 33px bold */
 }
 
 body.riding-mode .dynamic-island.island-nav-active .nav-instruction {
-  font-size: 0.96rem;
+  font-size: 1.15rem; /* 18.4px bold */
 }
 
 body.riding-mode[data-layout="sport"] .cluster-zone {
   grid-template-rows: 1.9fr 0.68fr auto auto;
 }
 body.riding-mode[data-layout="sport"] .voge-sport-cluster .speed-num {
-  font-size: 4.1rem;
+  font-size: 4.3rem;
 }
 
 @media (max-height: 430px) and (orientation: landscape) {
@@ -5103,19 +5338,30 @@ body.riding-mode[data-layout="sport"] .voge-sport-cluster .speed-num {
   }
   .tft-card {
     border-radius: var(--radius-lg);
-    padding: 6px var(--space-3);
+    padding: 5px var(--space-3);
   }
-  .voge-sport-cluster .speed-num { font-size: 4.2rem; }
-  body.riding-mode .voge-sport-cluster .speed-num { font-size: 5.35rem; }
+  .voge-sport-cluster .speed-num { font-size: 4.65rem; }
+  body.riding-mode .voge-sport-cluster .speed-num { font-size: 5.75rem; }
+  .lean-readout,
+  .alt-readout { font-size: 1.72rem; }
+  body.riding-mode .lean-readout,
+  body.riding-mode .alt-readout,
+  body.riding-mode .lean-readout b,
+  body.riding-mode .alt-readout b { font-size: 2.0rem; }
+  .trip-val { font-size: 1.22rem; }
+  body.riding-mode #tripACell .trip-val { font-size: 1.5rem; }
+  .mwh-radar { width: 54px; height: 54px; }
+  .action-dock .q-btn { height: 34px; font-size: 0.84rem; }
   .map-fab { width: 40px; height: 40px; }
   .zoom-btn { width: 40px; height: 36px; }
-  .liquid-bar-wrap { top: calc(max(var(--space-2), env(safe-area-inset-top)) + 38px); }
+  .liquid-bar-wrap { top: calc(max(var(--space-2), env(safe-area-inset-top)) + 42px); }
+  .beeline2-mode .beeline-dist { font-size: 1.76rem; }
   .side-feedback-pill {
     top: auto !important;
-    bottom: 84px;
+    bottom: 92px;
   }
   body:has(#routeFooter:not(.hidden)) .side-feedback-pill {
-    bottom: 126px;
+    bottom: 132px;
   }
 }
 
