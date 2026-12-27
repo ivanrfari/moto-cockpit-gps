@@ -1,4 +1,4 @@
-// MotoCockpit Pro TFT v27.0 — Beeline II Day/Night + Precision Moto Navigation Engine
+// MotoCockpit Pro TFT v29.0 — Zero-Slop OEM TFT + Beeline II + Precision Moto Navigation Engine
 // - Beeline Moto II Overhaul (B1-B8): Day/Night/Red-Night, 2-col layout, peripheral turn-soon ring,
 //   dynamic zoom & real junction angles, hazard bar, auto-reroute in Route mode, voice/stop controls, compass w/o dest
 // - Navigation Engine (#1-#6, #9, #11, #12, #15-#18): Look-Ahead camera padding, polyline projection & trimming,
@@ -68,7 +68,18 @@
     radar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
     lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
     music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
-    sos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
+    sos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+    close: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+    home: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 10v10h14V10"/></svg>',
+    work: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
+    layoutBal: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="13" y1="4" x2="13" y2="20"/></svg>',
+    layoutSport: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l5-5 4 4 7-9"/></svg>',
+    layoutMap: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>',
+    wxSun: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2"/></svg>',
+    wxCloud: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>',
+    wxFog: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="9" x2="20" y2="9"/><line x1="6" y1="14" x2="18" y2="14"/><line x1="4" y1="19" x2="20" y2="19"/></svg>',
+    wxRain: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 13v8M12 15v6M8 13v8M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"/></svg>',
+    wxStorm: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 16.9A5 5 0 0 0 18 7h-1.26a8 8 0 1 0-11.62 9"/><polyline points="13 11 9 17 15 17 11 23"/></svg>'
   };
 
   const OVERPASS_MIRRORS = [
@@ -380,51 +391,14 @@
   }
 
   // ---------------- DYNAMIC ISLAND STATE MACHINE ----------------
-  let glowAngle = 0;
-  let glowRaf = null;
-
-  function tickIridescentGlow() {
-    if (!state.isSpeaking || state.reducedMotion || document.hidden) {
-      glowRaf = null;
-      return;
-    }
-    glowAngle = (glowAngle + 2.4) % 360;
-    const island = $('dynamicIsland');
-    if (island) island.style.setProperty('--glow-angle', `${glowAngle}deg`);
-    glowRaf = requestAnimationFrame(tickIridescentGlow);
-  }
-
   function setIslandSpeaking(active) {
     state.isSpeaking = active;
     const island = $('dynamicIsland');
-    const wave = $('voiceWave');
     if (island) island.classList.toggle('island-speaking', active);
-    if (wave) wave.classList.toggle('hidden', !active);
-    if (active && !glowRaf && !state.reducedMotion) {
-      tickIridescentGlow();
-    }
   }
 
-  // #21 Peripheral Vision Edge Aura (zero reading required)
-  function updatePeripheralAura() {
-    const aura = $('peripheralAura');
-    if (!aura) return;
-    aura.classList.remove('aura-danger', 'aura-warn', 'aura-ice');
-
-    const overSpeed = state.speedKmh > state.speedLimit;
-    const radarDanger = state.activeRadarAlert && state.activeRadarAlert.level === 'danger';
-    const turnSoon = $('navTurnCard')?.classList.contains('turn-soon') && Boolean(state.activeRoute);
-    const sharpCurve = Boolean(state.sharpCurveAlert);
-    const icyTemp = state.weather && state.weather.temperature_2m <= 4;
-
-    if (overSpeed || radarDanger) {
-      aura.classList.add('aura-danger');
-    } else if (turnSoon || sharpCurve) {
-      aura.classList.add('aura-warn');
-    } else if (icyTemp) {
-      aura.classList.add('aura-ice');
-    }
-  }
+  // Peripheral edge glow removed in v29.0 zero-slop OEM design (kept as no-op for call-site safety)
+  function updatePeripheralAura() {}
 
   function updateDynamicIsland() {
     const island = $('dynamicIsland');
@@ -456,7 +430,7 @@
     } else if (activeRoadAlert) {
       alertInfo = { text: activeRoadAlert.text, level: activeRoadAlert.level };
     } else if (state.restReminded && state.restReminderEnabled) {
-      alertInfo = { text: '☕ 1h30 rodando · Descansá', level: 'warn' };
+      alertInfo = { text: 'PAUSA · 1h30 rodando', level: 'warn' };
     } else if (state.isOffline && navActive) {
       alertInfo = { text: 'SIN SEÑAL · CACHÉ', level: 'warn' };
     } else if (state.hazardState) {
@@ -476,7 +450,7 @@
 
     // Show dedicated hazard strip beneath Turn-by-Turn card while navigating (#9, #10, #11, #15)
     if (navRadar) {
-      const stripAlert = activeRoadAlert || (state.restReminded && state.restReminderEnabled ? { text: '☕ 1h30 RODANDO · HACÉ UNA PAUSA', level: 'warn', maxspeed: 0 } : null);
+      const stripAlert = activeRoadAlert || (state.restReminded && state.restReminderEnabled ? { text: 'PAUSA · 1h30 RODANDO', level: 'warn', maxspeed: 0 } : null);
       if (navActive && stripAlert) {
         navRadar.classList.remove('hidden');
         navRadar.classList.toggle('radar-danger', stripAlert.level === 'danger');
@@ -521,7 +495,7 @@
     state.favorites[slot] = { name: place.name, address: place.address || '', lat: place.lat, lng: place.lng };
     saveFavorites();
     triggerHaptic('confirm');
-    showFeedback(slot === 'home' ? '🏠 Casa guardada' : '💼 Trabajo guardado', place.name, 'ok', 'check');
+    showFeedback(slot === 'home' ? 'Casa guardada' : 'Trabajo guardado', place.name, 'ok', 'check');
   }
 
   function hideSearchResults() {
@@ -538,10 +512,10 @@
     return `
       <div class="fav-quick-row">
         <button type="button" class="fav-quick-btn ${hasHome ? 'is-set' : ''}" data-fav-slot="home">
-          🏠 ${hasHome ? 'Casa' : '+ Casa'}
+          ${ICONS.home}<span>${hasHome ? 'Casa' : '+ Casa'}</span>
         </button>
         <button type="button" class="fav-quick-btn ${hasWork ? 'is-set' : ''}" data-fav-slot="work">
-          💼 ${hasWork ? 'Trabajo' : '+ Trabajo'}
+          ${ICONS.work}<span>${hasWork ? 'Trabajo' : '+ Trabajo'}</span>
         </button>
       </div>`;
   }
@@ -559,7 +533,7 @@
     let html = `
       <div class="search-results-head">
         <span>Favoritos y recientes</span>
-        <button type="button" class="search-results-close" data-close-results="1" aria-label="Cerrar">✕</button>
+        <button type="button" class="search-results-close" data-close-results="1" aria-label="Cerrar">${ICONS.close}</button>
       </div>
       ${buildFavoritesQuickHtml()}`;
 
@@ -607,7 +581,7 @@
     let html = `
       <div class="search-results-head">
         <span>${escapeHtml(headerLabel)}</span>
-        <button type="button" class="search-results-close" data-close-results="1" aria-label="Cerrar resultados">✕</button>
+        <button type="button" class="search-results-close" data-close-results="1" aria-label="Cerrar resultados">${ICONS.close}</button>
       </div>`;
 
     items.forEach((item, idx) => {
@@ -625,8 +599,8 @@
           </button>
           <div class="sr-side-actions">
             ${hasRoute ? `<button type="button" class="sr-mini-act wp-btn" data-wp-idx="${idx}" title="Sumar como parada">+ Parada</button>` : ''}
-            <button type="button" class="sr-mini-act" data-save-home-idx="${idx}" title="Guardar como Casa">🏠</button>
-            <button type="button" class="sr-mini-act" data-save-work-idx="${idx}" title="Guardar como Trabajo">💼</button>
+            <button type="button" class="sr-mini-act" data-save-home-idx="${idx}" title="Guardar como Casa" aria-label="Guardar como Casa">${ICONS.home}</button>
+            <button type="button" class="sr-mini-act" data-save-work-idx="${idx}" title="Guardar como Trabajo" aria-label="Guardar como Trabajo">${ICONS.work}</button>
           </div>
         </div>`;
     });
@@ -744,15 +718,10 @@
     renderSearchResults(results, 'Destinos OpenStreetMap');
   }
 
-  // ---------------- ADAPTIVE LIQUID GLASS TINT, ACCENT & MOTION ----------------
+  // ---------------- ACCENT & REDUCED MOTION ----------------
   function applyGlassAppearance() {
-    const alpha = Math.max(0.45, Math.min(0.96, state.glassTint / 100));
-    document.documentElement.style.setProperty('--glass-alpha', alpha.toFixed(2));
     document.body.dataset.accent = state.accent;
     document.body.classList.toggle('reduced-motion', state.reducedMotion);
-
-    const valEl = $('glassTintValue');
-    if (valEl) valEl.textContent = `${Math.round(alpha * 100)}%`;
 
     document.querySelectorAll('.accent-swatches .swatch').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.accent === state.accent);
@@ -839,7 +808,7 @@
   }
 
   // ---------------- CLOCK, SUNSET COUNTDOWN, BATTERY & SILENT WAKE LOCK ----------------
-  // #30 Remaining Daylight Countdown (☀ Xh Ym luz / 🌙 Noche — with offline solar math fallback)
+  // #30 Remaining Daylight Countdown (SOL Xh Ym / NOCHE — with offline solar math fallback)
   function updateSunsetBadge() {
     const el = $('sunsetDisplay');
     if (!el) return;
@@ -866,10 +835,10 @@
     if (nowMs >= sunriseMs && diffMin > 0 && diffMin <= 960) {
       const h = Math.floor(diffMin / 60);
       const m = diffMin % 60;
-      el.textContent = h > 0 ? `☀ ${h}h ${String(m).padStart(2, '0')}m luz` : `☀ ${m}m luz`;
+      el.textContent = h > 0 ? `SOL ${h}h ${String(m).padStart(2, '0')}m` : `SOL ${m}m`;
       el.classList.toggle('soon', diffMin <= 45);
     } else {
-      el.textContent = '🌙 Noche';
+      el.textContent = 'NOCHE';
       el.classList.remove('soon');
     }
   }
@@ -893,7 +862,7 @@
       const bat = await navigator.getBattery();
       const render = () => {
         const pct = Math.round(bat.level * 100);
-        $('batteryDisplay').textContent = `${bat.charging ? '⚡' : ''}${pct}%`;
+        $('batteryDisplay').textContent = `${pct}%${bat.charging ? ' +' : ''}`;
       };
       render();
       bat.addEventListener('levelchange', render);
@@ -1461,7 +1430,7 @@
             }
           }
           if (maxProb >= 35) {
-            state.rain2hChip = `🌧 ${Math.round(maxProb)}% · ${peakHrs}h`;
+            state.rain2hChip = `Lluvia ${Math.round(maxProb)}% · ${peakHrs}h`;
           }
         }
         const rainEl = $('rainForecastChip');
@@ -1603,33 +1572,33 @@
     const sunGlare = checkLowSunGlare();
 
     if (isFrostRisk) {
-      state.hazardState = { text: `❄ ESCARCHA ${Math.round(w.temperature_2m)}°C`, level: 'danger' };
+      state.hazardState = { text: `ESCARCHA ${Math.round(w.temperature_2m)}°C`, level: 'danger' };
       if (state.speedKmh >= 18 && nowMs - state.lastIceSpokenAt > 600000) {
         state.lastIceSpokenAt = nowMs;
         speakSpanish('Atención, temperatura muy baja. Posible escarcha o hielo en la calzada.');
       }
     } else if (isDenseFog) {
       const visLbl = visM < 1000 ? ` ${Math.round(visM)}m` : '';
-      state.hazardState = { text: `🌫 NIEBLA${visLbl}`, level: 'danger' };
+      state.hazardState = { text: `NIEBLA${visLbl}`, level: 'danger' };
       if (state.speedKmh >= 15 && nowMs - state.lastFogSpokenAt > 600000) {
         state.lastFogSpokenAt = nowMs;
         speakSpanish('Precaución, niebla densa y visibilidad reducida.');
       }
     } else if (isDangerCrosswind) {
       const side = rel > 35 && rel < 145 ? 'derecha' : 'izquierda';
-      state.hazardState = { text: `⚠ VIENTO LAT. ${Math.round(Math.max(crosswind, crossGust))} km/h`, level: 'danger' };
+      state.hazardState = { text: `VIENTO LAT. ${Math.round(Math.max(crosswind, crossGust))} km/h`, level: 'danger' };
       if (state.speedKmh >= 35 && nowMs - state.lastCrosswindSpokenAt > 300000) {
         state.lastCrosswindSpokenAt = nowMs;
         speakSpanish(`Cuidado, viento lateral fuerte por la ${side}.`);
       }
     } else if (feelsLike >= 38) {
-      state.hazardState = { text: `🔥 CALOR ${feelsLike}°C`, level: 'danger' };
+      state.hazardState = { text: `CALOR ${feelsLike}°C`, level: 'danger' };
     } else if (gusts >= 42 || crosswind >= 32) {
-      state.hazardState = { text: `⚠ RÁFAGAS ${Math.round(gusts)} km/h`, level: 'warn' };
+      state.hazardState = { text: `RÁFAGAS ${Math.round(gusts)} km/h`, level: 'warn' };
     } else if (w.weather_code >= 51) {
-      state.hazardState = { text: w.weather_code >= 95 ? '⛈ TORMENTA' : '🌧 LLUVIA', level: 'warn' };
+      state.hazardState = { text: w.weather_code >= 95 ? 'TORMENTA' : 'LLUVIA', level: 'warn' };
     } else if (sunGlare) {
-      state.hazardState = { text: '☀ SOL DE FRENTE', level: 'warn' };
+      state.hazardState = { text: 'SOL DE FRENTE', level: 'warn' };
     } else {
       state.hazardState = null;
     }
@@ -1803,47 +1772,7 @@
   }
 
   function buildVogeSpeedCluster() {
-    // 1. 28-Segment High-Clearance Superbike LED Racing Arch
-    const segGroup = $('speedSegments');
-    if (segGroup && !speedSegNodes.length) {
-      let html = '';
-      const stepDeg = GAUGE_SWEEP_DEG / SEG_COUNT;
-      const gapDeg = 0.85;
-      for (let i = 0; i < SEG_COUNT; i++) {
-        const ratio = i / (SEG_COUNT - 1);
-        const a1 = ((GAUGE_START_DEG - i * stepDeg - gapDeg * 0.5) * Math.PI) / 180;
-        const a2 = ((GAUGE_START_DEG - (i + 1) * stepDeg + gapDeg * 0.5) * Math.PI) / 180;
-        const rIn = 94;
-        // Progressive superbike taper: thicker blocks toward redline
-        const rOut = 106.5 + (ratio > 0.65 ? (ratio - 0.65) * 10 : 0);
-        const x1 = (GAUGE_CX + rIn * Math.cos(a1)).toFixed(1);
-        const y1 = (GAUGE_CY - rIn * Math.sin(a1)).toFixed(1);
-        const x2 = (GAUGE_CX + rOut * Math.cos(a1)).toFixed(1);
-        const y2 = (GAUGE_CY - rOut * Math.sin(a1)).toFixed(1);
-        const x3 = (GAUGE_CX + rOut * Math.cos(a2)).toFixed(1);
-        const y3 = (GAUGE_CY - rOut * Math.sin(a2)).toFixed(1);
-        const x4 = (GAUGE_CX + rIn * Math.cos(a2)).toFixed(1);
-        const y4 = (GAUGE_CY - rIn * Math.sin(a2)).toFixed(1);
-        const zCls = segmentZoneClass(ratio);
-        html += `<polygon class="spd-seg ${zCls}" points="${x1},${y1} ${x2},${y2} ${x3},${y3} ${x4},${y4}" />`;
-      }
-      segGroup.innerHTML = html;
-      speedSegNodes = Array.from(segGroup.querySelectorAll('.spd-seg'));
-    }
-
-    // 2. 12-LED Top Shift / Limit Bar
-    const shiftBar = $('vogeShiftBar');
-    if (shiftBar && !shiftLedNodes.length) {
-      let html = '';
-      for (let i = 0; i < SHIFT_LED_COUNT; i++) {
-        const cls = i >= 9 ? 'led-red' : i >= 6 ? 'led-amber' : 'led-cyan';
-        html += `<span class="shift-led ${cls}"></span>`;
-      }
-      shiftBar.innerHTML = html;
-      shiftLedNodes = Array.from(shiftBar.querySelectorAll('.shift-led'));
-    }
-
-    // 3. 24-LED Horizontal Racing Speed Bar (for Sport layout)
+    // Single 24-block horizontal OEM speed bar
     const sportBar = $('sportSpeedBar');
     if (sportBar && !sportLedNodes.length) {
       let html = '';
@@ -1859,33 +1788,7 @@
 
   function renderSpeedGaugeTicks() {
     buildVogeSpeedCluster();
-    const group = $('speedGaugeTicks');
-    if (!group || lastGaugeUnit === state.unit) return;
     lastGaugeUnit = state.unit;
-    const factor = state.unit === 'mph' ? 0.621371 : 1;
-    let html = '';
-    // 6 major intervals (0, 30, 60, 90, 120, 150, 180 km/h) + minor ticks
-    for (let i = 0; i <= 18; i++) {
-      const ratio = i / 18;
-      const rad = gaugeAngleRad(ratio);
-      const isMajor = i % 3 === 0;
-      const rIn = 111;
-      const rOut = isMajor ? 115 : 113.2;
-      const x1 = (GAUGE_CX + rIn * Math.cos(rad)).toFixed(1);
-      const y1 = (GAUGE_CY - rIn * Math.sin(rad)).toFixed(1);
-      const x2 = (GAUGE_CX + rOut * Math.cos(rad)).toFixed(1);
-      const y2 = (GAUGE_CY - rOut * Math.sin(rad)).toFixed(1);
-      html += `<line class="${isMajor ? 'tick-major' : 'tick-minor'}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" />`;
-
-      if (isMajor) {
-        const rLbl = 121.5;
-        const lx = (GAUGE_CX + rLbl * Math.cos(rad)).toFixed(1);
-        const ly = (GAUGE_CY - rLbl * Math.sin(rad)).toFixed(1);
-        const spdNum = Math.round(ratio * MAX_GAUGE_KMH * factor);
-        html += `<text class="tick-lbl ${ratio >= 0.82 ? 'lbl-red' : ''}" x="${lx}" y="${ly}">${spdNum}</text>`;
-      }
-    }
-    group.innerHTML = html;
   }
 
   function startSmoothTelemetryLoop() {
@@ -1980,45 +1883,9 @@
 
   function setSpeedArcVisual(ratio) {
     const clamped = Math.max(0, Math.min(1, ratio));
-    const litSegs = clamped <= 0.005 ? 0 : Math.min(SEG_COUNT, Math.ceil(clamped * SEG_COUNT));
-    for (let i = 0; i < speedSegNodes.length; i++) {
-      speedSegNodes[i].classList.toggle('lit', i < litSegs);
-      speedSegNodes[i].classList.toggle('tip', i === litSegs - 1);
-    }
-
-    // Sport layout horizontal LED bar
     const litSport = clamped <= 0.005 ? 0 : Math.min(SPORT_LED_COUNT, Math.ceil(clamped * SPORT_LED_COUNT));
     for (let i = 0; i < sportLedNodes.length; i++) {
       sportLedNodes[i].classList.toggle('lit', i < litSport);
-    }
-
-    // 12-LED Shift / Limit Bar along top edge of cluster
-    const limitRatio = state.needleSweeping
-      ? clamped
-      : state.speedLimit > 0
-      ? Math.max(0, (state.displaySpeedKmh / state.speedLimit - 0.55) / 0.48)
-      : 0;
-    const litShift = Math.min(SHIFT_LED_COUNT, Math.max(0, Math.round(limitRatio * SHIFT_LED_COUNT)));
-    const overLim = !state.needleSweeping && state.displaySpeedKmh > state.speedLimit;
-    for (let i = 0; i < shiftLedNodes.length; i++) {
-      shiftLedNodes[i].classList.toggle('lit', overLim || i < litShift);
-    }
-    $('vogeShiftBar')?.classList.toggle('over-limit', overLim);
-
-    // Sharp inward-pointing racing pointer triangle
-    const ptr = $('speedNeedlePtr');
-    if (ptr) {
-      const rad = gaugeAngleRad(clamped);
-      const rTip = 88.5;
-      const rBase = 95;
-      const spread = 0.032;
-      const tx = (GAUGE_CX + rTip * Math.cos(rad)).toFixed(1);
-      const ty = (GAUGE_CY - rTip * Math.sin(rad)).toFixed(1);
-      const b1x = (GAUGE_CX + rBase * Math.cos(rad - spread)).toFixed(1);
-      const b1y = (GAUGE_CY - rBase * Math.sin(rad - spread)).toFixed(1);
-      const b2x = (GAUGE_CX + rBase * Math.cos(rad + spread)).toFixed(1);
-      const b2y = (GAUGE_CY - rBase * Math.sin(rad + spread)).toFixed(1);
-      ptr.setAttribute('points', `${tx},${ty} ${b1x},${b1y} ${b2x},${b2y}`);
     }
   }
 
@@ -2048,27 +1915,6 @@
     const factor = state.unit === 'mph' ? 0.621371 : 1;
     const limEl = $('speedLimitVal');
     if (limEl) limEl.textContent = String(Math.round(state.speedLimit * factor));
-
-    const ratio = Math.max(0.05, Math.min(0.98, state.speedLimit / MAX_GAUGE_KMH));
-    const tick = $('speedLimitTick');
-    if (tick) {
-      const rad = gaugeAngleRad(ratio);
-      const x1 = GAUGE_CX + 90 * Math.cos(rad);
-      const y1 = GAUGE_CY - 90 * Math.sin(rad);
-      const x2 = GAUGE_CX + 110 * Math.cos(rad);
-      const y2 = GAUGE_CY - 110 * Math.sin(rad);
-      tick.setAttribute('x1', x1.toFixed(1));
-      tick.setAttribute('y1', y1.toFixed(1));
-      tick.setAttribute('x2', x2.toFixed(1));
-      tick.setAttribute('y2', y2.toFixed(1));
-    }
-
-    const zone = $('speedLimitZone');
-    if (zone) {
-      const startLen = ratio * GAUGE_LEN;
-      const redLen = Math.max(0, GAUGE_LEN - startLen);
-      zone.style.strokeDasharray = `0 ${startLen.toFixed(1)} ${redLen.toFixed(1)} 400`;
-    }
   }
 
   function updateSpeedContextChip(etaOverride = null) {
@@ -3556,7 +3402,7 @@
 
     // B5: Active Hazard / Off-Route / Rest Strip inside Beeline II
     const activeAlert = state.activeRadarAlert || state.sharpCurveAlert || state.offRouteReturnHint ||
-      (state.restReminded && state.restReminderEnabled ? { text: '☕ 1h30 RODANDO · HACÉ UNA PAUSA', level: 'warn' } : null);
+      (state.restReminded && state.restReminderEnabled ? { text: 'PAUSA · 1h30 RODANDO', level: 'warn' } : null);
     if (alertBar) {
       if (activeAlert) {
         alertBar.textContent = activeAlert.bannerText || activeAlert.text;
@@ -3740,7 +3586,7 @@
           dir,
           level: absTurn >= 100 ? 'danger' : 'warn',
           text: `CURVA ${dir} ${rounded}m`,
-          bannerText: `⚠ CURVA CERRADA ${dir === 'DER' ? 'DERECHA' : 'IZQUIERDA'} · ${rounded}m`,
+          bannerText: `CURVA CERRADA ${dir === 'DER' ? 'DER' : 'IZQ'} · ${rounded}m`,
           maxspeed: 0
         };
         break;
@@ -4329,7 +4175,7 @@
       const arrivalMs = Date.now() + totalMs;
       if (Date.now() < sunsetMs && arrivalMs > sunsetMs) {
         const sunStr = new Date(sunsetMs).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
-        alerts.push({ text: `🌙 Llegás de noche (sol ${sunStr})`, tone: 'tone-night' });
+        alerts.push({ text: `Llegás de noche (sol ${sunStr})`, tone: 'tone-night' });
       }
     }
     state.routeMetaAlerts = alerts;
@@ -4353,12 +4199,12 @@
         const isRain = cur.weather_code >= 51 || rainProb >= 55;
         const isStorm = cur.weather_code >= 95;
         if (isStorm) {
-          alerts.push({ text: `⛈ Tormenta en ${pt.tag}`, tone: 'tone-danger' });
+          alerts.push({ text: `Tormenta en ${pt.tag}`, tone: 'tone-danger' });
         } else if (isRain) {
           const pctStr = rainProb >= 10 ? ` (${Math.round(rainProb)}%)` : '';
-          alerts.push({ text: `🌧 Lluvia en ${pt.tag}${pctStr}`, tone: 'tone-warn' });
+          alerts.push({ text: `Lluvia en ${pt.tag}${pctStr}`, tone: 'tone-warn' });
         } else if (cur.wind_gusts_10m >= 45) {
-          alerts.push({ text: `💨 Ráfagas ${Math.round(cur.wind_gusts_10m)} km/h en ${pt.tag}`, tone: 'tone-warn' });
+          alerts.push({ text: `Ráfagas ${Math.round(cur.wind_gusts_10m)} km/h en ${pt.tag}`, tone: 'tone-warn' });
         } else if (pt.tag === 'destino') {
           alerts.push({ text: `Destino ${Math.round(cur.temperature_2m)}°C`, tone: '' });
         }
@@ -5486,7 +5332,7 @@
 
     const btn = $('btnLayoutMode');
     if (btn) {
-      btn.textContent = valid === 'sport' ? '⚡' : valid === 'mapfull' ? '🗺' : '⊞';
+      btn.innerHTML = valid === 'sport' ? ICONS.layoutSport : valid === 'mapfull' ? ICONS.layoutMap : ICONS.layoutBal;
       btn.classList.toggle('active', valid !== 'balanced');
     }
 
@@ -5796,7 +5642,7 @@
       return;
     }
     badge.classList.remove('hidden');
-    badge.textContent = `🌡 ${Math.round(tempC)}°`;
+    badge.textContent = `${Math.round(tempC)} °C`;
     badge.classList.toggle('warm', tempC >= 38 && tempC < 42);
     badge.classList.toggle('hot', tempC >= 42);
 
@@ -5943,11 +5789,7 @@
     state.skin = next;
     document.body.dataset.skin = next;
     if (save) localStorage.setItem(STORAGE_KEYS.SKIN, next);
-    const badge = document.querySelector('.voge-model-badge');
-    if (badge) {
-      badge.textContent =
-        next === 'bmw' ? 'GS RALLYE' : next === 'ktm' ? 'KTM ADV' : next === 'retro' ? 'CLASSIC' : '300DS';
-    }
+    // Decorative model badge removed in v29.0 zero-slop OEM design
     document.querySelectorAll('#skinSegmented .skin-opt').forEach((btn) => {
       const active = btn.dataset.skin === next;
       btn.classList.toggle('active', active);
@@ -6053,12 +5895,12 @@
           }
           const prob = Number(item.hourly.precipitation_probability?.[bestIdx] || 0);
           const code = Number(item.hourly.weather_code?.[bestIdx] || 0);
-          const icon = code >= 95 ? '⛈' : prob >= 40 || code >= 51 ? '🌧' : code >= 45 ? '🌫' : code >= 2 ? '☁' : '☀';
+          const icon = code >= 95 ? ICONS.wxStorm : prob >= 40 || code >= 51 ? ICONS.wxRain : code >= 45 ? ICONS.wxFog : code >= 2 ? ICONS.wxCloud : ICONS.wxSun;
           const hhmm = etaDate.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
           const pctLbl = `${Math.round(p.f * 100)}%`;
           const rainCls = prob >= 40 || code >= 51 ? ' wx-tl-rain' : '';
           const probTxt = prob >= 30 ? ` ${Math.round(prob)}%` : '';
-          return `<span class="wx-tl-node${rainCls}">${pctLbl} ${icon}${probTxt} · ${hhmm}</span>`;
+          return `<span class="wx-tl-node${rainCls}"><b>${pctLbl}</b>${icon}<span>${hhmm}${probTxt}</span></span>`;
         })
         .filter(Boolean)
         .join('');
@@ -6089,7 +5931,7 @@
     const idx = Math.min(pathLngLat.length - 1, Math.floor((pathLngLat.length - 1) * targetFrac));
     const pt = pathLngLat[idx];
     state.fuelPlanMidPt = { lat: pt[1], lng: pt[0], kmMark: Math.round(routeKm * targetFrac) };
-    banner.textContent = `⛽ Autonomía insuficiente · Buscar nafta cerca del km ${state.fuelPlanMidPt.kmMark}`;
+    banner.innerHTML = `${ICONS.fuel}<span id="fuelPlanText">Autonomía justa · Nafta cerca del km ${state.fuelPlanMidPt.kmMark}</span>`;
     banner.classList.remove('hidden');
   }
 
@@ -6214,7 +6056,6 @@
     pendingHeadingMode = state.headingMode;
     pendingSkin = state.skin;
     settingsSnapshot = {
-      glassTint: state.glassTint,
       accent: state.accent,
       reducedMotion: state.reducedMotion,
       skin: state.skin,
@@ -6239,7 +6080,6 @@
     if ($('tankLitersInput')) $('tankLitersInput').value = state.tankLiters;
     $('odoInput').value = state.odoKm.toFixed(1);
     $('autoRideToggle').checked = state.autoRideMode;
-    $('glassTintSlider').value = String(state.glassTint);
     $('reduceMotionToggle').checked = state.reducedMotion;
 
     updateSegmentedUI('unitSegmented', 'unit', pendingUnit);
@@ -6256,7 +6096,6 @@
 
   function closeSettingsModal(revertPreview = true) {
     if (revertPreview && settingsSnapshot) {
-      state.glassTint = settingsSnapshot.glassTint;
       state.accent = settingsSnapshot.accent;
       state.reducedMotion = settingsSnapshot.reducedMotion;
       applySkin(settingsSnapshot.skin, false);
@@ -6912,11 +6751,6 @@
       updateSegmentedUI('headingSegmented', 'heading', pendingHeadingMode);
     });
 
-    $('glassTintSlider').addEventListener('input', (e) => {
-      state.glassTint = Number(e.target.value);
-      applyGlassAppearance();
-    });
-
     document.querySelectorAll('.accent-swatches .swatch').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.accent = btn.dataset.accent;
@@ -6968,7 +6802,6 @@
         if ($('emergencyContactInput')) state.emergencyPhone = $('emergencyContactInput').value.trim();
         applySkin(pendingSkin, true);
         if ($('mediaBarToggle')) state.mediaBarEnabled = $('mediaBarToggle').checked;
-        state.glassTint = Number($('glassTintSlider').value || 84);
         state.reducedMotion = $('reduceMotionToggle').checked;
 
         localStorage.setItem(STORAGE_KEYS.UNIT, state.unit);
@@ -6989,7 +6822,6 @@
         localStorage.setItem(STORAGE_KEYS.CRASH_DETECT, String(state.crashDetect));
         localStorage.setItem(STORAGE_KEYS.EMERGENCY_PHONE, state.emergencyPhone);
         localStorage.setItem(STORAGE_KEYS.MEDIA_BAR, String(state.mediaBarEnabled));
-        localStorage.setItem(STORAGE_KEYS.GLASS_TINT, String(state.glassTint));
         localStorage.setItem(STORAGE_KEYS.ACCENT, state.accent);
         localStorage.setItem(STORAGE_KEYS.REDUCED_MOTION, String(state.reducedMotion));
 
