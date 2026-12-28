@@ -75,11 +75,15 @@ All numeric telemetry enforces `font-variant-numeric: tabular-nums`.
   - **Enhanced Free-Ride (`#23`):** `#currentRoadPill` displays highway shield (`.crp-ref`), street/road name (`.crp-name`), and real circular OSM speed limit sign (`.crp-limit`) when riding without a route.
   - **Aerodynamic Wind Streamlines:** 22 curved quadratic Bézier tapered ribbons fading `0 → 0.55 → 1.0` alpha with sleek 4-point filled dart arrowheads and forward-half contrast halo.
   - **Danger Zones:** User-marked polygons (`Inseguridad`, `Calzada / Ripio`, `Cruce peligroso`, radius `250 m–2 km`, optional *Solo de noche*) plus subtle OSM `unpaved`/`rail` zones rendered below routes, with map/route/voice/Beeline alerts and Settings management list.
+- **v31.0 Additions (Mapa Peyanero AMBA):**
+  - **Bundled Offline Pack (`peyanero-zones.js`, 68 KB):** 263 curated AMBA/CABA features from *ZONAS PELIGROSAS - PEYANERO* (`danger`: 239 solid red, `robbery`: 21 dashed rose deduplicated, `medium`: 2 dashed orange, `incident`: 1 dark/red dot) rendered strictly below active routes with zoom-gated labels (`minzoom: 10` user/incidents, `minzoom: 12.2` named preset polygons).
+  - **2-Pass Smart Route Avoidance:** Valhalla `POST /route` with `exclude_polygons` bounded to `<= 9,000 m` total perimeter (localized `500×500 m` box fallback for polygons `> 4,500 m`), scoring pass-1 alternatives and prepending safer detours with `.route-meta-pill.tone-ok` (`Desvío seguro`).
+  - **Exact Polygon Engine & Importer:** Ray-casting `pointInRing`, equirectangular `distanceToRingMeters`, `~120 m` route sampling, per-category toggles (`#dzCategoryToggles`) in Settings Group 4, and in-app `.kml` / `.geojson` importer with 1-tap restore to Peyanero.
 - **Layouts & Skins preserved:** `balanced`, `sport`, `mapfull` and `voge`, `bmw`, `ktm`, `retro`.
 
 ---
 
 ## 5. Mandatory Visual QA Gate (`802×360`)
 
-1. Run `node --check app.js`.
-2. Serve locally and inspect screenshots strictly at **`802×360`** across Day Active Nav + `#routeFooter`, Beeline II Day, Night OLED Active Nav, and grouped `#settingsModal`, confirming `0` uncaught JS exceptions and zero clipping/overlap.
+1. Run `node --check peyanero-zones.js && node --check app.js`.
+2. Serve locally and inspect screenshots strictly at **`802×360`** across Day AMBA + Peyanero categories, Day Route with danger alerts/detour in `#routeFooter`, Night OLED AMBA, and grouped `#settingsModal` Group 4, confirming `0` uncaught JS exceptions and zero clipping/overlap.

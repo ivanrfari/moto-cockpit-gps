@@ -293,8 +293,8 @@ public class MainActivity extends Activity implements SensorEventListener {
                     Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                     intent.addCategory(Intent.CATEGORY_OPENABLE);
                     intent.setType("*/*");
-                    intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "text/plain", "*/*"});
-                    startActivityForResult(Intent.createChooser(intent, "Importar backup MotoCockpit"), REQ_FILE_PICK);
+                    intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "application/geo+json", "application/vnd.google-earth.kml+xml", "text/xml", "application/xml", "text/plain", "*/*"});
+                    startActivityForResult(Intent.createChooser(intent, "Importar archivo MotoCockpit"), REQ_FILE_PICK);
                     return true;
                 } catch (Exception e) {
                     filePathCallback = null;

@@ -1,4 +1,4 @@
-// MotoCockpit Pro TFT v30.0 — Native GNSS + Resilient Cache + Quick POIs + Free-Ride + Wind + Danger Zones
+// MotoCockpit Pro TFT v31.0 — Peyanero AMBA Danger Zones + Valhalla Avoidance + KML/GeoJSON Importer
 // - Beeline Moto II Overhaul (B1-B8): Day/Night/Red-Night, 2-col layout, peripheral turn-soon ring,
 //   dynamic zoom & real junction angles, hazard bar, auto-reroute in Route mode, voice/stop controls, compass w/o dest
 // - Navigation Engine (#1-#6, #9, #11, #12, #15-#18): Look-Ahead camera padding, polyline projection & trimming,
@@ -57,7 +57,10 @@
     WEATHER_CACHE: 'moto_weather_cache_v30',
     SEARCH_CACHE: 'moto_search_cache_v30',
     DANGER_ZONES: 'moto_danger_zones_v30',
-    DANGER_ZONES_ENABLED: 'moto_danger_zones_enabled'
+    DANGER_ZONES_ENABLED: 'moto_danger_zones_enabled',
+    DANGER_CATS: 'moto_danger_cats_v31',
+    AVOID_DANGER_ZONES: 'moto_avoid_danger_zones_v31',
+    CUSTOM_DANGER_PACK: 'moto_custom_danger_pack_v31'
   };
 
   const ICONS = {
@@ -332,6 +335,11 @@
     osmRoadMaxSpeed: 0,
     dangerZones: loadJson(STORAGE_KEYS.DANGER_ZONES, []),
     dangerZonesEnabled: localStorage.getItem(STORAGE_KEYS.DANGER_ZONES_ENABLED) !== 'false',
+    dangerCats: loadJson(STORAGE_KEYS.DANGER_CATS, { danger: true, robbery: true, medium: true, incident: true }),
+    avoidDangerZones: localStorage.getItem(STORAGE_KEYS.AVOID_DANGER_ZONES) !== 'false',
+    customDangerPack: loadJson(STORAGE_KEYS.CUSTOM_DANGER_PACK, null),
+    presetDangerZones: [],
+    presetPackMeta: null,
     activeDangerZoneAlert: null,
     dangerZoneSpokenAt: {},
     editingDangerZoneId: null,
@@ -2593,7 +2601,8 @@
         });
       }
 
-      // 0. Danger Zones (user-marked + OSM unpaved/rail risk) rendered UNDER routes
+      // 0. Danger Zones (Peyanero/KML categories + user-marked + OSM unpaved/rail risk) rendered UNDER routes
+      const isDzDay = state.theme === 'day' && !state.mapTypeSatellite;
       const dzData = buildDangerZonesGeoJson();
       if (!map.getSource('danger-zones-source')) {
         map.addSource('danger-zones-source', { type: 'geojson', data: dzData });
@@ -2606,11 +2615,15 @@
           id: 'danger-zones-fill',
           type: 'fill',
           source: 'danger-zones-source',
+          filter: ['==', ['geometry-type'], 'Polygon'],
           layout: { visibility: dzVis },
           paint: {
             'fill-color': [
               'case',
               ['==', ['get', 'sourceKind'], 'osm-road'], '#D97706',
+              ['==', ['get', 'category'], 'danger'], isDzDay ? '#DC2626' : '#EF4444',
+              ['==', ['get', 'category'], 'robbery'], isDzDay ? '#E11D48' : '#F43F5E',
+              ['==', ['get', 'category'], 'medium'], isDzDay ? '#EA580C' : '#F59E0B',
               ['==', ['get', 'category'], 'road'], '#EA580C',
               ['==', ['get', 'category'], 'crossing'], '#F59E0B',
               '#DC2626'
@@ -2619,28 +2632,63 @@
               'case',
               ['!', ['get', 'activeNow']], 0.08,
               ['==', ['get', 'sourceKind'], 'osm-road'], 0.14,
-              state.theme === 'day' ? 0.22 : 0.26
+              ['==', ['get', 'category'], 'danger'], isDzDay ? 0.26 : 0.30,
+              ['==', ['get', 'category'], 'robbery'], isDzDay ? 0.17 : 0.20,
+              ['==', ['get', 'category'], 'medium'], isDzDay ? 0.10 : 0.12,
+              isDzDay ? 0.22 : 0.26
             ]
           }
         });
       }
-      if (!map.getLayer('danger-zones-outline')) {
+      if (!map.getLayer('danger-zones-outline-solid')) {
         map.addLayer({
-          id: 'danger-zones-outline',
+          id: 'danger-zones-outline-solid',
           type: 'line',
           source: 'danger-zones-source',
+          filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['==', ['get', 'category'], 'danger']],
+          layout: { visibility: dzVis },
+          paint: {
+            'line-color': isDzDay ? '#991B1B' : '#F87171',
+            'line-width': isDzDay ? 2.0 : 1.8,
+            'line-opacity': 0.92
+          }
+        });
+      }
+      if (!map.getLayer('danger-zones-outline-dashed')) {
+        map.addLayer({
+          id: 'danger-zones-outline-dashed',
+          type: 'line',
+          source: 'danger-zones-source',
+          filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['!=', ['get', 'category'], 'danger']],
           layout: { visibility: dzVis },
           paint: {
             'line-color': [
               'case',
               ['==', ['get', 'sourceKind'], 'osm-road'], '#D97706',
+              ['==', ['get', 'category'], 'robbery'], isDzDay ? '#BE123C' : '#FB7185',
+              ['==', ['get', 'category'], 'medium'], isDzDay ? '#C2410C' : '#FBBF24',
               ['==', ['get', 'category'], 'road'], '#EA580C',
               ['==', ['get', 'category'], 'crossing'], '#F59E0B',
               '#DC2626'
             ],
-            'line-width': ['case', ['==', ['get', 'sourceKind'], 'osm-road'], 1.5, 2.4],
-            'line-dasharray': [3, 2],
+            'line-width': ['case', ['==', ['get', 'sourceKind'], 'osm-road'], 1.5, 2.2],
+            'line-dasharray': [4, 2],
             'line-opacity': ['case', ['get', 'activeNow'], 0.92, 0.40]
+          }
+        });
+      }
+      if (!map.getLayer('danger-incidents-circle')) {
+        map.addLayer({
+          id: 'danger-incidents-circle',
+          type: 'circle',
+          source: 'danger-zones-source',
+          filter: ['==', ['get', 'category'], 'incident'],
+          layout: { visibility: dzVis },
+          paint: {
+            'circle-radius': 7,
+            'circle-color': '#111827',
+            'circle-stroke-color': '#EF4444',
+            'circle-stroke-width': 2.5
           }
         });
       }
@@ -2649,17 +2697,52 @@
           id: 'danger-zones-label',
           type: 'symbol',
           source: 'danger-zones-source',
-          filter: ['all', ['==', ['get', 'sourceKind'], 'user'], ['==', ['get', 'isCenter'], true]],
+          minzoom: 10,
+          filter: [
+            'all',
+            ['==', ['get', 'isCenter'], true],
+            ['!=', ['get', 'label'], ''],
+            ['any', ['==', ['get', 'sourceKind'], 'user'], ['==', ['get', 'category'], 'incident']]
+          ],
           layout: {
             visibility: dzVis,
             'text-field': ['get', 'label'],
             'text-font': getActiveStyleFont(),
             'text-size': ['interpolate', ['linear'], ['zoom'], 10, 9.5, 14, 11.5],
+            'text-offset': [0, 1.15],
+            'text-anchor': 'top',
             'text-allow-overlap': false
           },
           paint: {
-            'text-color': state.theme === 'day' ? '#7F1D1D' : '#FECACA',
-            'text-halo-color': state.theme === 'day' ? '#FFFFFF' : '#000000',
+            'text-color': isDzDay ? '#7F1D1D' : '#FECACA',
+            'text-halo-color': isDzDay ? '#FFFFFF' : '#000000',
+            'text-halo-width': 2.0
+          }
+        });
+      }
+      if (!map.getLayer('danger-zones-preset-label')) {
+        map.addLayer({
+          id: 'danger-zones-preset-label',
+          type: 'symbol',
+          source: 'danger-zones-source',
+          minzoom: 12.2,
+          filter: [
+            'all',
+            ['==', ['get', 'isCenter'], true],
+            ['!=', ['get', 'label'], ''],
+            ['any', ['==', ['get', 'sourceKind'], 'peyanero'], ['==', ['get', 'sourceKind'], 'kml']],
+            ['!=', ['get', 'category'], 'incident']
+          ],
+          layout: {
+            visibility: dzVis,
+            'text-field': ['get', 'label'],
+            'text-font': getActiveStyleFont(),
+            'text-size': ['interpolate', ['linear'], ['zoom'], 12.2, 9.5, 14.5, 11.5],
+            'text-allow-overlap': false
+          },
+          paint: {
+            'text-color': isDzDay ? '#7F1D1D' : '#FECACA',
+            'text-halo-color': isDzDay ? '#FFFFFF' : '#000000',
             'text-halo-width': 2.0
           }
         });
@@ -3186,14 +3269,27 @@
     state.map.on('click', (e) => {
       if (state.searchResults.length) hideSearchResults();
 
-      // Tap user-marked danger zone polygon to edit/delete
-      if (state.dangerZonesEnabled && state.map.getLayer('danger-zones-fill')) {
-        const dzFeats = state.map.queryRenderedFeatures(e.point, { layers: ['danger-zones-fill'] });
-        const userDz = dzFeats?.find((f) => f.properties?.sourceKind === 'user' && f.properties?.id);
-        if (userDz) {
-          const found = state.dangerZones.find((z) => z.id === userDz.properties.id);
-          if (found) {
-            openDangerZoneModal(found.lat, found.lng, found.name, found);
+      // Tap user-marked or Peyanero/KML danger zone polygon or incident point
+      if (state.dangerZonesEnabled) {
+        const dzLayers = ['danger-incidents-circle', 'danger-zones-fill'].filter((id) => state.map.getLayer(id));
+        if (dzLayers.length) {
+          const dzFeats = state.map.queryRenderedFeatures(e.point, { layers: dzLayers });
+          const userDz = dzFeats?.find((f) => f.properties?.sourceKind === 'user' && f.properties?.id);
+          if (userDz) {
+            const found = state.dangerZones.find((z) => z.id === userDz.properties.id);
+            if (found) {
+              openDangerZoneModal(found.lat, found.lng, found.name, found);
+              return;
+            }
+          }
+          const presetDz = dzFeats?.find((f) => f.properties?.sourceKind === 'peyanero' || f.properties?.sourceKind === 'kml');
+          if (presetDz) {
+            const props = presetDz.properties || {};
+            const packLabel = props.sourceKind === 'kml' ? (state.presetPackMeta?.name || 'Mapa importado') : 'Mapa Peyanero';
+            const catTitle = getDangerCategoryLabel(props.category);
+            const sub = props.customName ? `${props.customName} · ${packLabel}` : `Zona delimitada · ${packLabel}`;
+            const tone = props.category === 'medium' ? 'warn' : 'danger';
+            showFeedback(catTitle, sub, tone, 'warn');
             return;
           }
         }
@@ -4495,15 +4591,35 @@
     box.classList.remove('hidden');
   }
 
-  // #12 Destination & Midpoint Weather + #14 Night Arrival ("Llegás de noche")
+  // #12 Destination & Midpoint Weather + #14 Night Arrival ("Llegás de noche") + Danger Zone Alerts
   async function checkRouteWeatherAndSunset(destLat, destLng, pathLngLat, totalMs) {
     const alerts = [];
-    // Danger zones crossed by route
+    const selectedCand = state.candidateRoutes?.[state.selectedRouteIdx];
+    if (selectedCand?.avoidedDangerCount > 0) {
+      alerts.push({
+        text: `Desvío seguro · evitó ${selectedCand.avoidedDangerCount} zona${selectedCand.avoidedDangerCount === 1 ? '' : 's'}`,
+        tone: 'tone-ok'
+      });
+    }
+    // Danger zones crossed by selected route
     if (Array.isArray(pathLngLat) && pathLngLat.length > 1) {
       const crossed = findDangerZonesOnRoute(pathLngLat);
-      crossed.slice(0, 2).forEach((z) => {
-        alerts.push({ text: `Cruza zona peligrosa: ${z.name}`, tone: 'tone-danger' });
-      });
+      if (crossed.length > 2) {
+        const hasHigh = crossed.some((z) => z.cat !== 'medium' && z.category !== 'road' && z.category !== 'crossing');
+        const firstNamed = crossed.find((z) => z.customName || z.n || z.name);
+        const nameHint = firstNamed ? ` (${firstNamed.customName || firstNamed.n || firstNamed.name})` : '';
+        alerts.push({
+          text: `Cruza ${crossed.length} zonas peligrosas${nameHint}`,
+          tone: hasHigh ? 'tone-danger' : 'tone-warn'
+        });
+      } else {
+        crossed.forEach((z) => {
+          const zCat = z.cat || z.category || 'security';
+          const lbl = z.customName || z.name || z.n || getDangerCategoryLabel(zCat);
+          const tone = zCat === 'medium' || zCat === 'road' || zCat === 'crossing' ? 'tone-warn' : 'tone-danger';
+          alerts.push({ text: `Cruza zona peligrosa: ${lbl}`, tone });
+        });
+      }
     }
     // #14 Night Arrival vs Sunset
     if (state.sunsetIso) {
@@ -4562,7 +4678,7 @@
       .map((r, i) => {
         const mins = Math.max(1, Math.round(r.totalMs / 60000));
         const km = (r.totalMeters / 1000).toFixed(1);
-        const tag = i === 0 ? 'Rápida' : `Alt ${i}`;
+        const tag = r.avoidedDangerCount > 0 ? 'Desvío' : i === 0 ? 'Rápida' : `Alt ${i}`;
         return `<button type="button" class="route-alt-chip ${i === state.selectedRouteIdx ? 'active' : ''}" data-route-idx="${i}">${tag} · ${mins}m · ${km}km</button>`;
       })
       .join('');
@@ -4642,6 +4758,7 @@
     renderAlternativeChips();
     evaluateFuelStopPlanner(picked.pathLngLat, picked.totalMeters);
     fetchRouteWeatherTimeline(picked.pathLngLat, picked.totalMs);
+    checkRouteWeatherAndSunset(state.activeRoute.destLatLng.lat, state.activeRoute.destLatLng.lng, picked.pathLngLat, picked.totalMs);
     saveRouteCache();
     triggerHaptic('tap');
   }
@@ -4767,6 +4884,91 @@
       opts.forceBeeline = true;
     }
 
+    // 2-Pass Smart Route Avoidance for high-risk danger zones (Peyanero/KML + user security circles)
+    if (state.dangerZonesEnabled && state.avoidDangerZones && candidates.length && !opts.forceBeeline) {
+      const isAvoidable = (z) => {
+        if (z.sourceKind === 'user') return (z.category || 'security') === 'security';
+        const c = z.cat || z.category || 'danger';
+        return c === 'danger' || c === 'robbery';
+      };
+      const countHighRisk = (r) => findDangerZonesOnRoute(r.pathLngLat).filter(isAvoidable).length;
+
+      if (candidates.length > 1) {
+        const baseMs = candidates[0].totalMs || 1;
+        const baseRisk = countHighRisk(candidates[0]);
+        if (baseRisk > 0) {
+          let bestIdx = 0;
+          let bestRisk = baseRisk;
+          for (let i = 1; i < candidates.length; i++) {
+            const c = candidates[i];
+            if ((c.totalMs || 0) <= baseMs * 1.45) {
+              const rCount = countHighRisk(c);
+              if (rCount < bestRisk) {
+                bestRisk = rCount;
+                bestIdx = i;
+              }
+            }
+          }
+          if (bestIdx > 0) {
+            const promoted = candidates.splice(bestIdx, 1)[0];
+            promoted.avoidedDangerCount = baseRisk - bestRisk;
+            candidates.unshift(promoted);
+          }
+        }
+      }
+
+      const crossedPrimary = findDangerZonesOnRoute(candidates[0].pathLngLat).filter(isAvoidable);
+      if (crossedPrimary.length > 0 && !state.isOffline) {
+        const excludePolys = buildValhallaExcludePolygons(crossedPrimary, origin, { lat: destLat, lng: destLng });
+        if (excludePolys.length > 0) {
+          const detourCostMap = {
+            fast: { use_highways: 0.85, use_tolls: 0.5, use_trails: 0.0 },
+            notoll: { use_highways: 0.45, use_tolls: 0.0, use_trails: 0.0 },
+            curvy: { use_highways: 0.12, use_tolls: 0.25, use_trails: 0.05 },
+            adventure: { use_highways: 0.10, use_tolls: 0.15, use_trails: 0.85 }
+          };
+          const detourPayload = {
+            locations: [
+              { lat: origin.lat, lon: origin.lng },
+              ...waypoints.map((w) => ({ lat: w.lat, lon: w.lng })),
+              { lat: destLat, lon: destLng }
+            ],
+            costing: 'motorcycle',
+            costing_options: { motorcycle: detourCostMap[profile] || detourCostMap.fast },
+            exclude_polygons: excludePolys,
+            directions_options: { units: 'kilometers', language: 'es-ES' }
+          };
+          try {
+            const ctrl = new AbortController();
+            const tmr = setTimeout(() => ctrl.abort(), 8000);
+            const vRes = await fetch('https://valhalla1.openstreetmap.de/route', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(detourPayload),
+              signal: ctrl.signal
+            });
+            clearTimeout(tmr);
+            if (vRes.ok) {
+              const vData = await vRes.json();
+              if (vData?.trip?.legs?.length) {
+                const detour = parseValhallaTrip(vData.trip, destLat, destLng, destLabel);
+                if (detour.pathLngLat.length > 1 && detour.totalMeters <= candidates[0].totalMeters * 2.2) {
+                  const detourRisk = countHighRisk(detour);
+                  if (detourRisk < crossedPrimary.length) {
+                    detour.avoidedDangerCount = crossedPrimary.length - detourRisk;
+                    candidates.unshift(detour);
+                    usedValhalla = true;
+                  }
+                }
+              }
+            }
+          } catch (err) {
+            console.warn('Valhalla exclude_polygons fallback:', err);
+          }
+        }
+      }
+    }
+
     state.candidateRoutes = candidates;
     state.selectedRouteIdx = 0;
 
@@ -4826,12 +5028,12 @@
     }
 
     updateDynamicIsland();
-    checkRouteWeatherAndSunset(destLat, destLng, primary.pathLngLat, primary.totalMs);
     fetchRouteElevationProfile(primary.pathLngLat);
     if (!opts.silentReroute && !opts.forceBeeline) {
       const altTxt = candidates.length > 1 ? ` · ${candidates.length} opciones` : '';
+      const avoidTxt = primary.avoidedDangerCount > 0 ? ` · Evitó ${primary.avoidedDangerCount} zona(s)` : '';
       const engTxt = profile !== 'fast' && !usedValhalla ? ' (fallback OSRM)' : '';
-      showFeedback(`Ruta ${modeBase} (${km} km)`, `Llegada ${etaStr}${altTxt}${engTxt}`, 'ok', 'nav');
+      showFeedback(`Ruta ${modeBase} (${km} km)`, `Llegada ${etaStr}${avoidTxt}${altTxt}${engTxt}`, 'ok', 'nav');
     }
   }
 
@@ -5476,8 +5678,466 @@
     return !z.nightOnly || isNightTimeNow();
   }
 
+  function getDangerCategoryLabel(cat) {
+    if (cat === 'danger') return 'Zona peligrosa';
+    if (cat === 'robbery') return 'Riesgo por robo';
+    if (cat === 'medium') return 'Riesgo medio';
+    if (cat === 'incident') return 'Robo reportado';
+    if (cat === 'road') return 'Calzada / Ripio';
+    if (cat === 'crossing') return 'Cruce peligroso';
+    return 'Zona insegura';
+  }
+
+  function computeRingStats(ring) {
+    let minLng = Infinity, maxLng = -Infinity, minLat = Infinity, maxLat = -Infinity;
+    let sumLng = 0, sumLat = 0;
+    const count = ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]
+      ? ring.length - 1
+      : ring.length;
+    let perimeterM = 0;
+    for (let i = 0; i < ring.length; i++) {
+      const pt = ring[i];
+      if (pt[0] < minLng) minLng = pt[0];
+      if (pt[0] > maxLng) maxLng = pt[0];
+      if (pt[1] < minLat) minLat = pt[1];
+      if (pt[1] > maxLat) maxLat = pt[1];
+      if (i < count) {
+        sumLng += pt[0];
+        sumLat += pt[1];
+      }
+      if (i > 0) {
+        perimeterM += haversineKm(ring[i - 1][1], ring[i - 1][0], pt[1], pt[0]) * 1000;
+      }
+    }
+    return {
+      bbox: [minLng, minLat, maxLng, maxLat],
+      center: count > 0 ? [sumLng / count, sumLat / count] : [0, 0],
+      perimeterM
+    };
+  }
+
+  function pointInRing(lng, lat, ring) {
+    if (!Array.isArray(ring) || ring.length < 4) return false;
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const xi = ring[i][0], yi = ring[i][1];
+      const xj = ring[j][0], yj = ring[j][1];
+      const intersect = (yi > lat) !== (yj > lat) && lng < ((xj - xi) * (lat - yi)) / (yj - yi + 1e-15) + xi;
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function distanceToSegmentMeters(lat, lng, aLng, aLat, bLng, bLat) {
+    const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+    const scaleX = 111320 * cosLat;
+    const scaleY = 111320;
+    const ax = (aLng - lng) * scaleX;
+    const ay = (aLat - lat) * scaleY;
+    const bx = (bLng - lng) * scaleX;
+    const by = (bLat - lat) * scaleY;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    let t = lenSq > 0 ? -(ax * dx + ay * dy) / lenSq : 0;
+    t = Math.max(0, Math.min(1, t));
+    const px = ax + t * dx;
+    const py = ay + t * dy;
+    return Math.hypot(px, py);
+  }
+
+  function distanceToRingMeters(lat, lng, ring) {
+    let minD = Infinity;
+    for (let i = 1; i < ring.length; i++) {
+      const d = distanceToSegmentMeters(lat, lng, ring[i - 1][0], ring[i - 1][1], ring[i][0], ring[i][1]);
+      if (d < minD) minD = d;
+    }
+    return minD;
+  }
+
+  function simplifyRingForValhalla(ring, maxVerts = 24) {
+    if (!Array.isArray(ring) || ring.length <= maxVerts + 1) return ring;
+    const body = ring.slice(0, ring.length - 1);
+    const step = body.length / maxVerts;
+    const out = [];
+    for (let i = 0; i < maxVerts; i++) {
+      out.push(body[Math.floor(i * step)]);
+    }
+    out.push([out[0][0], out[0][1]]);
+    return out;
+  }
+
+  function buildLocalizedBoxRing(lat, lng, halfSizeM = 250) {
+    const dLat = halfSizeM / 111320;
+    const dLng = halfSizeM / (111320 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+    return [
+      [lng - dLng, lat - dLat],
+      [lng + dLng, lat - dLat],
+      [lng + dLng, lat + dLat],
+      [lng - dLng, lat + dLat],
+      [lng - dLng, lat - dLat]
+    ];
+  }
+
+  function buildValhallaExcludePolygons(crossedZones, origin, dest) {
+    const candidates = [];
+    for (const z of crossedZones) {
+      const isUser = z.sourceKind === 'user';
+      const cat = z.cat || z.category || 'danger';
+      if (isUser && (z.category || 'security') !== 'security') continue;
+      if (!isUser && cat !== 'danger' && cat !== 'robbery') continue;
+
+      if (isUser) {
+        const rad = Math.max(100, Number(z.radiusM) || 500);
+        if (haversineKm(origin.lat, origin.lng, z.lat, z.lng) * 1000 <= rad + 20) continue;
+        if (haversineKm(dest.lat, dest.lng, z.lat, z.lng) * 1000 <= rad + 20) continue;
+        const ring = buildCircleRing(z.lat, z.lng, rad, 12);
+        const perim = 2 * Math.PI * rad;
+        candidates.push({ ring, perim, priority: 1 });
+      } else if (Array.isArray(z.r) && z.r.length >= 4) {
+        if (pointInRing(origin.lng, origin.lat, z.r) || pointInRing(dest.lng, dest.lat, z.r)) continue;
+        if ((z.perimeterM || 0) <= 4500) {
+          const simp = simplifyRingForValhalla(z.r, 24);
+          const perim = z.perimeterM || computeRingStats(simp).perimeterM;
+          candidates.push({ ring: simp, perim, priority: cat === 'danger' ? 0 : 2 });
+        } else if (Array.isArray(z.hitPt)) {
+          const [hLng, hLat] = z.hitPt;
+          const box = buildLocalizedBoxRing(hLat, hLng, 250);
+          if (pointInRing(origin.lng, origin.lat, box) || pointInRing(dest.lng, dest.lat, box)) continue;
+          candidates.push({ ring: box, perim: 2000, priority: cat === 'danger' ? 0 : 2 });
+        }
+      }
+    }
+
+    candidates.sort((a, b) => a.priority - b.priority || a.perim - b.perim);
+    const selected = [];
+    let totalPerim = 0;
+    for (const c of candidates) {
+      if (totalPerim + c.perim > 9000) continue;
+      selected.push(c.ring);
+      totalPerim += c.perim;
+    }
+    return selected;
+  }
+
+  function syncDangerPackUI() {
+    const counts = { danger: 0, robbery: 0, medium: 0, incident: 0 };
+    (state.presetDangerZones || []).forEach((z) => {
+      if (counts[z.cat] !== undefined) counts[z.cat] += 1;
+    });
+    const total = (state.presetDangerZones || []).length;
+    const isCustom = Boolean(state.customDangerPack && Array.isArray(state.customDangerPack.zones) && state.customDangerPack.zones.length);
+    if ($('dzPackTitle')) {
+      $('dzPackTitle').textContent = isCustom
+        ? (state.presetPackMeta?.name || 'Mapa KML / GeoJSON')
+        : 'Mapa Peyanero (AMBA)';
+    }
+    if ($('dzPackCountBadge')) $('dzPackCountBadge').textContent = String(total);
+    document.querySelectorAll('#dzCategoryToggles .dz-cat-btn').forEach((btn) => {
+      const cat = btn.dataset.dzCat;
+      const active = state.dangerCats?.[cat] !== false;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+      const cntEl = btn.querySelector(`[data-dz-count="${cat}"]`);
+      if (cntEl) cntEl.textContent = String(counts[cat] ?? 0);
+    });
+  }
+
+  function initPresetDangerPack() {
+    const hasCustom = Boolean(state.customDangerPack && Array.isArray(state.customDangerPack.zones) && state.customDangerPack.zones.length);
+    const rawPack = hasCustom ? state.customDangerPack : window.PEYANERO_DANGER_ZONES;
+    const sourceKind = hasCustom ? 'kml' : 'peyanero';
+    if (!rawPack || !Array.isArray(rawPack.zones)) {
+      state.presetDangerZones = [];
+      state.presetPackMeta = null;
+      syncDangerPackUI();
+      return;
+    }
+    state.presetPackMeta = rawPack.meta || { name: hasCustom ? 'Mapa importado' : 'ZONAS PELIGROSAS - PEYANERO' };
+    const processed = [];
+    for (const z of rawPack.zones) {
+      if (!z) continue;
+      const cat = z.cat === 'robbery' || z.cat === 'medium' || z.cat === 'incident' ? z.cat : 'danger';
+      if (cat === 'incident' && Array.isArray(z.p) && z.p.length >= 2) {
+        processed.push({
+          id: z.id || `pz_i_${processed.length}`,
+          cat: 'incident',
+          n: String(z.n || '').trim(),
+          p: [Number(z.p[0]), Number(z.p[1])],
+          sourceKind
+        });
+      } else if (Array.isArray(z.r) && z.r.length >= 4) {
+        const stats = computeRingStats(z.r);
+        processed.push({
+          id: z.id || `pz_${cat}_${processed.length}`,
+          cat,
+          n: String(z.n || '').trim(),
+          r: z.r,
+          bbox: stats.bbox,
+          center: stats.center,
+          perimeterM: stats.perimeterM,
+          sourceKind
+        });
+      }
+    }
+    state.presetDangerZones = processed;
+    syncDangerPackUI();
+  }
+
+  function getActivePresetDangerZones() {
+    return (state.presetDangerZones || []).filter((z) => state.dangerCats?.[z.cat] !== false);
+  }
+
+  function cleanImportedZoneName(raw) {
+    const s = String(raw || '').trim();
+    if (!s || /^(Pol[íi]gono|L[íi]nea)\s*\d*$/i.test(s)) return '';
+    return s.slice(0, 64);
+  }
+
+  function closeImportedRing(pts) {
+    if (!Array.isArray(pts) || pts.length < 3) return null;
+    const out = pts.slice();
+    if (out[0][0] !== out[out.length - 1][0] || out[0][1] !== out[out.length - 1][1]) {
+      out.push([out[0][0], out[0][1]]);
+    }
+    return out.length >= 4 ? out : null;
+  }
+
+  function parseKmlCoordString(text) {
+    const pts = [];
+    String(text || '').trim().split(/\s+/).forEach((tok) => {
+      const parts = tok.split(',');
+      if (parts.length < 2) return;
+      const lng = Math.round(Number(parts[0]) * 1e5) / 1e5;
+      const lat = Math.round(Number(parts[1]) * 1e5) / 1e5;
+      if (Number.isNaN(lng) || Number.isNaN(lat)) return;
+      if (!pts.length || pts[pts.length - 1][0] !== lng || pts[pts.length - 1][1] !== lat) {
+        pts.push([lng, lat]);
+      }
+    });
+    return pts;
+  }
+
+  function mapImportedFolderCategory(folderName) {
+    const fn = String(folderName || '').toLowerCase();
+    if (fn.includes('robo') && fn.includes('riesgo')) return 'robbery';
+    if (fn.includes('medio') || fn.includes('precauc') || fn.includes('amarill') || fn.includes('naranj')) return 'medium';
+    if (fn === 'robos' || fn.includes('incidente')) return 'incident';
+    return 'danger';
+  }
+
+  function parseKmlDangerPack(xmlText, fileName) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(xmlText, 'text/xml');
+    if (doc.querySelector('parsererror')) throw new Error('XML KML inválido');
+
+    const getTagLocal = (el, tag) => Array.from(el.children || []).filter((c) => c.localName === tag);
+    const findFirstText = (el, tag) => {
+      const hit = Array.from(el.getElementsByTagName('*')).find((n) => n.localName === tag);
+      return hit ? hit.textContent || '' : '';
+    };
+    const docEl = doc.getElementsByTagName('*');
+    const docNode = Array.from(docEl).find((n) => n.localName === 'Document') || doc.documentElement;
+    const docName = String(getTagLocal(docNode, 'name')[0]?.textContent || fileName || 'Mapa KML').trim().slice(0, 48);
+
+    const folders = getTagLocal(docNode, 'Folder');
+    const containers = folders.length ? folders : [{ localName: 'Folder', children: docNode.children }];
+    const zones = [];
+    const counts = { danger: 0, robbery: 0, medium: 0, incident: 0 };
+
+    const vertexSet4 = (ring) => new Set(ring.map((p) => `${p[0].toFixed(4)},${p[1].toFixed(4)}`));
+
+    containers.forEach((folder) => {
+      const fname = folders.length ? String(getTagLocal(folder, 'name')[0]?.textContent || '').trim() : '';
+      const baseCat = mapImportedFolderCategory(fname);
+      const pms = getTagLocal(folder, 'Placemark');
+      const polySets = [];
+      const pendingLines = [];
+
+      const collectGeom = (el, name) => {
+        getTagLocal(el, 'Polygon').forEach((pg) => {
+          const coordText = findFirstText(pg, 'coordinates');
+          const ring = closeImportedRing(parseKmlCoordString(coordText));
+          if (!ring) return;
+          zones.push({ id: `kml_${baseCat}_${counts[baseCat]++}`, cat: baseCat, n: name, r: ring });
+          polySets.push(vertexSet4(ring));
+        });
+        getTagLocal(el, 'LineString').forEach((ls) => {
+          const pts = parseKmlCoordString(findFirstText(ls, 'coordinates'));
+          if (pts.length >= 3) pendingLines.push({ name, pts });
+        });
+        getTagLocal(el, 'Point').forEach((ptEl) => {
+          const pts = parseKmlCoordString(findFirstText(ptEl, 'coordinates'));
+          if (pts.length) {
+            zones.push({ id: `kml_i_${counts.incident++}`, cat: 'incident', n: name, p: pts[0] });
+          }
+        });
+        getTagLocal(el, 'MultiGeometry').forEach((mg) => collectGeom(mg, name));
+      };
+
+      pms.forEach((pm) => {
+        const name = cleanImportedZoneName(getTagLocal(pm, 'name')[0]?.textContent || '');
+        collectGeom(pm, name);
+      });
+
+      pendingLines.forEach(({ name, pts }) => {
+        const ring = closeImportedRing(pts);
+        if (!ring) return;
+        const lset = vertexSet4(ring);
+        const isDup = polySets.some((pset) => {
+          let inter = 0;
+          lset.forEach((k) => { if (pset.has(k)) inter += 1; });
+          const union = lset.size + pset.size - inter;
+          return union > 0 && inter / union > 0.7;
+        });
+        if (!isDup) {
+          zones.push({ id: `kml_${baseCat}_${counts[baseCat]++}`, cat: baseCat, n: name, r: ring });
+          polySets.push(lset);
+        }
+      });
+    });
+
+    if (!zones.length) throw new Error('El KML no contiene zonas válidas');
+    return { meta: { name: docName, updatedAt: new Date().toISOString(), counts }, zones };
+  }
+
+  function parseGeoJsonDangerPack(jsonText, fileName) {
+    const data = JSON.parse(jsonText);
+    const features = data?.type === 'FeatureCollection' && Array.isArray(data.features)
+      ? data.features
+      : data?.type === 'Feature'
+      ? [data]
+      : [];
+    if (!features.length) throw new Error('GeoJSON sin features');
+    const zones = [];
+    const counts = { danger: 0, robbery: 0, medium: 0, incident: 0 };
+    features.forEach((f) => {
+      const g = f?.geometry;
+      const props = f?.properties || {};
+      if (!g) return;
+      const name = cleanImportedZoneName(props.name || props.n || props.title || '');
+      const rawCat = String(props.cat || props.category || props.folder || '').toLowerCase();
+      const cat = rawCat === 'robbery' || rawCat === 'medium' || rawCat === 'incident' || rawCat === 'danger'
+        ? rawCat
+        : mapImportedFolderCategory(rawCat);
+      if (g.type === 'Polygon' && Array.isArray(g.coordinates?.[0])) {
+        const ring = closeImportedRing(g.coordinates[0].map((c) => [Math.round(c[0] * 1e5) / 1e5, Math.round(c[1] * 1e5) / 1e5]));
+        if (ring) zones.push({ id: `gj_${cat}_${counts[cat]++}`, cat, n: name, r: ring });
+      } else if (g.type === 'MultiPolygon' && Array.isArray(g.coordinates)) {
+        g.coordinates.forEach((poly) => {
+          const ring = closeImportedRing((poly?.[0] || []).map((c) => [Math.round(c[0] * 1e5) / 1e5, Math.round(c[1] * 1e5) / 1e5]));
+          if (ring) zones.push({ id: `gj_${cat}_${counts[cat]++}`, cat, n: name, r: ring });
+        });
+      } else if (g.type === 'Point' && Array.isArray(g.coordinates) && g.coordinates.length >= 2) {
+        zones.push({
+          id: `gj_i_${counts.incident++}`,
+          cat: 'incident',
+          n: name,
+          p: [Math.round(g.coordinates[0] * 1e5) / 1e5, Math.round(g.coordinates[1] * 1e5) / 1e5]
+        });
+      }
+    });
+    if (!zones.length) throw new Error('El GeoJSON no contiene polígonos ni puntos válidos');
+    const packName = String(fileName || 'Mapa GeoJSON').replace(/\.(geo)?json$/i, '').slice(0, 48);
+    return { meta: { name: packName, updatedAt: new Date().toISOString(), counts }, zones };
+  }
+
+  function importDangerPackFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const text = String(reader.result || '');
+        const lower = (file.name || '').toLowerCase();
+        const isKml = lower.endsWith('.kml') || text.trimStart().startsWith('<?xml') || text.includes('<kml');
+        const pack = isKml ? parseKmlDangerPack(text, file.name) : parseGeoJsonDangerPack(text, file.name);
+        state.customDangerPack = pack;
+        localStorage.setItem(STORAGE_KEYS.CUSTOM_DANGER_PACK, JSON.stringify(pack));
+        initPresetDangerPack();
+        syncDangerZonesLayer();
+        evaluateDangerZoneProximity();
+        if (state.activeRoute?.pathLngLat?.length) {
+          checkRouteWeatherAndSunset(state.activeRoute.destLatLng.lat, state.activeRoute.destLatLng.lng, state.activeRoute.pathLngLat, state.activeRoute.totalMs || 0);
+        }
+        triggerHaptic('confirm');
+        showFeedback('Mapa importado', `${pack.zones.length} zonas cargadas`, 'ok', 'check');
+      } catch (err) {
+        console.warn('Danger pack import error:', err);
+        showFeedback('Error al importar', err?.message || 'KML o GeoJSON inválido', 'danger', 'warn');
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  function resetToPeyaneroPack() {
+    state.customDangerPack = null;
+    localStorage.removeItem(STORAGE_KEYS.CUSTOM_DANGER_PACK);
+    initPresetDangerPack();
+    syncDangerZonesLayer();
+    evaluateDangerZoneProximity();
+    if (state.activeRoute?.pathLngLat?.length) {
+      checkRouteWeatherAndSunset(state.activeRoute.destLatLng.lat, state.activeRoute.destLatLng.lng, state.activeRoute.pathLngLat, state.activeRoute.totalMs || 0);
+    }
+    triggerHaptic('confirm');
+    showFeedback('Mapa Peyanero restaurado', `${state.presetDangerZones.length} zonas AMBA`, 'ok', 'check');
+  }
+
   function buildDangerZonesGeoJson() {
     const features = [];
+
+    // 1. Preset Peyanero / KML zones by active category
+    getActivePresetDangerZones().forEach((z) => {
+      if (z.cat === 'incident' && Array.isArray(z.p)) {
+        features.push({
+          type: 'Feature',
+          properties: {
+            id: z.id,
+            sourceKind: z.sourceKind,
+            isCenter: true,
+            category: 'incident',
+            name: z.n || 'Robo reportado',
+            customName: z.n || '',
+            activeNow: true,
+            label: z.n ? `ROBO · ${z.n}` : 'ROBO REPORTADO'
+          },
+          geometry: { type: 'Point', coordinates: z.p }
+        });
+      } else if (Array.isArray(z.r) && z.r.length >= 4) {
+        const catLbl = getDangerCategoryLabel(z.cat);
+        features.push({
+          type: 'Feature',
+          properties: {
+            id: z.id,
+            sourceKind: z.sourceKind,
+            isCenter: false,
+            category: z.cat,
+            name: z.n || catLbl,
+            customName: z.n || '',
+            activeNow: true,
+            label: z.n || ''
+          },
+          geometry: { type: 'Polygon', coordinates: [z.r] }
+        });
+        if (z.n && Array.isArray(z.center)) {
+          features.push({
+            type: 'Feature',
+            properties: {
+              id: z.id,
+              sourceKind: z.sourceKind,
+              isCenter: true,
+              category: z.cat,
+              name: z.n,
+              customName: z.n,
+              activeNow: true,
+              label: z.n
+            },
+            geometry: { type: 'Point', coordinates: z.center }
+          });
+        }
+      }
+    });
+
+    // 2. User-marked circular zones
     (state.dangerZones || []).forEach((z) => {
       if (typeof z.lat !== 'number' || typeof z.lng !== 'number') return;
       const radiusM = Math.max(100, Number(z.radiusM) || 500);
@@ -5520,7 +6180,7 @@
       });
     });
 
-    // Subtle OSM road-risk zones (unpaved / level crossings from cached radars)
+    // 3. Subtle OSM road-risk zones (unpaved / level crossings from cached radars)
     const seenCells = new Set();
     let osmCount = 0;
     for (const item of state.radars || []) {
@@ -5566,7 +6226,14 @@
     }
     map.getSource('danger-zones-source').setData(buildDangerZonesGeoJson());
     const vis = state.dangerZonesEnabled ? 'visible' : 'none';
-    ['danger-zones-fill', 'danger-zones-outline', 'danger-zones-label'].forEach((id) => {
+    [
+      'danger-zones-fill',
+      'danger-zones-outline-solid',
+      'danger-zones-outline-dashed',
+      'danger-incidents-circle',
+      'danger-zones-label',
+      'danger-zones-preset-label'
+    ].forEach((id) => {
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis);
     });
   }
@@ -5584,9 +6251,10 @@
       evaluateDangerZoneProximity();
     }
     if (notify) {
+      const totalCount = getActivePresetDangerZones().length + (state.dangerZones || []).length;
       showFeedback(
         state.dangerZonesEnabled ? 'Zonas peligrosas activas' : 'Zonas peligrosas ocultas',
-        `${state.dangerZones.length} zona(s) marcada(s)`,
+        `${totalCount} zona(s) cargada(s)`,
         state.dangerZonesEnabled ? 'warn' : 'default',
         'dangerZone'
       );
@@ -5594,44 +6262,167 @@
   }
 
   function findDangerZonesOnRoute(pathLngLat) {
-    if (!state.dangerZonesEnabled || !Array.isArray(pathLngLat) || !state.dangerZones.length) return [];
-    const step = Math.max(1, Math.floor(pathLngLat.length / 80));
+    if (!state.dangerZonesEnabled || !Array.isArray(pathLngLat) || pathLngLat.length < 2) return [];
+
+    // Sample points every ~120m (including start & end), capped at ~450 samples
+    const sampled = [pathLngLat[0]];
+    let accM = 0;
+    for (let i = 1; i < pathLngLat.length - 1; i++) {
+      accM += haversineKm(pathLngLat[i - 1][1], pathLngLat[i - 1][0], pathLngLat[i][1], pathLngLat[i][0]) * 1000;
+      if (accM >= 120) {
+        sampled.push(pathLngLat[i]);
+        accM = 0;
+      }
+    }
+    sampled.push(pathLngLat[pathLngLat.length - 1]);
+    const finalSamples = sampled.length > 450
+      ? sampled.filter((_, idx) => idx === 0 || idx === sampled.length - 1 || idx % Math.ceil(sampled.length / 450) === 0)
+      : sampled;
+
+    let rMinLng = Infinity, rMaxLng = -Infinity, rMinLat = Infinity, rMaxLat = -Infinity;
+    for (const pt of finalSamples) {
+      if (pt[0] < rMinLng) rMinLng = pt[0];
+      if (pt[0] > rMaxLng) rMaxLng = pt[0];
+      if (pt[1] < rMinLat) rMinLat = pt[1];
+      if (pt[1] > rMaxLat) rMaxLat = pt[1];
+    }
+
     const crossed = [];
-    for (const z of state.dangerZones) {
+
+    // User circular zones
+    for (const z of state.dangerZones || []) {
       if (!isDangerZoneActiveNow(z)) continue;
       const rad = Math.max(100, Number(z.radiusM) || 500);
-      for (let i = 0; i < pathLngLat.length; i += step) {
-        const pt = pathLngLat[i];
+      for (const pt of finalSamples) {
         if (haversineKm(pt[1], pt[0], z.lat, z.lng) * 1000 <= rad) {
-          crossed.push(z);
+          crossed.push({ ...z, sourceKind: 'user', cat: z.category === 'security' ? 'danger' : z.category, hitPt: pt });
           break;
         }
       }
     }
+
+    // Active preset polygons (danger, robbery, medium)
+    for (const z of getActivePresetDangerZones()) {
+      if (z.cat === 'incident' || !Array.isArray(z.r) || !z.bbox) continue;
+      const [bMinLng, bMinLat, bMaxLng, bMaxLat] = z.bbox;
+      if (bMaxLng < rMinLng || bMinLng > rMaxLng || bMaxLat < rMinLat || bMinLat > rMaxLat) continue;
+      const hits = [];
+      for (const pt of finalSamples) {
+        if (pt[0] < bMinLng || pt[0] > bMaxLng || pt[1] < bMinLat || pt[1] > bMaxLat) continue;
+        if (pointInRing(pt[0], pt[1], z.r)) {
+          hits.push(pt);
+        }
+      }
+      if (hits.length) {
+        crossed.push({ ...z, hitPt: hits[Math.floor(hits.length / 2)] });
+      }
+    }
+
+    const severityRank = (z) => {
+      if (z.sourceKind === 'user' && (z.category || 'security') === 'security') return 1;
+      const c = z.cat || z.category;
+      if (c === 'danger') return 0;
+      if (c === 'robbery') return 2;
+      if (c === 'medium') return 3;
+      if (c === 'crossing') return 4;
+      return 5;
+    };
+    crossed.sort((a, b) => severityRank(a) - severityRank(b));
     return crossed;
   }
 
   function evaluateDangerZoneProximity() {
-    if (!state.dangerZonesEnabled || !state.dangerZones.length || state.lat === null || state.lng === null) {
+    if (!state.dangerZonesEnabled || state.lat === null || state.lng === null) {
       if (state.activeDangerZoneAlert) {
         state.activeDangerZoneAlert = null;
         updateDynamicIsland();
       }
       return;
     }
+
     let best = null;
-    for (const z of state.dangerZones) {
+    const consider = (cand) => {
+      if (!best || cand.rank < best.rank || (cand.rank === best.rank && cand.distM < best.distM)) {
+        best = cand;
+      }
+    };
+
+    // 1. User circular zones
+    for (const z of state.dangerZones || []) {
       if (!isDangerZoneActiveNow(z)) continue;
       const rad = Math.max(100, Number(z.radiusM) || 500);
       const distM = haversineKm(state.lat, state.lng, z.lat, z.lng) * 1000;
       const inside = distM <= rad;
       const approaching = !inside && distM <= rad + 350 && state.speedKmh >= 10;
       if (inside || approaching) {
-        if (!best || (inside && !best.inside) || distM < best.distM) {
-          best = { z, distM, inside };
+        consider({
+          id: z.id,
+          cat: z.category || 'security',
+          name: z.name || 'Zona marcada',
+          distM: Math.max(0, inside ? 0 : distM - rad),
+          inside,
+          rank: inside ? 0 : 1,
+          level: inside ? 'danger' : 'warn',
+          cooldownMs: 300000
+        });
+      }
+    }
+
+    // 2. Active preset polygons and incident dots
+    const padDeg = 0.004;
+    for (const z of getActivePresetDangerZones()) {
+      if (z.cat === 'incident' && Array.isArray(z.p)) {
+        const distM = haversineKm(state.lat, state.lng, z.p[1], z.p[0]) * 1000;
+        if (distM <= 250) {
+          consider({
+            id: z.id,
+            cat: 'incident',
+            name: z.n || 'Robo reportado',
+            distM,
+            inside: false,
+            rank: 4,
+            level: 'warn',
+            silentVoice: distM >= 150,
+            cooldownMs: 300000
+          });
+        }
+        continue;
+      }
+      if (!z.bbox || !Array.isArray(z.r)) continue;
+      const [minLng, minLat, maxLng, maxLat] = z.bbox;
+      if (state.lng < minLng - padDeg || state.lng > maxLng + padDeg || state.lat < minLat - padDeg || state.lat > maxLat + padDeg) {
+        continue;
+      }
+      const inside = pointInRing(state.lng, state.lat, z.r);
+      if (inside) {
+        const isMed = z.cat === 'medium';
+        consider({
+          id: z.id,
+          cat: z.cat,
+          name: z.n || getDangerCategoryLabel(z.cat),
+          distM: 0,
+          inside: true,
+          rank: isMed ? 3 : 0,
+          level: isMed ? 'warn' : 'danger',
+          cooldownMs: isMed ? 900000 : 300000
+        });
+      } else if (z.cat !== 'medium' && state.speedKmh >= 10) {
+        const edgeDistM = distanceToRingMeters(state.lat, state.lng, z.r);
+        if (edgeDistM <= 300) {
+          consider({
+            id: z.id,
+            cat: z.cat,
+            name: z.n || getDangerCategoryLabel(z.cat),
+            distM: edgeDistM,
+            inside: false,
+            rank: 1,
+            level: 'warn',
+            cooldownMs: 300000
+          });
         }
       }
     }
+
     if (!best) {
       if (state.activeDangerZoneAlert) {
         state.activeDangerZoneAlert = null;
@@ -5639,24 +6430,35 @@
       }
       return;
     }
-    const { z, distM, inside } = best;
-    const rounded = Math.max(20, Math.round(distM / 10) * 10);
-    const labelName = z.name || 'Zona marcada';
+
+    const rounded = Math.max(20, Math.round(best.distM / 10) * 10);
+    const catUpper = best.cat === 'robbery'
+      ? 'RIESGO ROBO'
+      : best.cat === 'medium'
+      ? 'RIESGO MEDIO'
+      : best.cat === 'incident'
+      ? 'ROBO REPORTADO'
+      : 'ZONA PELIGROSA';
+
     state.activeDangerZoneAlert = {
-      id: z.id,
-      level: inside ? 'danger' : 'warn',
-      text: inside ? `ZONA PELIGROSA · ${labelName}` : `ZONA PELIGROSA ${rounded}m`,
-      bannerText: inside ? `DENTRO DE ZONA PELIGROSA · ${labelName}` : `ZONA PELIGROSA A ${rounded}m · ${labelName}`,
+      id: best.id,
+      level: best.level,
+      text: best.inside ? `${catUpper} · ${best.name}` : `${catUpper} ${rounded}m`,
+      bannerText: best.inside ? `DENTRO DE ${catUpper} · ${best.name}` : `${catUpper} A ${rounded}m · ${best.name}`,
       maxspeed: 0
     };
     updateDynamicIsland();
 
+    if (best.silentVoice) return;
     const now = Date.now();
-    const lastSpoken = state.dangerZoneSpokenAt[z.id] || 0;
-    if (now - lastSpoken > 300000 && (inside || state.speedKmh >= 15)) {
-      state.dangerZoneSpokenAt[z.id] = now;
-      triggerHaptic(inside ? 'danger' : 'warn');
-      speakSpanish(inside ? `Precaución, estás dentro de la zona peligrosa ${labelName}.` : `Atención, zona peligrosa ${labelName} a ${rounded} metros.`);
+    const lastSpoken = state.dangerZoneSpokenAt[best.id] || 0;
+    if (now - lastSpoken > best.cooldownMs && (best.inside || state.speedKmh >= 15)) {
+      state.dangerZoneSpokenAt[best.id] = now;
+      triggerHaptic(best.level === 'danger' ? 'danger' : 'warn');
+      const speech = best.inside
+        ? `Precaución, estás dentro de ${getDangerCategoryLabel(best.cat)} ${best.name}.`
+        : `Atención, ${getDangerCategoryLabel(best.cat)} ${best.name} a ${rounded} metros.`;
+      speakSpanish(speech);
     }
   }
 
@@ -5755,6 +6557,7 @@
   }
 
   function renderDangerZonesSettingsList() {
+    syncDangerPackUI();
     const badge = $('dzCountBadge');
     const list = $('dzManageList');
     if (badge) badge.textContent = String(state.dangerZones.length);
@@ -5915,7 +6718,7 @@
     });
     const payload = {
       app: 'MotoCockpitPro',
-      version: 30,
+      version: 31,
       exportedAt: new Date().toISOString(),
       data
     };
@@ -6771,6 +7574,7 @@
     };
     if ($('radarsToggle')) $('radarsToggle').checked = state.radarsEnabled;
     if ($('dangerZonesToggle')) $('dangerZonesToggle').checked = state.dangerZonesEnabled;
+    if ($('avoidDangerToggle')) $('avoidDangerToggle').checked = state.avoidDangerZones;
     renderDangerZonesSettingsList();
     if ($('autoThemeToggle')) $('autoThemeToggle').checked = state.autoTheme;
     if ($('autoZoomToggle')) $('autoZoomToggle').checked = state.autoZoom;
@@ -7018,6 +7822,29 @@
       if (!btn) return;
       deleteDangerZone(btn.dataset.dzDel);
     });
+    $('dzCategoryToggles')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-dz-cat]');
+      if (!btn) return;
+      const cat = btn.dataset.dzCat;
+      if (!cat) return;
+      state.dangerCats = { ...(state.dangerCats || { danger: true, robbery: true, medium: true, incident: true }) };
+      state.dangerCats[cat] = state.dangerCats[cat] === false;
+      localStorage.setItem(STORAGE_KEYS.DANGER_CATS, JSON.stringify(state.dangerCats));
+      syncDangerPackUI();
+      syncDangerZonesLayer();
+      evaluateDangerZoneProximity();
+      if (state.activeRoute?.pathLngLat?.length) {
+        checkRouteWeatherAndSunset(state.activeRoute.destLatLng.lat, state.activeRoute.destLatLng.lng, state.activeRoute.pathLngLat, state.activeRoute.totalMs || 0);
+      }
+      triggerHaptic('tap');
+    });
+    $('btnImportKml')?.addEventListener('click', () => $('importKmlInput')?.click());
+    $('importKmlInput')?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (file) importDangerPackFile(file);
+      e.target.value = '';
+    });
+    $('btnResetPeyanero')?.addEventListener('click', resetToPeyaneroPack);
 
     // #28 Rest / Fatigue Banner
     $('btnRestFindCafe')?.addEventListener('click', () => {
@@ -7600,6 +8427,10 @@
             setDangerZonesEnabled(nextDz, false);
           }
         }
+        if ($('avoidDangerToggle')) {
+          state.avoidDangerZones = Boolean($('avoidDangerToggle').checked);
+          localStorage.setItem(STORAGE_KEYS.AVOID_DANGER_ZONES, String(state.avoidDangerZones));
+        }
         renderCurrentRoadPill();
 
         saveTrips();
@@ -7661,6 +8492,7 @@
     // Immediately preload weather/wind & OpenStreetMap vector map (zero API keys)
     const initCenter = getActiveCenter();
     hydrateCachedWeather();
+    initPresetDangerPack();
     fetchWeather(initCenter.lat, initCenter.lng);
     initOsmMap();
     attachMapLongPress();
