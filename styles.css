@@ -529,14 +529,18 @@ body.theme-day .moto-map-pin-inner svg polygon {
 
 .dynamic-island.island-idle {
   border-radius: var(--radius-md);
-  padding: 5px 10px;
-  max-width: calc(100% - 16px);
+  padding: 5px 9px;
+  max-width: calc(100% - max(var(--space-2), env(safe-area-inset-left)) - var(--space-2));
+  overflow: hidden;
 }
 
 .island-compact {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   font-size: 0.78rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -546,6 +550,7 @@ body.theme-day .moto-map-pin-inner svg polygon {
 .island-sep {
   width: 1px;
   height: 12px;
+  flex-shrink: 0;
   background: rgba(255, 255, 255, 0.22);
 }
 
@@ -553,6 +558,7 @@ body.theme-day .moto-map-pin-inner svg polygon {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  flex-shrink: 0;
   font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -580,10 +586,11 @@ body.theme-day .moto-map-pin-inner svg polygon {
   font-variant-numeric: tabular-nums;
 }
 
-.cap-sun { color: var(--island-muted); }
+.cap-clock { flex-shrink: 0; }
+.cap-sun { color: var(--island-muted); flex-shrink: 0; }
 .cap-sun.soon { color: #FBBF24; }
-.cap-bat { color: var(--island-muted); }
-.cap-therm { color: var(--island-muted); }
+.cap-bat { color: var(--island-muted); flex-shrink: 0; }
+.cap-therm { color: var(--island-muted); flex-shrink: 0; }
 .cap-therm.warm { color: #FBBF24; }
 .cap-therm.hot { color: #F87171; }
 
@@ -596,10 +603,23 @@ body.theme-day .moto-map-pin-inner svg polygon {
   font-weight: 700;
   letter-spacing: 0.03em;
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 1;
 }
 
 .island-alert-chip.chip-danger {
   background: #DC2626;
+}
+
+.dynamic-island.island-idle.island-alert-warn .cap-sun,
+.dynamic-island.island-idle.island-alert-warn .cap-bat,
+.dynamic-island.island-idle.island-alert-warn .cap-therm,
+.dynamic-island.island-idle.island-alert-danger .cap-sun,
+.dynamic-island.island-idle.island-alert-danger .cap-bat,
+.dynamic-island.island-idle.island-alert-danger .cap-therm {
+  display: none;
 }
 
 .dynamic-island.island-alert-warn:not(.island-nav-active) {
@@ -859,13 +879,13 @@ body.theme-day .dynamic-island.island-nav-active {
 .current-road-pill {
   position: absolute;
   top: calc(max(var(--space-2), env(safe-area-inset-top)) + 40px);
-  left: 54px;
+  left: calc(max(var(--space-2), env(safe-area-inset-left)) + 48px);
   z-index: 20;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 40px;
-  max-width: calc(100% - 116px);
+  max-width: calc(100% - max(var(--space-2), env(safe-area-inset-left)) - 108px);
   padding: 4px 8px;
   border-radius: var(--radius-md);
   background: var(--surface-1);
@@ -926,7 +946,7 @@ body.theme-day .dynamic-island.island-nav-active {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-width: calc(100% - 68px);
+  max-width: calc(100% - max(var(--space-2), env(safe-area-inset-left)) - 56px);
 }
 
 .liquid-bar {
@@ -969,7 +989,8 @@ body.theme-day .dynamic-island.island-nav-active {
   align-items: center;
   gap: 6px;
   padding-right: 4px;
-  width: 240px;
+  width: min(240px, calc(100% - 76px));
+  min-width: 0;
 }
 
 .search-close-btn {
@@ -1009,7 +1030,7 @@ body.theme-day .dynamic-island.island-nav-active {
 
 .search-results-panel {
   width: 320px;
-  max-width: calc(100vw - 24px);
+  max-width: 100%;
   max-height: 220px;
   overflow-y: auto;
   background: var(--surface-1);
@@ -1497,7 +1518,7 @@ body.theme-day #btnRadars.active {
   box-shadow: var(--chrome-shadow);
   opacity: 0;
   pointer-events: none;
-  max-width: calc(100% - 24px);
+  max-width: calc(100% - max(var(--space-2), env(safe-area-inset-left)) - 16px);
   transition: opacity 0.18s var(--ease-out), transform 0.18s var(--ease-out);
 }
 
@@ -1554,7 +1575,7 @@ body.theme-day #btnRadars.active {
 .fuel-route-banner,
 .rest-stop-banner {
   position: absolute;
-  left: var(--space-2);
+  left: max(var(--space-2), env(safe-area-inset-left));
   right: 56px;
   bottom: 84px;
   z-index: 26;
@@ -1614,7 +1635,7 @@ body.theme-day #btnRadars.active {
    ========================================================================== */
 .route-footer {
   position: absolute;
-  left: var(--space-2);
+  left: max(var(--space-2), env(safe-area-inset-left));
   right: 56px;
   bottom: var(--space-2);
   z-index: 26;
@@ -3043,19 +3064,80 @@ body[data-layout="sport"] .cockpit {
 }
 
 body[data-layout="sport"] .cluster-zone {
-  grid-template-rows: 1.55fr 0.72fr auto auto 40px;
+  grid-template-rows: 1fr 64px 58px 54px 36px;
+}
+
+body[data-layout="sport"] .card-speed-hero {
+  padding: 5px var(--space-3) 6px;
+  gap: 2px;
+  overflow: hidden;
+}
+
+body[data-layout="sport"] .speed-flank-chip.left {
+  width: 46px;
+  height: 46px;
+  border-width: 3.5px;
+}
+
+body[data-layout="sport"] .speed-flank-chip.left .sf-val {
+  font-size: 1.32rem;
+}
+
+body[data-layout="sport"] .speed-flank-chip.right {
+  width: 58px;
+  height: 46px;
+}
+
+body[data-layout="sport"] .speed-flank-chip.right .sf-val {
+  font-size: 1.24rem;
+}
+
+body[data-layout="sport"] .card-lean {
+  padding: 4px var(--space-3) 8px;
+  overflow: hidden;
+}
+
+body[data-layout="sport"] .card-alt {
+  padding: 4px var(--space-3) 8px;
+  overflow: hidden;
+}
+
+body[data-layout="sport"] .lean-readout,
+body[data-layout="sport"] .alt-readout {
+  font-size: 1.56rem;
+  line-height: 0.98;
+}
+
+body[data-layout="sport"] .alt-sub {
+  display: none;
 }
 
 body[data-layout="sport"] .card-perf {
   display: flex;
+  padding: 5px var(--space-3);
+  overflow: hidden;
+}
+
+body[data-layout="sport"] .card-trips-bar {
+  padding: 0;
+}
+
+body[data-layout="sport"] .trip-col {
+  padding: 4px 10px;
 }
 
 body[data-layout="sport"] .speed-num {
-  font-size: 4.35rem;
+  font-size: 3.15rem;
+}
+
+body[data-layout="sport"] .speed-unit {
+  font-size: 0.60rem;
+  margin-top: 1px;
 }
 
 body[data-layout="sport"] .map-weather-hud .mwh-radar,
-body[data-layout="sport"] .map-weather-hud .mwh-sub {
+body[data-layout="sport"] .map-weather-hud .mwh-sub,
+body[data-layout="sport"] .dynamic-island.island-idle .cap-sun {
   display: none;
 }
 
@@ -3070,6 +3152,9 @@ body[data-layout="mapfull"] .speed-flank-chip,
 body[data-layout="mapfull"] .speed-mini-stats .mini-stat-btn,
 body[data-layout="mapfull"] .speed-mini-stats .mini-stat,
 body[data-layout="mapfull"] .speed-mini-stats .dot-sep,
+body[data-layout="mapfull"] .fuel-lbl span,
+body[data-layout="mapfull"] .load-profile-chip,
+body[data-layout="mapfull"] .heading-pill .src-tag,
 body[data-layout="mapfull"] .action-dock .q-btn span {
   display: none;
 }
@@ -3078,12 +3163,29 @@ body[data-layout="mapfull"] .cluster-zone {
   grid-template-rows: 1fr 44px;
 }
 
+body[data-layout="mapfull"] .card-speed-hero {
+  padding: 8px;
+}
+
+body[data-layout="mapfull"] .fuel-val {
+  font-size: 0.78rem;
+}
+
 body[data-layout="mapfull"] .speed-num {
   font-size: 3.1rem;
 }
 
 body[data-layout="mapfull"] .action-dock {
   grid-template-columns: repeat(5, 1fr);
+}
+
+body[data-layout="mapfull"] .action-dock .q-btn {
+  padding: 0;
+}
+
+body[data-layout="mapfull"] .action-dock .q-btn svg {
+  width: 15px;
+  height: 15px;
 }
 
 /* Riding Mode (> 15 km/h) Auto-Simplification */
@@ -3099,6 +3201,11 @@ body.riding-mode .hide-riding,
 body.riding-mode .alt-sub,
 body.riding-mode .mwh-sub {
   display: none;
+}
+
+body.riding-mode .current-road-pill {
+  left: max(var(--space-2), env(safe-area-inset-left));
+  max-width: calc(100% - max(var(--space-2), env(safe-area-inset-left)) - 60px);
 }
 
 body.riding-mode .cluster-zone {
