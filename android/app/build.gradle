@@ -11,8 +11,8 @@ android {
         applicationId 'com.ivanrfari.motocockpit'
         minSdk 26
         targetSdk 35
-        versionCode 30
-        versionName '30.0'
+        versionCode 31
+        versionName '31.0'
     }
 
     buildTypes {
@@ -41,7 +41,7 @@ dependencies {
 // Automatically sync single-source-of-truth web cockpit files into APK assets
 tasks.register('syncWebAssets', Copy) {
     from(rootProject.file('..')) {
-        include 'index.html', 'styles.css', 'app.js', 'manifest.json'
+        include 'index.html', 'styles.css', 'app.js', 'peyanero-zones.js', 'manifest.json'
     }
     into layout.projectDirectory.dir('src/main/assets/www')
 }
