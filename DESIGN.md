@@ -79,6 +79,10 @@ All numeric telemetry enforces `font-variant-numeric: tabular-nums`.
   - **Bundled Offline Pack (`peyanero-zones.js`, 68 KB):** 263 curated AMBA/CABA features from *ZONAS PELIGROSAS - PEYANERO* (`danger`: 239 solid red, `robbery`: 21 dashed rose deduplicated, `medium`: 2 dashed orange, `incident`: 1 dark/red dot) rendered strictly below active routes with zoom-gated labels (`minzoom: 10` user/incidents, `minzoom: 12.2` named preset polygons).
   - **2-Pass Smart Route Avoidance:** Valhalla `POST /route` with `exclude_polygons` bounded to `<= 9,000 m` total perimeter (localized `500×500 m` box fallback for polygons `> 4,500 m`), scoring pass-1 alternatives and prepending safer detours with `.route-meta-pill.tone-ok` (`Desvío seguro`).
   - **Exact Polygon Engine & Importer:** Ray-casting `pointInRing`, equirectangular `distanceToRingMeters`, `~120 m` route sampling, per-category toggles (`#dzCategoryToggles`) in Settings Group 4, and in-app `.kml` / `.geojson` importer with 1-tap restore to Peyanero.
+- **v32.0 Polish (Safe-Area, Concise Alerts & Layout Fit):**
+  - **Cutout-Safe Containment:** `#dynamicIsland`, `#currentRoadPill`, `#mapSearchOverlay`, `#sideFeedbackPill`, `#fuelRouteBanner`, `#restStopBanner`, and `#routeFooter` all respect `env(safe-area-inset-left)` and stay strictly inside `.map-zone`. Idle alerts auto-hide secondary `.cap-sun`/`.cap-bat`/`.cap-therm` chips (`body[data-layout="sport"]` also hides `.cap-sun` idle), and `body.riding-mode` shifts `#currentRoadPill` flush left.
+  - **Concise Non-Redundant Alerts & Free-Ride Voice:** Idle `#islandAlertChip` displays uppercase category only (`RIESGO ROBO`, `ZONA PELIGROSA`, `RIESGO MEDIO`, `ROBO`), distinct custom names appear only in wide banners/speech, GPS pill drops `GPS` prefix when satellite count is known (`6 SAT · ±129m`), and `#dangerVoiceFreeRideToggle` (default `false`) gates danger-zone voice alerts outside active navigation.
+  - **Telemetry & Layout Fixes:** `maxSpeedKmh` persists with `tripA` across restarts (resetting cleanly on Trip A/`MÁX` reset). Sport layout uses exact `1fr 64px 58px 54px 36px` rows (`padding: 0` on `.card-trips-bar`) and MapFull hides `.fuel-lbl span`/`.load-profile-chip`/`.src-tag` so `100% · 360 km` fits cleanly inside `122px`.
 - **Layouts & Skins preserved:** `balanced`, `sport`, `mapfull` and `voge`, `bmw`, `ktm`, `retro`.
 
 ---
@@ -86,4 +90,4 @@ All numeric telemetry enforces `font-variant-numeric: tabular-nums`.
 ## 5. Mandatory Visual QA Gate (`802×360`)
 
 1. Run `node --check peyanero-zones.js && node --check app.js`.
-2. Serve locally and inspect screenshots strictly at **`802×360`** across Day AMBA + Peyanero categories, Day Route with danger alerts/detour in `#routeFooter`, Night OLED AMBA, and grouped `#settingsModal` Group 4, confirming `0` uncaught JS exceptions and zero clipping/overlap.
+2. Serve locally and inspect screenshots strictly at **`802×360`** across Day Balanced, Sport, MapFull, and grouped `#settingsModal` Group 4 (plus Day Route / Night OLED when modifying map or routing), confirming `0` uncaught JS exceptions and zero clipping/overlap.

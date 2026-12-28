@@ -1,4 +1,4 @@
-// MotoCockpit Pro TFT v31.0 — Peyanero AMBA Danger Zones + Valhalla Avoidance + KML/GeoJSON Importer
+// MotoCockpit Pro TFT v32.0 — Safe-Area Polish, Concise Danger Alerts & Free-Ride Danger Voice Toggle
 // - Beeline Moto II Overhaul (B1-B8): Day/Night/Red-Night, 2-col layout, peripheral turn-soon ring,
 //   dynamic zoom & real junction angles, hazard bar, auto-reroute in Route mode, voice/stop controls, compass w/o dest
 // - Navigation Engine (#1-#6, #9, #11, #12, #15-#18): Look-Ahead camera padding, polyline projection & trimming,
@@ -60,6 +60,7 @@
     DANGER_ZONES_ENABLED: 'moto_danger_zones_enabled',
     DANGER_CATS: 'moto_danger_cats_v31',
     AVOID_DANGER_ZONES: 'moto_avoid_danger_zones_v31',
+    DANGER_VOICE_FREE_RIDE: 'moto_danger_voice_free_ride_v32',
     CUSTOM_DANGER_PACK: 'moto_custom_danger_pack_v31'
   };
 
@@ -233,7 +234,7 @@
     gpsAccuracyM: null,
     speedKmh: 0,
     displaySpeedKmh: 0,
-    maxSpeedKmh: 0,
+    maxSpeedKmh: Number(loadTrip(STORAGE_KEYS.TRIP_A)?.maxSpeedKmh || 0),
     targetHeadingDeg: 0,
     displayHeadingDeg: 0,
     mapVisualHeadingDeg: 0,
@@ -337,6 +338,7 @@
     dangerZonesEnabled: localStorage.getItem(STORAGE_KEYS.DANGER_ZONES_ENABLED) !== 'false',
     dangerCats: loadJson(STORAGE_KEYS.DANGER_CATS, { danger: true, robbery: true, medium: true, incident: true }),
     avoidDangerZones: localStorage.getItem(STORAGE_KEYS.AVOID_DANGER_ZONES) !== 'false',
+    dangerVoiceFreeRide: localStorage.getItem(STORAGE_KEYS.DANGER_VOICE_FREE_RIDE) === 'true',
     customDangerPack: loadJson(STORAGE_KEYS.CUSTOM_DANGER_PACK, null),
     presetDangerZones: [],
     presetPackMeta: null,
@@ -1182,8 +1184,9 @@
     } catch (_) {}
 
     const gpsPill = $('gpsStatus');
-    const satPrefix = state.gpsSatUsed > 0 ? `${state.gpsSatUsed} SAT · ` : '';
-    gpsPill.querySelector('.gps-text').textContent = `GPS ${satPrefix}±${Math.round(accM)}m`;
+    gpsPill.querySelector('.gps-text').textContent = state.gpsSatUsed > 0
+      ? `${state.gpsSatUsed} SAT · ±${Math.round(accM)}m`
+      : `GPS ±${Math.round(accM)}m`;
     gpsPill.className = 'gps-pill ' + (accM <= 25 ? 'pill-ok' : 'pill-warn');
 
     let dtSec = 0;
@@ -1207,7 +1210,10 @@
     if (kmh < 1.5) kmh = 0;
 
     state.speedKmh = kmh;
-    if (kmh > state.maxSpeedKmh) state.maxSpeedKmh = kmh;
+    if (kmh > state.maxSpeedKmh) {
+      state.maxSpeedKmh = kmh;
+      if (state.tripA) state.tripA.maxSpeedKmh = state.maxSpeedKmh;
+    }
     updateAutoRidingMode(kmh, now);
     updateSprintTimers(kmh, now);
 
@@ -3285,9 +3291,9 @@
           const presetDz = dzFeats?.find((f) => f.properties?.sourceKind === 'peyanero' || f.properties?.sourceKind === 'kml');
           if (presetDz) {
             const props = presetDz.properties || {};
-            const packLabel = props.sourceKind === 'kml' ? (state.presetPackMeta?.name || 'Mapa importado') : 'Mapa Peyanero';
+            const packShort = props.sourceKind === 'kml' ? (state.presetPackMeta?.name || 'Mapa KML') : 'Peyanero';
             const catTitle = getDangerCategoryLabel(props.category);
-            const sub = props.customName ? `${props.customName} · ${packLabel}` : `Zona delimitada · ${packLabel}`;
+            const sub = props.customName ? `${props.customName} · ${packShort}` : packShort;
             const tone = props.category === 'medium' ? 'warn' : 'danger';
             showFeedback(catTitle, sub, tone, 'warn');
             return;
@@ -4604,20 +4610,22 @@
     // Danger zones crossed by selected route
     if (Array.isArray(pathLngLat) && pathLngLat.length > 1) {
       const crossed = findDangerZonesOnRoute(pathLngLat);
-      if (crossed.length > 2) {
+      if (crossed.length > 1) {
         const hasHigh = crossed.some((z) => z.cat !== 'medium' && z.category !== 'road' && z.category !== 'crossing');
-        const firstNamed = crossed.find((z) => z.customName || z.n || z.name);
+        const firstNamed = crossed.find((z) => z.customName || z.n || (z.sourceKind === 'user' && z.name));
         const nameHint = firstNamed ? ` (${firstNamed.customName || firstNamed.n || firstNamed.name})` : '';
         alerts.push({
-          text: `Cruza ${crossed.length} zonas peligrosas${nameHint}`,
+          text: `Cruza ${crossed.length} zonas${nameHint}`,
           tone: hasHigh ? 'tone-danger' : 'tone-warn'
         });
-      } else {
-        crossed.forEach((z) => {
-          const zCat = z.cat || z.category || 'security';
-          const lbl = z.customName || z.name || z.n || getDangerCategoryLabel(zCat);
-          const tone = zCat === 'medium' || zCat === 'road' || zCat === 'crossing' ? 'tone-warn' : 'tone-danger';
-          alerts.push({ text: `Cruza zona peligrosa: ${lbl}`, tone });
+      } else if (crossed.length === 1) {
+        const z = crossed[0];
+        const zCat = z.cat || z.category || 'security';
+        const realName = z.customName || z.n || (z.sourceKind === 'user' ? z.name : '');
+        const tone = zCat === 'medium' || zCat === 'road' || zCat === 'crossing' ? 'tone-warn' : 'tone-danger';
+        alerts.push({
+          text: realName ? `Cruza ${realName}` : `Cruza ${getDangerCategoryLabel(zCat).toLowerCase()}`,
+          tone
         });
       }
     }
@@ -5270,7 +5278,8 @@
       showFeedback('Trip A reiniciado', 'Autonomía restablecida al 100%', 'ok', 'fuel');
     }
 
-    state.tripA = { distKm: 0, movingSec: 0 };
+    state.tripA = { distKm: 0, movingSec: 0, maxSpeedKmh: 0 };
+    state.maxSpeedKmh = 0;
     state.fuelDetourStation = null;
     $('fuelRouteBanner')?.classList.add('hidden');
     saveTrips();
@@ -6347,6 +6356,8 @@
       }
     };
 
+    const genericUserRe = /^(Zona insegura|Calzada \/ Ripio|Cruce peligroso|Zona marcada)$/i;
+
     // 1. User circular zones
     for (const z of state.dangerZones || []) {
       if (!isDangerZoneActiveNow(z)) continue;
@@ -6355,10 +6366,11 @@
       const inside = distM <= rad;
       const approaching = !inside && distM <= rad + 350 && state.speedKmh >= 10;
       if (inside || approaching) {
+        const cleanName = z.name && !genericUserRe.test(String(z.name).trim()) ? String(z.name).trim() : '';
         consider({
           id: z.id,
           cat: z.category || 'security',
-          name: z.name || 'Zona marcada',
+          customName: cleanName,
           distM: Math.max(0, inside ? 0 : distM - rad),
           inside,
           rank: inside ? 0 : 1,
@@ -6377,7 +6389,7 @@
           consider({
             id: z.id,
             cat: 'incident',
-            name: z.n || 'Robo reportado',
+            customName: z.n || '',
             distM,
             inside: false,
             rank: 4,
@@ -6399,7 +6411,7 @@
         consider({
           id: z.id,
           cat: z.cat,
-          name: z.n || getDangerCategoryLabel(z.cat),
+          customName: z.n || '',
           distM: 0,
           inside: true,
           rank: isMed ? 3 : 0,
@@ -6412,7 +6424,7 @@
           consider({
             id: z.id,
             cat: z.cat,
-            name: z.n || getDangerCategoryLabel(z.cat),
+            customName: z.n || '',
             distM: edgeDistM,
             inside: false,
             rank: 1,
@@ -6437,28 +6449,58 @@
       : best.cat === 'medium'
       ? 'RIESGO MEDIO'
       : best.cat === 'incident'
-      ? 'ROBO REPORTADO'
+      ? 'ROBO'
+      : best.cat === 'road'
+      ? 'CALZADA'
+      : best.cat === 'crossing'
+      ? 'CRUCE'
       : 'ZONA PELIGROSA';
+
+    const compactText = best.inside
+      ? catUpper
+      : best.cat === 'incident' && rounded < 40
+      ? catUpper
+      : `${catUpper} ${rounded}m`;
+    const wideBannerText = best.inside
+      ? (best.customName ? `${catUpper} · ${best.customName}` : catUpper)
+      : (best.customName ? `${catUpper} ${rounded}m · ${best.customName}` : `${catUpper} ${rounded}m`);
 
     state.activeDangerZoneAlert = {
       id: best.id,
       level: best.level,
-      text: best.inside ? `${catUpper} · ${best.name}` : `${catUpper} ${rounded}m`,
-      bannerText: best.inside ? `DENTRO DE ${catUpper} · ${best.name}` : `${catUpper} A ${rounded}m · ${best.name}`,
+      text: compactText,
+      bannerText: wideBannerText,
       maxspeed: 0
     };
     updateDynamicIsland();
 
-    if (best.silentVoice) return;
-    const now = Date.now();
-    const lastSpoken = state.dangerZoneSpokenAt[best.id] || 0;
-    if (now - lastSpoken > best.cooldownMs && (best.inside || state.speedKmh >= 15)) {
-      state.dangerZoneSpokenAt[best.id] = now;
-      triggerHaptic(best.level === 'danger' ? 'danger' : 'warn');
-      const speech = best.inside
-        ? `Precaución, estás dentro de ${getDangerCategoryLabel(best.cat)} ${best.name}.`
-        : `Atención, ${getDangerCategoryLabel(best.cat)} ${best.name} a ${rounded} metros.`;
-      speakSpanish(speech);
+    const isNavigating = Boolean(state.activeRoute?.navStarted);
+    const allowVoice = isNavigating
+      ? state.voiceEnabled
+      : (state.dangerVoiceFreeRide && state.voiceEnabled && state.speedKmh >= 5);
+    if (!best.silentVoice && allowVoice) {
+      const now = Date.now();
+      const lastSpoken = state.dangerZoneSpokenAt[best.id] || 0;
+      if (now - lastSpoken > best.cooldownMs && (best.inside || state.speedKmh >= 15)) {
+        state.dangerZoneSpokenAt[best.id] = now;
+        triggerHaptic(best.level === 'danger' ? 'danger' : 'warn');
+        const catSpoken = best.cat === 'robbery'
+          ? 'zona de riesgo por robo'
+          : best.cat === 'medium'
+          ? 'zona de riesgo medio'
+          : best.cat === 'incident'
+          ? 'punto de robo reportado'
+          : best.cat === 'road'
+          ? 'calzada peligrosa'
+          : best.cat === 'crossing'
+          ? 'cruce peligroso'
+          : 'zona peligrosa';
+        const nameSuffix = best.customName ? ` ${best.customName}` : '';
+        const speech = best.inside
+          ? `Precaución, ${catSpoken}${nameSuffix}.`
+          : `Atención, ${catSpoken}${nameSuffix} a ${rounded} metros.`;
+        speakSpanish(speech);
+      }
     }
   }
 
@@ -6718,7 +6760,7 @@
     });
     const payload = {
       app: 'MotoCockpitPro',
-      version: 31,
+      version: 32,
       exportedAt: new Date().toISOString(),
       data
     };
@@ -7575,6 +7617,7 @@
     if ($('radarsToggle')) $('radarsToggle').checked = state.radarsEnabled;
     if ($('dangerZonesToggle')) $('dangerZonesToggle').checked = state.dangerZonesEnabled;
     if ($('avoidDangerToggle')) $('avoidDangerToggle').checked = state.avoidDangerZones;
+    if ($('dangerVoiceFreeRideToggle')) $('dangerVoiceFreeRideToggle').checked = state.dangerVoiceFreeRide;
     renderDangerZonesSettingsList();
     if ($('autoThemeToggle')) $('autoThemeToggle').checked = state.autoTheme;
     if ($('autoZoomToggle')) $('autoZoomToggle').checked = state.autoZoom;
@@ -7891,7 +7934,7 @@
       if (e.target === $('tripSummaryModal')) closeTripSummaryModal();
     });
     $('btnSumResetTrip')?.addEventListener('click', () => {
-      state.tripA = { distKm: 0, movingSec: 0 };
+      state.tripA = { distKm: 0, movingSec: 0, maxSpeedKmh: 0 };
       state.maxSpeedKmh = 0;
       state.maxLeanLeft = 0;
       state.maxLeanRight = 0;
@@ -8148,6 +8191,8 @@
 
     $('btnResetMaxSpeed')?.addEventListener('click', () => {
       state.maxSpeedKmh = 0;
+      if (state.tripA) state.tripA.maxSpeedKmh = 0;
+      saveTrips();
       renderTelemetry();
       triggerHaptic('tap');
       showFeedback('Máxima reiniciada', 'Nuevo registro desde 0', 'default', 'check');
@@ -8430,6 +8475,10 @@
         if ($('avoidDangerToggle')) {
           state.avoidDangerZones = Boolean($('avoidDangerToggle').checked);
           localStorage.setItem(STORAGE_KEYS.AVOID_DANGER_ZONES, String(state.avoidDangerZones));
+        }
+        if ($('dangerVoiceFreeRideToggle')) {
+          state.dangerVoiceFreeRide = Boolean($('dangerVoiceFreeRideToggle').checked);
+          localStorage.setItem(STORAGE_KEYS.DANGER_VOICE_FREE_RIDE, String(state.dangerVoiceFreeRide));
         }
         renderCurrentRoadPill();
 
