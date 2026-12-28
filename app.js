@@ -1,4 +1,4 @@
-// MotoCockpit Pro TFT v32.0 — Safe-Area Polish, Concise Danger Alerts & Free-Ride Danger Voice Toggle
+// MotoCockpit Pro TFT v33.0 — Zonas Peligrosas AMBA, Safe-Area Polish, Concise Alerts & Free-Ride Voice Toggle
 // - Beeline Moto II Overhaul (B1-B8): Day/Night/Red-Night, 2-col layout, peripheral turn-soon ring,
 //   dynamic zoom & real junction angles, hazard bar, auto-reroute in Route mode, voice/stop controls, compass w/o dest
 // - Navigation Engine (#1-#6, #9, #11, #12, #15-#18): Look-Ahead camera padding, polyline projection & trimming,
@@ -2607,7 +2607,7 @@
         });
       }
 
-      // 0. Danger Zones (Peyanero/KML categories + user-marked + OSM unpaved/rail risk) rendered UNDER routes
+      // 0. Danger Zones (AMBA/KML categories + user-marked + OSM unpaved/rail risk) rendered UNDER routes
       const isDzDay = state.theme === 'day' && !state.mapTypeSatellite;
       const dzData = buildDangerZonesGeoJson();
       if (!map.getSource('danger-zones-source')) {
@@ -2736,7 +2736,7 @@
             'all',
             ['==', ['get', 'isCenter'], true],
             ['!=', ['get', 'label'], ''],
-            ['any', ['==', ['get', 'sourceKind'], 'peyanero'], ['==', ['get', 'sourceKind'], 'kml']],
+            ['any', ['==', ['get', 'sourceKind'], 'preset'], ['==', ['get', 'sourceKind'], 'kml']],
             ['!=', ['get', 'category'], 'incident']
           ],
           layout: {
@@ -3275,7 +3275,7 @@
     state.map.on('click', (e) => {
       if (state.searchResults.length) hideSearchResults();
 
-      // Tap user-marked or Peyanero/KML danger zone polygon or incident point
+      // Tap user-marked or AMBA/KML danger zone polygon or incident point
       if (state.dangerZonesEnabled) {
         const dzLayers = ['danger-incidents-circle', 'danger-zones-fill'].filter((id) => state.map.getLayer(id));
         if (dzLayers.length) {
@@ -3288,12 +3288,12 @@
               return;
             }
           }
-          const presetDz = dzFeats?.find((f) => f.properties?.sourceKind === 'peyanero' || f.properties?.sourceKind === 'kml');
+          const presetDz = dzFeats?.find((f) => f.properties?.sourceKind === 'preset' || f.properties?.sourceKind === 'kml');
           if (presetDz) {
             const props = presetDz.properties || {};
-            const packShort = props.sourceKind === 'kml' ? (state.presetPackMeta?.name || 'Mapa KML') : 'Peyanero';
+            const packShort = props.sourceKind === 'kml' ? (state.presetPackMeta?.name || 'Mapa KML') : 'Mapa AMBA';
             const catTitle = getDangerCategoryLabel(props.category);
-            const sub = props.customName ? `${props.customName} · ${packShort}` : packShort;
+            const sub = props.customName ? props.customName : packShort;
             const tone = props.category === 'medium' ? 'warn' : 'danger';
             showFeedback(catTitle, sub, tone, 'warn');
             return;
@@ -4892,7 +4892,7 @@
       opts.forceBeeline = true;
     }
 
-    // 2-Pass Smart Route Avoidance for high-risk danger zones (Peyanero/KML + user security circles)
+    // 2-Pass Smart Route Avoidance for high-risk danger zones (AMBA/KML + user security circles)
     if (state.dangerZonesEnabled && state.avoidDangerZones && candidates.length && !opts.forceBeeline) {
       const isAvoidable = (z) => {
         if (z.sourceKind === 'user') return (z.category || 'security') === 'security';
@@ -5839,7 +5839,7 @@
     if ($('dzPackTitle')) {
       $('dzPackTitle').textContent = isCustom
         ? (state.presetPackMeta?.name || 'Mapa KML / GeoJSON')
-        : 'Mapa Peyanero (AMBA)';
+        : 'Zonas peligrosas (AMBA)';
     }
     if ($('dzPackCountBadge')) $('dzPackCountBadge').textContent = String(total);
     document.querySelectorAll('#dzCategoryToggles .dz-cat-btn').forEach((btn) => {
@@ -5854,15 +5854,15 @@
 
   function initPresetDangerPack() {
     const hasCustom = Boolean(state.customDangerPack && Array.isArray(state.customDangerPack.zones) && state.customDangerPack.zones.length);
-    const rawPack = hasCustom ? state.customDangerPack : window.PEYANERO_DANGER_ZONES;
-    const sourceKind = hasCustom ? 'kml' : 'peyanero';
+    const rawPack = hasCustom ? state.customDangerPack : window.AMBA_DANGER_ZONES;
+    const sourceKind = hasCustom ? 'kml' : 'preset';
     if (!rawPack || !Array.isArray(rawPack.zones)) {
       state.presetDangerZones = [];
       state.presetPackMeta = null;
       syncDangerPackUI();
       return;
     }
-    state.presetPackMeta = rawPack.meta || { name: hasCustom ? 'Mapa importado' : 'ZONAS PELIGROSAS - PEYANERO' };
+    state.presetPackMeta = rawPack.meta || { name: hasCustom ? 'Mapa importado' : 'Zonas peligrosas (AMBA)' };
     const processed = [];
     for (const z of rawPack.zones) {
       if (!z) continue;
@@ -5947,7 +5947,8 @@
     };
     const docEl = doc.getElementsByTagName('*');
     const docNode = Array.from(docEl).find((n) => n.localName === 'Document') || doc.documentElement;
-    const docName = String(getTagLocal(docNode, 'name')[0]?.textContent || fileName || 'Mapa KML').trim().slice(0, 48);
+    const rawDocName = String(getTagLocal(docNode, 'name')[0]?.textContent || fileName || 'Mapa KML').trim();
+    const docName = /^zonas\s+peligrosas\s*[-–·]/i.test(rawDocName) ? 'Zonas peligrosas (AMBA)' : rawDocName.slice(0, 48);
 
     const folders = getTagLocal(docNode, 'Folder');
     const containers = folders.length ? folders : [{ localName: 'Folder', children: docNode.children }];
@@ -6078,7 +6079,7 @@
     reader.readAsText(file);
   }
 
-  function resetToPeyaneroPack() {
+  function resetToDefaultDangerPack() {
     state.customDangerPack = null;
     localStorage.removeItem(STORAGE_KEYS.CUSTOM_DANGER_PACK);
     initPresetDangerPack();
@@ -6088,13 +6089,13 @@
       checkRouteWeatherAndSunset(state.activeRoute.destLatLng.lat, state.activeRoute.destLatLng.lng, state.activeRoute.pathLngLat, state.activeRoute.totalMs || 0);
     }
     triggerHaptic('confirm');
-    showFeedback('Mapa Peyanero restaurado', `${state.presetDangerZones.length} zonas AMBA`, 'ok', 'check');
+    showFeedback('Mapa base restaurado', `${state.presetDangerZones.length} zonas AMBA`, 'ok', 'check');
   }
 
   function buildDangerZonesGeoJson() {
     const features = [];
 
-    // 1. Preset Peyanero / KML zones by active category
+    // 1. Preset AMBA / KML zones by active category
     getActivePresetDangerZones().forEach((z) => {
       if (z.cat === 'incident' && Array.isArray(z.p)) {
         features.push({
@@ -6760,7 +6761,7 @@
     });
     const payload = {
       app: 'MotoCockpitPro',
-      version: 32,
+      version: 33,
       exportedAt: new Date().toISOString(),
       data
     };
@@ -7887,7 +7888,7 @@
       if (file) importDangerPackFile(file);
       e.target.value = '';
     });
-    $('btnResetPeyanero')?.addEventListener('click', resetToPeyaneroPack);
+    $('btnResetDangerPack')?.addEventListener('click', resetToDefaultDangerPack);
 
     // #28 Rest / Fatigue Banner
     $('btnRestFindCafe')?.addEventListener('click', () => {

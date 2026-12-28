@@ -8,7 +8,7 @@ on:
       - 'index.html'
       - 'styles.css'
       - 'app.js'
-      - 'peyanero-zones.js'
+      - 'danger-zones-amba.js'
       - 'manifest.json'
       - 'android/**'
       - '.github/workflows/build-apk.yml'
@@ -39,20 +39,20 @@ jobs:
         run: gradle assembleRelease
 
       - name: Prepare named APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk MotoCockpit-Pro-TFT-v32.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk MotoCockpit-Pro-TFT-v33.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MotoCockpit-Pro-TFT-v32-APK
-          path: MotoCockpit-Pro-TFT-v32.apk
+          name: MotoCockpit-Pro-TFT-v33-APK
+          path: MotoCockpit-Pro-TFT-v33.apk
 
-      - name: Attach APK to GitHub Release v32.0
+      - name: Attach APK to GitHub Release v33.0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v32.0 >/dev/null 2>&1; then
-            gh release upload v32.0 MotoCockpit-Pro-TFT-v32.apk --clobber
+          if gh release view v33.0 >/dev/null 2>&1; then
+            gh release upload v33.0 MotoCockpit-Pro-TFT-v33.apk --clobber
           else
-            gh release create v32.0 MotoCockpit-Pro-TFT-v32.apk --title "MotoCockpit Pro TFT v32.0 Safe-Area Fixes, Concise Danger Alerts & Free-Ride Voice Toggle (Android APK)" --generate-notes
+            gh release create v33.0 MotoCockpit-Pro-TFT-v33.apk --title "MotoCockpit Pro TFT v33.0 Zonas Peligrosas AMBA (Android APK)" --generate-notes
           fi
