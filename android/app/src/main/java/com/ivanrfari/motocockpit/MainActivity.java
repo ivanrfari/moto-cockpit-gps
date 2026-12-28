@@ -11,6 +11,13 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.location.GnssStatus;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.location.OnNmeaMessageListener;
+import android.os.Handler;
+import android.os.Looper;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
@@ -132,6 +139,21 @@ public class MainActivity extends Activity implements SensorEventListener {
     private long lastSensorPushMs = 0L;
     private long lastLightPushMs = 0L;
 
+    // Native Android GNSS (#7): 1Hz GPS + satellite count + NMEA MSL altitude
+    private LocationManager locationManager;
+    private LocationListener nativeLocListener;
+    private GnssStatus.Callback gnssStatusCallback;
+    private OnNmeaMessageListener nmeaListener;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private boolean nativeGpsRegistered = false;
+    private volatile int satUsed = 0;
+    private volatile int satTotal = 0;
+    private volatile double nmeaMslAltM = Double.NaN;
+    private volatile double nmeaGeoidSepM = Double.NaN;
+    private volatile long nmeaMslAtMs = 0L;
+    private volatile long lastGpsFixMs = 0L;
+    private volatile Location pendingLastKnownLoc = null;
+
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -210,6 +232,11 @@ public class MainActivity extends Activity implements SensorEventListener {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 webPageReady = true;
+                if (pendingLastKnownLoc != null) {
+                    Location cached = pendingLastKnownLoc;
+                    pendingLastKnownLoc = null;
+                    pushNativeLocation(cached);
+                }
             }
 
             @Override
@@ -495,14 +522,186 @@ public class MainActivity extends Activity implements SensorEventListener {
         // Handled smoothly by GPS-priority heading fusion
     }
 
+    @SuppressLint("MissingPermission")
+    private void startNativeGps() {
+        if (nativeGpsRegistered || !hasLocationPermission()) return;
+        try {
+            if (locationManager == null) {
+                locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+            }
+            if (locationManager == null) return;
+
+            if (nativeLocListener == null) {
+                nativeLocListener = new LocationListener() {
+                    @Override
+                    public void onLocationChanged(Location location) {
+                        pushNativeLocation(location);
+                    }
+
+                    @Override
+                    public void onProviderEnabled(String provider) {}
+
+                    @Override
+                    public void onProviderDisabled(String provider) {}
+
+                    @Override
+                    @SuppressWarnings("deprecation")
+                    public void onStatusChanged(String provider, int status, Bundle extras) {}
+                };
+            }
+
+            if (gnssStatusCallback == null) {
+                gnssStatusCallback = new GnssStatus.Callback() {
+                    @Override
+                    public void onSatelliteStatusChanged(GnssStatus status) {
+                        int total = status.getSatelliteCount();
+                        int used = 0;
+                        for (int i = 0; i < total; i++) {
+                            if (status.usedInFix(i)) used++;
+                        }
+                        satTotal = total;
+                        satUsed = used;
+                    }
+                };
+            }
+
+            if (nmeaListener == null) {
+                nmeaListener = (message, timestamp) -> {
+                    if (message == null) return;
+                    if (!message.startsWith("$GPGGA") && !message.startsWith("$GNGGA")) return;
+                    try {
+                        String[] parts = message.split(",");
+                        if (parts.length >= 12 && !parts[6].isEmpty() && !"0".equals(parts[6])) {
+                            if (!parts[9].isEmpty()) {
+                                nmeaMslAltM = Double.parseDouble(parts[9]);
+                                nmeaMslAtMs = SystemClock.elapsedRealtime();
+                            }
+                            if (!parts[11].isEmpty()) {
+                                nmeaGeoidSepM = Double.parseDouble(parts[11]);
+                            }
+                        }
+                    } catch (Exception ignored) {
+                    }
+                };
+            }
+
+            try {
+                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 800L, 0f, nativeLocListener, Looper.getMainLooper());
+            } catch (Exception ignored) {
+            }
+            try {
+                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 4000L, 10f, nativeLocListener, Looper.getMainLooper());
+            } catch (Exception ignored) {
+            }
+            try {
+                locationManager.registerGnssStatusCallback(gnssStatusCallback, mainHandler);
+            } catch (Exception ignored) {
+            }
+            try {
+                locationManager.addNmeaListener(nmeaListener, mainHandler);
+            } catch (Exception ignored) {
+            }
+
+            try {
+                Location last = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+                if (last != null && (System.currentTimeMillis() - last.getTime()) < 300000L) {
+                    if (webPageReady) {
+                        pushNativeLocation(last);
+                    } else {
+                        pendingLastKnownLoc = last;
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+
+            nativeGpsRegistered = true;
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void stopNativeGps() {
+        if (!nativeGpsRegistered || locationManager == null) return;
+        try {
+            if (nativeLocListener != null) {
+                locationManager.removeUpdates(nativeLocListener);
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            if (gnssStatusCallback != null) {
+                locationManager.unregisterGnssStatusCallback(gnssStatusCallback);
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            if (nmeaListener != null) {
+                locationManager.removeNmeaListener(nmeaListener);
+            }
+        } catch (Exception ignored) {
+        }
+        nativeGpsRegistered = false;
+    }
+
+    private void pushNativeLocation(final Location loc) {
+        if (loc == null) return;
+        long elapsed = SystemClock.elapsedRealtime();
+        String provider = loc.getProvider();
+        boolean isGps = LocationManager.GPS_PROVIDER.equals(provider);
+        if (!isGps && (elapsed - lastGpsFixMs) < 10000L) {
+            return;
+        }
+        if (isGps) {
+            lastGpsFixMs = elapsed;
+        }
+
+        double altVal = Double.NaN;
+        boolean isMsl = false;
+        if (!Double.isNaN(nmeaMslAltM) && (elapsed - nmeaMslAtMs) < 5000L) {
+            altVal = nmeaMslAltM;
+            isMsl = true;
+        } else if (loc.hasAltitude() && !Double.isNaN(nmeaGeoidSepM)) {
+            altVal = loc.getAltitude() - nmeaGeoidSepM;
+            isMsl = true;
+        } else if (loc.hasAltitude()) {
+            altVal = loc.getAltitude();
+        }
+
+        final String latArg = String.format(Locale.US, "%.7f", loc.getLatitude());
+        final String lngArg = String.format(Locale.US, "%.7f", loc.getLongitude());
+        final String speedArg = loc.hasSpeed() ? String.format(Locale.US, "%.3f", loc.getSpeed()) : "null";
+        final String bearingArg = loc.hasBearing() ? String.format(Locale.US, "%.2f", loc.getBearing()) : "null";
+        final String altArg = !Double.isNaN(altVal) ? String.format(Locale.US, "%.1f", altVal) : "null";
+        final String accArg = loc.hasAccuracy() ? String.format(Locale.US, "%.1f", loc.getAccuracy()) : "15.0";
+        final int used = satUsed;
+        final int total = satTotal;
+        final boolean mslFlag = isMsl;
+
+        if (!webPageReady || webView == null) {
+            pendingLastKnownLoc = loc;
+            return;
+        }
+        webView.post(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript(
+                        "window.__onNativeGps && window.__onNativeGps("
+                                + latArg + "," + lngArg + "," + speedArg + "," + bearingArg + ","
+                                + altArg + "," + accArg + "," + used + "," + total + "," + mslFlag + ");",
+                        null
+                );
+            }
+        });
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
         registerSensors();
+        startNativeGps();
     }
 
     @Override
     protected void onPause() {
+        stopNativeGps();
         unregisterSensors();
         super.onPause();
     }
@@ -540,6 +739,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             boolean granted = hasLocationPermission();
             if (granted) {
                 startForegroundServiceIfPermitted();
+                startNativeGps();
             }
             if (pendingGeoCallback != null) {
                 pendingGeoCallback.invoke(pendingGeoOrigin, granted, granted);
@@ -1127,6 +1327,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     protected void onDestroy() {
         adjustAutoVolumeNative(0);
         stopForegroundServiceSafe();
+        stopNativeGps();
         unregisterSensors();
         stopNativeSpeech();
         tileExecutor.shutdownNow();
@@ -1145,7 +1346,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         public String getSensorCaps() {
             return String.format(
                     Locale.US,
-                    "{\"native\":true,\"hasCompass\":%b,\"hasGyro\":%b,\"hasAccel\":%b,\"hasLight\":%b,\"hasTts\":true,\"hasMedia\":true,\"hasOfflineCache\":true,\"hasThermal\":true,\"hasBrightness\":true,\"hasBgService\":true,\"hasAutoVol\":true,\"hasVolKeys\":true}",
+                    "{\"native\":true,\"hasCompass\":%b,\"hasGyro\":%b,\"hasAccel\":%b,\"hasLight\":%b,\"hasTts\":true,\"hasMedia\":true,\"hasOfflineCache\":true,\"hasThermal\":true,\"hasBrightness\":true,\"hasBgService\":true,\"hasAutoVol\":true,\"hasVolKeys\":true,\"hasNativeGps\":true}",
                     hasCompass,
                     hasGyro,
                     hasAccel,

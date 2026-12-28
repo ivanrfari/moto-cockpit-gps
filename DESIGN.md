@@ -68,6 +68,13 @@ All numeric telemetry enforces `font-variant-numeric: tabular-nums`.
 - **Route Preview Footer (`#routeFooter`):** vertical stack with **4-column grid** for `#routeWeatherTimeline` (`25%`, `50%`, `75%`, `100%`) so all four weather nodes fit cleanly at `802×360` without clipping.
 - **Beeline Moto II:** Theme-aware (`Day`, `Night OLED`, `Red-Night`) 2-column layout with `196–204px` circular dial, `.bl2-next-strip` cleanly 2-line clamped via `border-bottom: 4px solid transparent`, and `#FEE2E2`/`#B91C1C` Day stop button.
 - **Settings Sheet:** 4 clean `.settings-group` cards (*Navegación y Mapa*, *Audio y Conducción*, *Moto y Tablero*, *Seguridad y Sistema*). No promotional banner, no obsolete `Glass Tint` slider.
+- **v30.0 Additions:**
+  - **Native Android GNSS (`#7`):** 1 Hz `LocationManager` + `GnssStatus` sat count (`GPS X SAT · ±Ym`) + NMEA `$GPGGA/$GNGGA` geoidal MSL altitude (`SNM geoidal`).
+  - **Resilient Cache & Fallback (`#11`):** `localStorage` weather/search caching with `429` backoff and Photon → Nominatim → Open-Meteo Geocoding → local fallback chain.
+  - **1-Tap Quick POIs (`#21`):** 4-column `.poi-quick-row` (`Nafta`, `Taller`, `Parador`, `Hospital`) sorted by forward detour along active route (relaxes `650 m` → `1500 m` for rural stretches).
+  - **Enhanced Free-Ride (`#23`):** `#currentRoadPill` displays highway shield (`.crp-ref`), street/road name (`.crp-name`), and real circular OSM speed limit sign (`.crp-limit`) when riding without a route.
+  - **Aerodynamic Wind Streamlines:** 22 curved quadratic Bézier tapered ribbons fading `0 → 0.55 → 1.0` alpha with sleek 4-point filled dart arrowheads and forward-half contrast halo.
+  - **Danger Zones:** User-marked polygons (`Inseguridad`, `Calzada / Ripio`, `Cruce peligroso`, radius `250 m–2 km`, optional *Solo de noche*) plus subtle OSM `unpaved`/`rail` zones rendered below routes, with map/route/voice/Beeline alerts and Settings management list.
 - **Layouts & Skins preserved:** `balanced`, `sport`, `mapfull` and `voge`, `bmw`, `ktm`, `retro`.
 
 ---

@@ -855,24 +855,64 @@ body.theme-day .dynamic-island.island-nav-active {
   flex-shrink: 0;
 }
 
-/* Free-ride current street pill */
+/* Free-ride current street + highway shield + OSM speed limit bar (#23) */
 .current-road-pill {
   position: absolute;
   top: calc(max(var(--space-2), env(safe-area-inset-top)) + 40px);
   left: 54px;
   z-index: 20;
-  max-width: 230px;
-  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  max-width: calc(100% - 116px);
+  padding: 4px 8px;
   border-radius: var(--radius-md);
   background: var(--surface-1);
   border: var(--chrome-border);
   box-shadow: var(--chrome-shadow);
   color: var(--text);
-  font-size: 0.78rem;
+}
+
+.crp-ref {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--font-display);
+  font-size: 0.80rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1.1;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.crp-name {
+  font-size: 0.80rem;
   font-weight: 700;
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.crp-limit {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 2.5px solid #DC2626;
+  color: #000000;
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ==========================================================================
@@ -1025,6 +1065,40 @@ body.theme-day .dynamic-island.island-nav-active {
 .fav-quick-btn.is-set {
   border-color: var(--accent);
   background: var(--accent-soft);
+}
+
+.poi-quick-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+.poi-quick-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 44px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--hairline);
+  color: var(--text);
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.poi-quick-btn:active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.poi-quick-btn svg {
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
 }
 
 .sr-row-wrap {
@@ -1769,6 +1843,12 @@ body.theme-day .route-alt-chip.active {
   box-shadow: var(--chrome-shadow);
 }
 
+.map-lp-menu {
+  right: auto;
+  bottom: auto;
+  width: 248px;
+}
+
 .map-lp-head {
   display: flex;
   align-items: center;
@@ -1799,8 +1879,8 @@ body.theme-day .route-alt-chip.active {
 
 .map-lp-btns {
   display: grid;
-  grid-template-columns: 1.1fr 1fr 1fr;
-  gap: 6px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
 }
 
 .map-lp-btn {
@@ -1821,6 +1901,12 @@ body.theme-day .route-alt-chip.active {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);
+}
+
+.map-lp-btn.danger-act {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 .junction-preview-bar {
@@ -3574,6 +3660,114 @@ body.theme-day .btn-primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);
+}
+
+/* Danger Zone Modal & Settings Management */
+#dangerZoneModal .modal-body {
+  gap: 7px;
+  padding: 9px 14px;
+}
+
+.dz-chip-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.dz-chip-row.dz-chip-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.dz-chip {
+  height: 34px;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--hairline-strong);
+  color: var(--text);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.dz-chip.active {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #FFFFFF;
+}
+
+.btn-danger-outline {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-bg);
+  border: 1px solid var(--danger);
+  color: var(--danger);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.dz-settings-box {
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  border: 1px solid var(--hairline);
+}
+
+.dz-manage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 112px;
+  overflow-y: auto;
+}
+
+.dz-manage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--hairline);
+}
+
+.dz-manage-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dz-manage-meta b {
+  font-size: 0.76rem;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dz-manage-meta span {
+  font-size: 0.66rem;
+  color: var(--muted);
+}
+
+.dz-del-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-bg);
+  color: var(--danger);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+#btnDangerZones.active {
+  background: #DC2626;
+  border-color: #991B1B;
+  color: #FFFFFF;
 }
 
 .turn-list-body {

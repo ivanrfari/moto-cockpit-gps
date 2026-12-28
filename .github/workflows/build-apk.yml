@@ -38,20 +38,20 @@ jobs:
         run: gradle assembleRelease
 
       - name: Prepare named APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk MotoCockpit-Pro-TFT-v29.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk MotoCockpit-Pro-TFT-v30.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MotoCockpit-Pro-TFT-v29-APK
-          path: MotoCockpit-Pro-TFT-v29.apk
+          name: MotoCockpit-Pro-TFT-v30-APK
+          path: MotoCockpit-Pro-TFT-v30.apk
 
-      - name: Attach APK to GitHub Release v29.0
+      - name: Attach APK to GitHub Release v30.0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v29.0 >/dev/null 2>&1; then
-            gh release upload v29.0 MotoCockpit-Pro-TFT-v29.apk --clobber
+          if gh release view v30.0 >/dev/null 2>&1; then
+            gh release upload v30.0 MotoCockpit-Pro-TFT-v30.apk --clobber
           else
-            gh release create v29.0 MotoCockpit-Pro-TFT-v29.apk --title "MotoCockpit Pro TFT v29.0 Zero-Slop OEM Instrument Design (Android APK)" --generate-notes
+            gh release create v30.0 MotoCockpit-Pro-TFT-v30.apk --title "MotoCockpit Pro TFT v30.0 Native GNSS, Resilient Cache, POIs, Wind & Danger Zones (Android APK)" --generate-notes
           fi
