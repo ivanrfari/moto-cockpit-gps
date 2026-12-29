@@ -859,6 +859,176 @@ body.theme-day .dynamic-island.island-nav-active {
   white-space: nowrap;
 }
 
+/* Highway Exit / Branch Signpost Chip (#7) */
+.nav-exit-sign {
+  background: #065F46;
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 1;
+}
+
+/* Intermediate Waypoint Strip + 1-Tap Skip (#10) */
+.island-wp-bar {
+  margin-top: 5px;
+  padding: 3px 6px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.34);
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.iwp-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.iwp-skip-btn {
+  padding: 3px 9px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #FFFFFF;
+  font-size: 0.72rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.iwp-skip-btn:active {
+  background: var(--surface-3);
+}
+
+/* Garmin Zumo / TomTom Rider Route Progress Bar (#6) */
+.route-progress-bar {
+  position: relative;
+  margin-top: 6px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.38);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  overflow: visible;
+}
+
+.rpb-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+.rpb-ticks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.rpb-tick {
+  position: absolute;
+  top: -1px;
+  width: 5px;
+  height: 7px;
+  border-radius: 2px;
+  transform: translateX(-50%);
+}
+
+.rpb-tick.tick-danger { background: #EF4444; }
+.rpb-tick.tick-robbery { background: #F43F5E; }
+.rpb-tick.tick-medium { background: #F59E0B; }
+.rpb-tick.tick-radar {
+  background: #FFFFFF;
+  border: 1.5px solid #EF4444;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.rpb-tick.tick-toll { background: #F59E0B; }
+.rpb-tick.tick-wp {
+  background: #22C55E;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+}
+.rpb-tick.tick-fuel { background: #38BDF8; }
+.rpb-tick.tick-passed { opacity: 0.35; }
+
+.rpb-bike-pip {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 2px solid #000000;
+  transform: translate(-50%, -50%);
+}
+
+/* Route Preview Waypoint Chips (#10) */
+.route-wp-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.route-wp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--hairline-strong);
+  color: var(--text);
+  font-size: 0.72rem;
+  font-weight: 700;
+  max-width: 100%;
+}
+
+.route-wp-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 150px;
+}
+
+.route-wp-remove {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 800;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.route-wp-remove:active {
+  color: #EF4444;
+}
+
+/* Disabled Toggle Coupling (Free-Ride Voice Master OFF) */
+.ios-toggle-row.toggle-disabled {
+  opacity: 0.48;
+}
+
 .radar-strip-limit {
   width: 24px;
   height: 24px;
@@ -1764,8 +1934,7 @@ body.theme-day #btnRadars.active {
 }
 
 .route-profile-row,
-.route-alt-row,
-.route-meta-alerts {
+.route-alt-row {
   display: flex;
   flex-wrap: nowrap;
   gap: 4px;
@@ -1773,9 +1942,21 @@ body.theme-day #btnRadars.active {
   scrollbar-width: none;
 }
 
+.route-meta-alerts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+body.route-preview-open #navNextStepStrip,
+body.route-preview-open #navRadarStrip,
+body.route-preview-open #navWaypointBar,
+body.route-preview-open #routeProgressBar {
+  display: none;
+}
+
 .route-profile-row::-webkit-scrollbar,
-.route-alt-row::-webkit-scrollbar,
-.route-meta-alerts::-webkit-scrollbar {
+.route-alt-row::-webkit-scrollbar {
   display: none;
 }
 
@@ -3326,25 +3507,113 @@ body.riding-mode[data-layout="sport"] .cluster-zone {
   grid-template-rows: 1.8fr 0.72fr auto auto;
 }
 
-/* Winter Glove Mode */
-body.glove-mode .map-fab,
+/* Winter Glove Mode — Layout-Safe Extra-Large Touch Targets (v35) */
+body.glove-mode .map-fabs > .map-fab,
+body.glove-mode .map-tools-anchor > .map-fab,
 body.glove-mode .zoom-btn {
-  width: 48px;
-  height: 46px;
+  width: 46px;
+  height: 44px;
 }
 
-body.glove-mode .nav-mini-btn {
+body.glove-mode .map-tools-popover {
+  right: 54px;
+  bottom: 56px;
+  grid-template-columns: repeat(4, 42px);
+  gap: 4px;
+}
+
+body.glove-mode .map-tools-popover .map-fab {
   width: 42px;
   height: 42px;
 }
 
-body.glove-mode .btn-start-nav {
-  height: 44px;
-  font-size: 0.96rem;
+body.glove-mode .media-pill,
+body.glove-mode .route-footer,
+body.glove-mode .fuel-route-banner,
+body.glove-mode .rest-stop-banner {
+  right: 60px;
 }
 
-body.glove-mode .cluster-zone {
-  grid-template-rows: 1.82fr 0.88fr auto 48px;
+body.glove-mode .media-btn {
+  width: 40px;
+  height: 40px;
+}
+
+body.glove-mode .search-trigger-btn {
+  width: 46px;
+  height: 44px;
+}
+
+body.glove-mode .current-road-pill {
+  left: calc(max(var(--space-2), env(safe-area-inset-left)) + 54px);
+  max-width: calc(100% - max(var(--space-2), env(safe-area-inset-left)) - 118px);
+}
+
+body.glove-mode.riding-mode .current-road-pill {
+  left: max(var(--space-2), env(safe-area-inset-left));
+  max-width: calc(100% - max(var(--space-2), env(safe-area-inset-left)) - 64px);
+}
+
+body.glove-mode .nav-mini-btn {
+  width: 40px;
+  height: 40px;
+}
+
+body.glove-mode .btn-start-nav {
+  height: 42px;
+  font-size: 0.94rem;
+}
+
+body.glove-mode .route-prof-chip {
+  min-height: 29px;
+  font-size: 0.76rem;
+}
+
+body.glove-mode .iwp-skip-btn {
+  padding: 5px 12px;
+  font-size: 0.78rem;
+}
+
+body.glove-mode .rain-radar-bar {
+  height: 34px;
+}
+
+body.glove-mode .rrb-btn {
+  width: 28px;
+  height: 28px;
+}
+
+body.glove-mode .modal-close-btn {
+  width: 40px;
+  height: 40px;
+}
+
+body.glove-mode .ios-toggle-row {
+  min-height: 44px;
+}
+
+body.glove-mode[data-layout="balanced"] .cluster-zone {
+  grid-template-rows: 1.76fr 0.84fr auto 44px;
+}
+
+body.glove-mode[data-layout="sport"] .cluster-zone {
+  grid-template-rows: 1fr 62px 54px 52px 42px;
+}
+
+body.glove-mode[data-layout="mapfull"] .cluster-zone {
+  grid-template-rows: 1fr 48px;
+}
+
+body.glove-mode.riding-mode[data-layout="balanced"] .cluster-zone {
+  grid-template-rows: 2.0fr 0.85fr auto;
+}
+
+body.glove-mode.riding-mode[data-layout="sport"] .cluster-zone {
+  grid-template-rows: 1.8fr 0.72fr auto auto;
+}
+
+body.glove-mode.riding-mode[data-layout="mapfull"] .cluster-zone {
+  grid-template-rows: 1fr;
 }
 
 body.glove-mode .bl2-pill-btn {
@@ -3353,11 +3622,6 @@ body.glove-mode .bl2-pill-btn {
 
 body.glove-mode .bl2-pill-btn.bl2-icon-btn {
   flex: 0 0 44px;
-}
-
-body.glove-mode .media-btn {
-  width: 42px;
-  height: 42px;
 }
 
 /* ==========================================================================
