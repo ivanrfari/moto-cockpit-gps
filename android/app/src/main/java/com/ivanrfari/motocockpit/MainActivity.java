@@ -54,6 +54,7 @@ import android.widget.Toast;
 import androidx.webkit.WebViewAssetLoader;
 
 import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -63,6 +64,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLDecoder;
 import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.Locale;
@@ -70,6 +72,8 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class MainActivity extends Activity implements SensorEventListener {
 
@@ -153,6 +157,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     private volatile long nmeaMslAtMs = 0L;
     private volatile long lastGpsFixMs = 0L;
     private volatile Location pendingLastKnownLoc = null;
+    private volatile String pendingIncomingIntentJson = null;
 
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
     @Override
@@ -237,6 +242,9 @@ public class MainActivity extends Activity implements SensorEventListener {
                     pendingLastKnownLoc = null;
                     pushNativeLocation(cached);
                 }
+                if (pendingIncomingIntentJson != null) {
+                    dispatchIncomingIntentToWeb();
+                }
             }
 
             @Override
@@ -307,6 +315,236 @@ public class MainActivity extends Activity implements SensorEventListener {
             webView.restoreState(savedInstanceState);
         } else {
             webView.loadUrl(ENTRY_URL);
+        }
+        handleIncomingIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingIntent(intent);
+    }
+
+    private void dispatchIncomingIntentToWeb() {
+        if (webView == null || !webPageReady) return;
+        webView.post(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript(
+                        "window.__consumeNativeIncomingDestination && window.__consumeNativeIncomingDestination();",
+                        null
+                );
+            }
+        });
+    }
+
+    private void handleIncomingIntent(final Intent intent) {
+        if (intent == null) return;
+        final String action = intent.getAction();
+        if (action == null) return;
+
+        String rawUrl = null;
+        String rawText = null;
+        String subject = null;
+        String source = "intent";
+
+        if (Intent.ACTION_VIEW.equals(action)) {
+            Uri data = intent.getData();
+            if (data == null) return;
+            rawUrl = data.toString();
+            source = "view";
+        } else if (Intent.ACTION_SEND.equals(action) && "text/plain".equals(intent.getType())) {
+            rawText = intent.getStringExtra(Intent.EXTRA_TEXT);
+            subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+            if (rawText == null || rawText.trim().isEmpty()) return;
+            source = "share";
+        } else {
+            return;
+        }
+
+        final String finalRawUrl = rawUrl;
+        final String finalRawText = rawText;
+        final String finalSubject = subject;
+        final String finalSource = source;
+
+        final boolean needsRedirect = needsShortUrlResolution(finalRawUrl != null ? finalRawUrl : finalRawText);
+        if (needsRedirect) {
+            tileExecutor.execute(() -> {
+                String candidate = finalRawUrl != null ? finalRawUrl : extractFirstUrl(finalRawText);
+                String resolved = candidate != null ? followShortUrlRedirects(candidate, 5) : candidate;
+                JSONObject parsed = parseIncomingDestination(resolved, finalRawText, finalSubject, finalSource);
+                if (parsed != null) {
+                    pendingIncomingIntentJson = parsed.toString();
+                    dispatchIncomingIntentToWeb();
+                }
+            });
+        } else {
+            JSONObject parsed = parseIncomingDestination(finalRawUrl, finalRawText, finalSubject, finalSource);
+            if (parsed != null) {
+                pendingIncomingIntentJson = parsed.toString();
+                dispatchIncomingIntentToWeb();
+            }
+        }
+    }
+
+    private boolean needsShortUrlResolution(String text) {
+        if (text == null) return false;
+        String low = text.toLowerCase(Locale.US);
+        return low.contains("maps.app.goo.gl/") || low.contains("goo.gl/maps") || low.contains("g.co/maps");
+    }
+
+    private String extractFirstUrl(String text) {
+        if (text == null) return null;
+        Matcher m = Pattern.compile("(https?://\\S+|geo:\\S+)", Pattern.CASE_INSENSITIVE).matcher(text);
+        return m.find() ? m.group(1) : null;
+    }
+
+    private String followShortUrlRedirects(String startUrl, int maxHops) {
+        String current = startUrl;
+        for (int i = 0; i < maxHops; i++) {
+            if (extractCoordsFromString(current) != null) return current;
+            HttpURLConnection conn = null;
+            try {
+                URL u = new URL(current);
+                String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.US);
+                if (!(host.contains("goo.gl") || host.contains("g.co") || host.contains("google.com"))) {
+                    return current;
+                }
+                conn = (HttpURLConnection) u.openConnection();
+                conn.setInstanceFollowRedirects(false);
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(5000);
+                conn.setRequestMethod("GET");
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15; Moto G05) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36");
+                int code = conn.getResponseCode();
+                if (code >= 300 && code < 400) {
+                    String loc = conn.getHeaderField("Location");
+                    if (loc == null || loc.trim().isEmpty()) return current;
+                    current = new URL(u, loc).toString();
+                    if (extractCoordsFromString(current) != null) return current;
+                } else {
+                    return current;
+                }
+            } catch (Exception ignored) {
+                return current;
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+        return current;
+    }
+
+    private double[] extractCoordsFromString(String input) {
+        if (input == null || input.isEmpty()) return null;
+        String[] patterns = new String[]{
+                "!3d(-?\\d{1,3}\\.\\d+)!4d(-?\\d{1,3}\\.\\d+)",
+                "[?&](?:q|ll|query|destination|daddr)=(-?\\d{1,3}\\.\\d+)(?:,|%2C|\\+|\\s)+(-?\\d{1,3}\\.\\d+)",
+                "/@(-?\\d{1,3}\\.\\d+),(-?\\d{1,3}\\.\\d+)",
+                "geo:(-?\\d{1,3}\\.\\d+),(-?\\d{1,3}\\.\\d+)"
+        };
+        for (int i = 0; i < patterns.length; i++) {
+            Matcher m = Pattern.compile(patterns[i], Pattern.CASE_INSENSITIVE).matcher(input);
+            if (m.find()) {
+                try {
+                    double lat = Double.parseDouble(m.group(1));
+                    double lng = Double.parseDouble(m.group(2));
+                    if (i == 3 && Math.abs(lat) < 0.0001 && Math.abs(lng) < 0.0001) {
+                        continue;
+                    }
+                    if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+                        return new double[]{lat, lng};
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return null;
+    }
+
+    private String safeUrlDecode(String raw) {
+        if (raw == null) return "";
+        try {
+            return URLDecoder.decode(raw.replace('+', ' '), "UTF-8").trim();
+        } catch (Exception ignored) {
+            return raw.replace('+', ' ').trim();
+        }
+    }
+
+    private String extractLabelFromUrl(String url) {
+        if (url == null || url.isEmpty()) return "";
+        Matcher placeM = Pattern.compile("/place/([^/@?]+)", Pattern.CASE_INSENSITIVE).matcher(url);
+        if (placeM.find()) {
+            String decoded = safeUrlDecode(placeM.group(1));
+            if (!decoded.isEmpty() && !decoded.matches("^-?\\d+\\.\\d+,-?\\d+\\.\\d+$")) {
+                return decoded;
+            }
+        }
+        Matcher geoLbl = Pattern.compile("\\(([^)]+)\\)").matcher(url);
+        if (geoLbl.find()) {
+            String decoded = safeUrlDecode(geoLbl.group(1));
+            if (!decoded.isEmpty()) return decoded;
+        }
+        return "";
+    }
+
+    private String extractQueryParam(String url) {
+        if (url == null || url.isEmpty()) return "";
+        Matcher m = Pattern.compile("[?&](?:q|query|destination)=([^&#]+)", Pattern.CASE_INSENSITIVE).matcher(url);
+        if (m.find()) {
+            String val = safeUrlDecode(m.group(1));
+            val = val.replaceAll("\\([^)]*\\)", "").trim();
+            if (!val.isEmpty() && !val.matches("^-?\\d+\\.\\d+[,\\s]+-?\\d+\\.\\d+$")) {
+                return val;
+            }
+        }
+        return "";
+    }
+
+    private JSONObject parseIncomingDestination(String resolvedUrl, String rawText, String subject, String source) {
+        try {
+            String embeddedUrl = resolvedUrl != null ? resolvedUrl : extractFirstUrl(rawText);
+            double[] coords = embeddedUrl != null ? extractCoordsFromString(embeddedUrl) : null;
+            if (coords == null && rawText != null) {
+                coords = extractCoordsFromString(rawText);
+            }
+
+            String label = extractLabelFromUrl(embeddedUrl);
+            if (label.isEmpty() && subject != null && !subject.trim().isEmpty()) {
+                label = subject.trim();
+            }
+            if (label.isEmpty() && rawText != null) {
+                String[] lines = rawText.split("\\r?\\n");
+                for (String line : lines) {
+                    String trimmed = line.trim();
+                    if (!trimmed.isEmpty() && !trimmed.toLowerCase(Locale.US).startsWith("http") && !trimmed.toLowerCase(Locale.US).startsWith("geo:")) {
+                        label = trimmed.length() > 64 ? trimmed.substring(0, 64).trim() : trimmed;
+                        break;
+                    }
+                }
+            }
+
+            String query = extractQueryParam(embeddedUrl);
+            if (query.isEmpty() && coords == null) {
+                if (!label.isEmpty()) {
+                    query = label;
+                } else if (rawText != null && !rawText.trim().isEmpty()) {
+                    query = rawText.trim();
+                }
+            }
+
+            if (coords == null && query.isEmpty()) return null;
+
+            JSONObject obj = new JSONObject();
+            obj.put("source", source);
+            if (coords != null) {
+                obj.put("lat", coords[0]);
+                obj.put("lng", coords[1]);
+            }
+            if (!label.isEmpty()) obj.put("label", label);
+            if (!query.isEmpty()) obj.put("query", query);
+            return obj;
+        } catch (Exception ignored) {
+            return null;
         }
     }
 
@@ -1346,12 +1584,19 @@ public class MainActivity extends Activity implements SensorEventListener {
         public String getSensorCaps() {
             return String.format(
                     Locale.US,
-                    "{\"native\":true,\"hasCompass\":%b,\"hasGyro\":%b,\"hasAccel\":%b,\"hasLight\":%b,\"hasTts\":true,\"hasMedia\":true,\"hasOfflineCache\":true,\"hasThermal\":true,\"hasBrightness\":true,\"hasBgService\":true,\"hasAutoVol\":true,\"hasVolKeys\":true,\"hasNativeGps\":true}",
+                    "{\"native\":true,\"hasCompass\":%b,\"hasGyro\":%b,\"hasAccel\":%b,\"hasLight\":%b,\"hasTts\":true,\"hasMedia\":true,\"hasOfflineCache\":true,\"hasThermal\":true,\"hasBrightness\":true,\"hasBgService\":true,\"hasAutoVol\":true,\"hasVolKeys\":true,\"hasNativeGps\":true,\"hasIntents\":true}",
                     hasCompass,
                     hasGyro,
                     hasAccel,
                     hasLight
             );
+        }
+
+        @JavascriptInterface
+        public String consumePendingIntent() {
+            String out = pendingIncomingIntentJson;
+            pendingIncomingIntentJson = null;
+            return out != null ? out : "";
         }
 
         @JavascriptInterface
