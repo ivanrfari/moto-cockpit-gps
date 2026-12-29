@@ -1,4 +1,4 @@
-// MotoCockpit Pro TFT v33.0 — Zonas Peligrosas AMBA, Safe-Area Polish, Concise Alerts & Free-Ride Voice Toggle
+// MotoCockpit Pro TFT v34.0 — Intents Android/URL, Escudo Nocturno, Radares AR Offline y Radar de Lluvia
 // - Beeline Moto II Overhaul (B1-B8): Day/Night/Red-Night, 2-col layout, peripheral turn-soon ring,
 //   dynamic zoom & real junction angles, hazard bar, auto-reroute in Route mode, voice/stop controls, compass w/o dest
 // - Navigation Engine (#1-#6, #9, #11, #12, #15-#18): Look-Ahead camera padding, polyline projection & trimming,
@@ -61,7 +61,9 @@
     DANGER_CATS: 'moto_danger_cats_v31',
     AVOID_DANGER_ZONES: 'moto_avoid_danger_zones_v31',
     DANGER_VOICE_FREE_RIDE: 'moto_danger_voice_free_ride_v32',
-    CUSTOM_DANGER_PACK: 'moto_custom_danger_pack_v31'
+    CUSTOM_DANGER_PACK: 'moto_custom_danger_pack_v31',
+    STRICT_NIGHT_DANGER: 'moto_strict_night_danger_v34',
+    RAIN_RADAR: 'moto_rain_radar_v34'
   };
 
   const ICONS = {
@@ -96,8 +98,8 @@
   };
 
   const OVERPASS_MIRRORS = [
-    'https://overpass.private.coffee/api/interpreter',
     'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+    'https://overpass.private.coffee/api/interpreter',
     'https://overpass-api.de/api/interpreter'
   ];
 
@@ -281,7 +283,9 @@
     lastWeatherFetch: 0,
     lastElevFetch: 0,
 
-    // OSM Road Hazards (Radars + Tolls + Rail Crossings) & Sharp Curves (#9, #10, #11)
+    // OSM Road Hazards (Offline AR Pack + Live Overpass) & Sharp Curves (#8, #9, #10, #11)
+    liveRadars: loadCachedRadars(),
+    offlineRadars: [],
     radars: loadCachedRadars(),
     lastRadarFetchCenter: null,
     lastRadarFetchTime: 0,
@@ -289,6 +293,15 @@
     activeRadarAlert: null,
     sharpCurveAlert: null,
     radarSpokenAt: {},
+
+    // Live RainViewer Precipitation Radar (#9)
+    rainRadarEnabled: localStorage.getItem(STORAGE_KEYS.RAIN_RADAR) === 'true',
+    rainRadarHost: 'https://tilecache.rainviewer.com',
+    rainRadarFrames: [],
+    rainRadarIdx: 0,
+    rainRadarPlaying: false,
+    rainRadarLastFetch: 0,
+    rainRadarTimer: null,
 
     // Low-Fuel Detour Suggestion (#28)
     fuelDetourStation: null,
@@ -339,6 +352,7 @@
     dangerCats: loadJson(STORAGE_KEYS.DANGER_CATS, { danger: true, robbery: true, medium: true, incident: true }),
     avoidDangerZones: localStorage.getItem(STORAGE_KEYS.AVOID_DANGER_ZONES) !== 'false',
     dangerVoiceFreeRide: localStorage.getItem(STORAGE_KEYS.DANGER_VOICE_FREE_RIDE) === 'true',
+    strictNightDanger: localStorage.getItem(STORAGE_KEYS.STRICT_NIGHT_DANGER) !== 'false',
     customDangerPack: loadJson(STORAGE_KEYS.CUSTOM_DANGER_PACK, null),
     presetDangerZones: [],
     presetPackMeta: null,
@@ -727,11 +741,188 @@
     return out.slice(0, 6);
   }
 
+  // #1 Incoming Android Intents & Google Maps / geo: / Coordinates URL parser
+  function parseDestinationFromText(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return null;
+
+    const validLatLng = (lat, lng) => Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+    const decodeClean = (v) => {
+      try { return decodeURIComponent(String(v || '').replace(/\+/g, ' ')).trim(); }
+      catch (_) { return String(v || '').replace(/\+/g, ' ').trim(); }
+    };
+
+    const extractLabel = (txt) => {
+      const pm = txt.match(/\/place\/([^/@?#]+)/i);
+      if (pm) {
+        const d = decodeClean(pm[1]);
+        if (d && !/^-?\d+\.\d+,\s*-?\d+\.\d+$/.test(d)) return d;
+      }
+      const gm = txt.match(/\(([^)]+)\)/);
+      if (gm) {
+        const d = decodeClean(gm[1]);
+        if (d) return d;
+      }
+      return '';
+    };
+
+    // 1. Direct coordinates: "-34.6037, -58.3816" or "-34.6037 -58.3816"
+    const direct = s.match(/^(-?\d{1,3}\.\d+)\s*[,;\s]\s*(-?\d{1,3}\.\d+)$/);
+    if (direct) {
+      const lat = Number(direct[1]);
+      const lng = Number(direct[2]);
+      if (validLatLng(lat, lng)) {
+        return { lat, lng, label: `${lat.toFixed(4)}, ${lng.toFixed(4)}` };
+      }
+    }
+
+    // 2. Google Maps pin (!3d..!4d..)
+    const m3d = s.match(/!3d(-?\d{1,3}\.\d+)!4d(-?\d{1,3}\.\d+)/i);
+    if (m3d) {
+      const lat = Number(m3d[1]);
+      const lng = Number(m3d[2]);
+      if (validLatLng(lat, lng)) {
+        return { lat, lng, label: extractLabel(s) || 'Destino compartido' };
+      }
+    }
+
+    // 3. Query param coords (?q=lat,lng, ll=, query=, destination=, daddr=)
+    const mq = s.match(/[?&](?:q|ll|query|destination|daddr)=(-?\d{1,3}\.\d+)(?:,|%2C|\+|\s)+(-?\d{1,3}\.\d+)/i);
+    if (mq) {
+      const lat = Number(mq[1]);
+      const lng = Number(mq[2]);
+      if (validLatLng(lat, lng)) {
+        return { lat, lng, label: extractLabel(s) || 'Destino compartido' };
+      }
+    }
+
+    // 4. OpenStreetMap URL (#map=z/lat/lng or mlat=/mlon=)
+    const mOsm = s.match(/#map=\d+(?:\.\d+)?\/(-?\d{1,3}\.\d+)\/(-?\d{1,3}\.\d+)/i);
+    if (mOsm) {
+      const lat = Number(mOsm[1]);
+      const lng = Number(mOsm[2]);
+      if (validLatLng(lat, lng)) return { lat, lng, label: 'Destino OSM' };
+    }
+    const mLat = s.match(/[?&#]mlat=(-?\d{1,3}\.\d+)/i);
+    const mLon = s.match(/[?&#]mlon=(-?\d{1,3}\.\d+)/i);
+    if (mLat && mLon) {
+      const lat = Number(mLat[1]);
+      const lng = Number(mLon[1]);
+      if (validLatLng(lat, lng)) return { lat, lng, label: 'Destino OSM' };
+    }
+
+    // 5. Google Maps /@lat,lng
+    const mAt = s.match(/\/@(-?\d{1,3}\.\d+),(-?\d{1,3}\.\d+)/i);
+    if (mAt) {
+      const lat = Number(mAt[1]);
+      const lng = Number(mAt[2]);
+      if (validLatLng(lat, lng)) {
+        return { lat, lng, label: extractLabel(s) || 'Destino compartido' };
+      }
+    }
+
+    // 6. geo: URI
+    const mGeo = s.match(/geo:(-?\d{1,3}\.\d+),(-?\d{1,3}\.\d+)/i);
+    if (mGeo) {
+      const lat = Number(mGeo[1]);
+      const lng = Number(mGeo[2]);
+      if (validLatLng(lat, lng) && !(Math.abs(lat) < 0.0001 && Math.abs(lng) < 0.0001)) {
+        return { lat, lng, label: extractLabel(s) || 'Destino compartido' };
+      }
+    }
+
+    // 7. Non-coordinate URL with /place/ or q= query
+    const lbl = extractLabel(s);
+    if (lbl) return { query: lbl };
+    if (/^(https?:|geo:)/i.test(s)) {
+      const qParam = s.match(/[?&](?:q|query|destination)=([^&#]+)/i);
+      if (qParam) {
+        const qVal = decodeClean(qParam[1]).replace(/\([^)]*\)/g, '').trim();
+        if (qVal) return { query: qVal };
+      }
+    }
+    return null;
+  }
+
+  function handleIncomingDestinationPayload(payload) {
+    if (!payload || typeof payload !== 'object') return false;
+    const lat = Number(payload.lat);
+    const lng = Number(payload.lng);
+    const hasCoords = Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+    const label = String(payload.label || '').trim() || 'Destino compartido';
+    const query = String(payload.query || '').trim();
+    if (!hasCoords && !query) return false;
+
+    // Close open sheets/overlays so user sees the calculated route right away
+    ['settingsModal', 'dangerZoneModal', 'turnListModal', 'tripSummaryModal', 'refuelModal'].forEach((id) => {
+      const el = $(id);
+      if (el && !el.classList.contains('hidden')) {
+        el.classList.remove('open');
+        el.setAttribute('aria-hidden', 'true');
+      }
+    });
+    if (state.beelineMode) setBeelineMode(false, false);
+    setSearchOpen(false);
+    hideSearchResults();
+
+    if (hasCoords) {
+      triggerHaptic('confirm');
+      showFeedback('Destino recibido', label, 'ok', 'nav');
+      computeMotoRoute({ lat, lng }, label);
+      return true;
+    }
+
+    const parsed = parseDestinationFromText(query);
+    if (parsed && typeof parsed.lat === 'number' && typeof parsed.lng === 'number') {
+      const finalLbl = (payload.label && String(payload.label).trim()) || parsed.label || 'Destino compartido';
+      triggerHaptic('confirm');
+      showFeedback('Destino recibido', finalLbl, 'ok', 'nav');
+      computeMotoRoute({ lat: parsed.lat, lng: parsed.lng }, finalLbl);
+      return true;
+    }
+    const cleanQ = (parsed && parsed.query) || query;
+    const inp = $('fallbackSearchInput');
+    if (inp) inp.value = cleanQ;
+    setSearchOpen(true);
+    searchPlacesByQuery(cleanQ, true);
+    showFeedback('Buscando destino compartido', cleanQ, 'default', 'nav');
+    return true;
+  }
+
+  window.__onNativeIncomingDestination = handleIncomingDestinationPayload;
+  window.__consumeNativeIncomingDestination = () => {
+    try {
+      if (!window.AndroidCockpit || typeof window.AndroidCockpit.consumePendingIntent !== 'function') return;
+      const raw = window.AndroidCockpit.consumePendingIntent();
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      handleIncomingDestinationPayload(parsed);
+    } catch (_) {}
+  };
+
   async function searchPlacesByQuery(query, autoSelectTop = false) {
-    const clean = (query || '').trim();
+    let clean = (query || '').trim();
     if (clean.length < 2) {
       hideSearchResults();
       return;
+    }
+
+    const directDest = parseDestinationFromText(clean);
+    if (directDest && typeof directDest.lat === 'number' && typeof directDest.lng === 'number') {
+      if (autoSelectTop) {
+        setSearchOpen(false);
+        hideSearchResults();
+        computeMotoRoute({ lat: directDest.lat, lng: directDest.lng }, directDest.label || 'Destino');
+        return;
+      }
+      renderSearchResults(
+        [{ name: directDest.label || 'Destino exacto', address: `${directDest.lat.toFixed(5)}, ${directDest.lng.toFixed(5)}`, lat: directDest.lat, lng: directDest.lng }],
+        'Coordenadas / enlace detectado'
+      );
+      return;
+    }
+    if (directDest && directDest.query) {
+      clean = directDest.query;
     }
 
     const qKey = clean.toLowerCase();
@@ -1092,6 +1283,7 @@
           }
         }
         document.body.classList.add('riding-mode');
+        stopRainRadarPlayback();
       }
     } else if (kmh < 5) {
       if (!state.slowSince) state.slowSince = now;
@@ -2837,9 +3029,10 @@
           id: 'radars-halo',
           type: 'circle',
           source: 'radars-source',
+          minzoom: 10.5,
           layout: { visibility: vis },
           paint: {
-            'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 10, 14, 15, 17, 19],
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 10.5, 9, 14, 15, 17, 19],
             'circle-color': [
               'match',
               ['get', 'type'],
@@ -2858,9 +3051,10 @@
           id: 'radars-circle',
           type: 'circle',
           source: 'radars-source',
+          minzoom: 10.5,
           layout: { visibility: vis },
           paint: {
-            'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 7, 14, 10.5, 17, 13],
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 10.5, 6.5, 14, 10.5, 17, 13],
             'circle-color': [
               'case',
               ['==', ['get', 'type'], 'toll'], '#f59e0b',
@@ -2888,11 +3082,12 @@
           id: 'radars-label',
           type: 'symbol',
           source: 'radars-source',
+          minzoom: 11.5,
           layout: {
             visibility: vis,
             'text-field': ['get', 'label'],
             'text-font': getActiveStyleFont(),
-            'text-size': ['interpolate', ['linear'], ['zoom'], 11, 8.5, 15, 10.5, 17, 12],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 11.5, 8.5, 15, 10.5, 17, 12],
             'text-allow-overlap': true,
             'text-ignore-placement': true
           },
@@ -2907,6 +3102,9 @@
           }
         });
       }
+
+      // 3. Live RainViewer Precipitation Radar (#9) below symbol labels/zones/routes
+      syncRainRadarLayer();
     } catch (_) {
       // Style still transitioning; styledata / style.load will re-invoke cleanly
     }
@@ -2925,6 +3123,242 @@
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis);
     });
     syncDangerZonesLayer();
+  }
+
+  // ---------------- OFFLINE AR SPEED CAMERAS & TOLLS (#8) ----------------
+  function initOfflineRadarsPack() {
+    const raw = window.AR_OFFLINE_RADARS;
+    const items = raw && Array.isArray(raw.items) ? raw.items : [];
+    state.offlineRadars = items
+      .filter((it) => Array.isArray(it) && it.length >= 4 && typeof it[0] === 'number' && typeof it[1] === 'number')
+      .map((it, i) => ({
+        id: `ar_off_${i}`,
+        type: it[3] === 1 ? 'toll' : 'radar',
+        lat: it[0],
+        lng: it[1],
+        maxspeed: it[3] === 1 ? 0 : Number(it[2]) || 0,
+        name: String(it[4] || ''),
+        offline: true
+      }));
+    rebuildMergedRadars();
+  }
+
+  function rebuildMergedRadars() {
+    const live = Array.isArray(state.liveRadars) ? state.liveRadars : [];
+    const offline = Array.isArray(state.offlineRadars) ? state.offlineRadars : [];
+    if (!offline.length) {
+      state.radars = live.slice();
+      return;
+    }
+    const merged = live.slice();
+    const livePoints = live.filter((r) => r.type === 'radar' || r.type === 'toll');
+    for (const off of offline) {
+      const threshM = off.type === 'toll' ? 180 : 80;
+      const dLatMax = off.type === 'toll' ? 0.0022 : 0.0011;
+      const dLngMax = off.type === 'toll' ? 0.0028 : 0.0014;
+      let dup = false;
+      for (const lp of livePoints) {
+        if (lp.type !== off.type) continue;
+        if (Math.abs(lp.lat - off.lat) > dLatMax || Math.abs(lp.lng - off.lng) > dLngMax) continue;
+        if (haversineKm(lp.lat, lp.lng, off.lat, off.lng) * 1000 <= threshM) {
+          dup = true;
+          break;
+        }
+      }
+      if (!dup) merged.push(off);
+    }
+    state.radars = merged;
+  }
+
+  // ---------------- LIVE RAINVIEWER PRECIPITATION RADAR (#9) ----------------
+  function getRainRadarTileUrl(frame) {
+    if (!frame || !frame.path) return '';
+    return `${state.rainRadarHost}${frame.path}/256/{z}/{x}/{y}/2/1_1.png`;
+  }
+
+  function formatRadarFrameTime(unixSec) {
+    if (!unixSec) return '--:--';
+    try {
+      return new Date(unixSec * 1000).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
+    } catch (_) {
+      return '--:--';
+    }
+  }
+
+  function renderRainRadarBar() {
+    const bar = $('rainRadarBar');
+    if (!bar) return;
+    const footerOpen = Boolean($('routeFooter') && !$('routeFooter').classList.contains('hidden'));
+    const show = Boolean(state.rainRadarEnabled && state.rainRadarFrames.length && !state.beelineMode);
+    bar.classList.toggle('hidden', !show);
+    bar.classList.toggle('shifted-up', footerOpen);
+    $('btnRainRadar')?.classList.toggle('active', state.rainRadarEnabled);
+    if (!show) return;
+
+    const frame = state.rainRadarFrames[state.rainRadarIdx] || state.rainRadarFrames[state.rainRadarFrames.length - 1];
+    const isLatest = state.rainRadarIdx >= state.rainRadarFrames.length - 1;
+    const timeEl = $('rainRadarTime');
+    if (timeEl) {
+      timeEl.textContent = frame
+        ? `LLUVIA ${formatRadarFrameTime(frame.time)}${isLatest ? ' · VIVO' : ''}`
+        : 'LLUVIA --:--';
+    }
+    const playBtn = $('btnRainRadarPlay');
+    if (playBtn) {
+      playBtn.classList.toggle('playing', state.rainRadarPlaying);
+      playBtn.innerHTML = state.rainRadarPlaying
+        ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>'
+        : '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+    }
+    const dotsEl = $('rainRadarDots');
+    if (dotsEl) {
+      dotsEl.innerHTML = state.rainRadarFrames
+        .map((_, idx) => `<span class="rrb-dot${idx === state.rainRadarIdx ? ' active' : ''}"></span>`)
+        .join('');
+    }
+  }
+
+  function stopRainRadarPlayback() {
+    if (state.rainRadarTimer) {
+      clearInterval(state.rainRadarTimer);
+      state.rainRadarTimer = null;
+    }
+    if (state.rainRadarPlaying) {
+      state.rainRadarPlaying = false;
+      renderRainRadarBar();
+    }
+  }
+
+  function toggleRainRadarPlay() {
+    if (!state.rainRadarEnabled || state.rainRadarFrames.length < 2) return;
+    if (state.rainRadarPlaying) {
+      stopRainRadarPlayback();
+      return;
+    }
+    state.rainRadarPlaying = true;
+    renderRainRadarBar();
+    state.rainRadarTimer = setInterval(() => {
+      if (document.hidden || !state.rainRadarEnabled || state.rainRadarFrames.length < 2) {
+        stopRainRadarPlayback();
+        return;
+      }
+      state.rainRadarIdx = (state.rainRadarIdx + 1) % state.rainRadarFrames.length;
+      syncRainRadarLayer();
+    }, 900);
+  }
+
+  function syncRainRadarLayer() {
+    renderRainRadarBar();
+    const map = state.map;
+    if (!map || !map.isStyleLoaded()) return;
+
+    const frame = state.rainRadarEnabled && state.rainRadarFrames.length
+      ? (state.rainRadarFrames[state.rainRadarIdx] || state.rainRadarFrames[state.rainRadarFrames.length - 1])
+      : null;
+
+    if (!frame) {
+      if (map.getLayer('rain-radar-layer')) {
+        map.setLayoutProperty('rain-radar-layer', 'visibility', 'none');
+      }
+      return;
+    }
+
+    const tileUrl = getRainRadarTileUrl(frame);
+    const opacity = state.theme === 'day' ? 0.58 : state.theme === 'rednight' ? 0.36 : 0.62;
+
+    try {
+      const existingSrc = map.getSource('rain-radar-source');
+      if (existingSrc && typeof existingSrc.setTiles === 'function') {
+        existingSrc.setTiles([tileUrl]);
+        if (map.getLayer('rain-radar-layer')) {
+          map.setLayoutProperty('rain-radar-layer', 'visibility', 'visible');
+          map.setPaintProperty('rain-radar-layer', 'raster-opacity', opacity);
+        }
+        return;
+      }
+      if (map.getLayer('rain-radar-layer')) map.removeLayer('rain-radar-layer');
+      if (existingSrc) map.removeSource('rain-radar-source');
+
+      // Insert strictly below first symbol/label layer (or danger zones/routes) so streets & routes stay crisp
+      let beforeId = undefined;
+      const layers = map.getStyle()?.layers || [];
+      for (const lyr of layers) {
+        if (lyr.type === 'symbol' || lyr.id === 'danger-zones-fill' || lyr.id === 'route-outer-casing') {
+          beforeId = lyr.id;
+          break;
+        }
+      }
+
+      map.addSource('rain-radar-source', {
+        type: 'raster',
+        tiles: [tileUrl],
+        tileSize: 256,
+        maxzoom: 7,
+        attribution: 'RainViewer'
+      });
+      map.addLayer(
+        {
+          id: 'rain-radar-layer',
+          type: 'raster',
+          source: 'rain-radar-source',
+          layout: { visibility: 'visible' },
+          paint: {
+            'raster-opacity': opacity,
+            'raster-fade-duration': 0,
+            'raster-resampling': 'linear'
+          }
+        },
+        beforeId
+      );
+    } catch (_) {}
+  }
+
+  async function fetchRainViewerMeta(force = false) {
+    if (state.isOffline) return false;
+    const now = Date.now();
+    if (!force && state.rainRadarFrames.length && now - state.rainRadarLastFetch < 600000) {
+      syncRainRadarLayer();
+      return true;
+    }
+    try {
+      const ctrl = new AbortController();
+      const tmr = setTimeout(() => ctrl.abort(), 8000);
+      const res = await fetch('https://api.rainviewer.com/public/weather-maps.json', { signal: ctrl.signal });
+      clearTimeout(tmr);
+      if (!res.ok) return false;
+      const data = await res.json();
+      const past = Array.isArray(data?.radar?.past) ? data.radar.past : [];
+      if (!past.length) return false;
+      state.rainRadarHost = String(data.host || 'https://tilecache.rainviewer.com').replace(/\/+$/, '');
+      state.rainRadarFrames = past.slice(-6).filter((f) => f && f.path && f.time);
+      state.rainRadarIdx = Math.max(0, state.rainRadarFrames.length - 1);
+      state.rainRadarLastFetch = now;
+      syncRainRadarLayer();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function setRainRadarEnabled(enabled, notify = true) {
+    state.rainRadarEnabled = Boolean(enabled);
+    localStorage.setItem(STORAGE_KEYS.RAIN_RADAR, String(state.rainRadarEnabled));
+    $('btnRainRadar')?.classList.toggle('active', state.rainRadarEnabled);
+    if (!state.rainRadarEnabled) {
+      stopRainRadarPlayback();
+      syncRainRadarLayer();
+      if (notify) showFeedback('Radar de lluvia oculto', 'Mapa despejado', 'default', 'wxRain');
+      return;
+    }
+    const ok = await fetchRainViewerMeta(true);
+    if (!ok) {
+      if (notify) showFeedback('Radar sin conexión', 'No se pudo cargar RainViewer', 'warn', 'wxRain');
+      renderRainRadarBar();
+      return;
+    }
+    if (notify) {
+      showFeedback('Radar de lluvia activo', 'Última hora en vivo (RainViewer)', 'ok', 'wxRain');
+    }
   }
 
   // ---------------- OSM ROAD HAZARDS ENGINE: RADARS + TOLLS + RAIL + BUMPS + UNPAVED (#4) ----------------
@@ -2953,7 +3387,7 @@
       const ql = `[out:json][timeout:11];(node["highway"="speed_camera"](around:12000,${latS},${lngS});node["barrier"="toll_booth"](around:12000,${latS},${lngS});node["railway"="level_crossing"](around:8000,${latS},${lngS});node["traffic_calming"~"bump|hump|table|dip"](around:3500,${latS},${lngS});way["highway"]["surface"~"unpaved|gravel|dirt|sand"](around:3500,${latS},${lngS});node["amenity"="school"](around:2500,${latS},${lngS}););out center 240;`;
       const data = await queryOverpass(ql, 10500);
       if (data && Array.isArray(data.elements)) {
-        state.radars = data.elements
+        state.liveRadars = data.elements
           .map((el) => {
             const elLat = typeof el.lat === 'number' ? el.lat : el.center?.lat;
             const elLng = typeof el.lon === 'number' ? el.lon : el.center?.lon;
@@ -2984,8 +3418,9 @@
         state.lastRadarFetchCenter = { lat, lng };
         state.lastRadarFetchTime = Date.now();
         try {
-          localStorage.setItem(STORAGE_KEYS.RADAR_CACHE, JSON.stringify({ lat, lng, ts: now, items: state.radars }));
+          localStorage.setItem(STORAGE_KEYS.RADAR_CACHE, JSON.stringify({ lat, lng, ts: now, items: state.liveRadars }));
         } catch (_) {}
+        rebuildMergedRadars();
         syncRadarsLayer();
         evaluateRadarProximity();
       }
@@ -3055,6 +3490,7 @@
     let bestScore = Infinity;
 
     for (const r of state.radars) {
+      if (Math.abs(r.lat - state.lat) > 0.015 || Math.abs(r.lng - state.lng) > 0.018) continue;
       const type = r.type || 'radar';
       const maxRangeM =
         type === 'toll'
@@ -3647,6 +4083,7 @@
     syncBeelineVoiceBtn();
     setBeelineSubmode(state.activeRoute ? state.beelineSubmode : 'compass', false);
     if (state.beelineMode) {
+      stopRainRadarPlayback();
       updateBeelineView();
       if (notify) {
         showFeedback(
@@ -3659,6 +4096,7 @@
     } else if (notify) {
       showFeedback('Vista Mapa activa', 'Volviendo a OpenStreetMap', 'default', 'nav');
     }
+    renderRainRadarBar();
     updateDynamicIsland();
   }
 
@@ -4288,6 +4726,7 @@
     closeJunctionPreview(false);
     $('routeFooter')?.classList.add('hidden');
     $('mapWeatherHud')?.classList.remove('shifted-up');
+    $('rainRadarBar')?.classList.remove('shifted-up');
     triggerHaptic('confirm');
 
     const km = (ar.totalMeters / 1000).toFixed(1);
@@ -4602,8 +5041,9 @@
     const alerts = [];
     const selectedCand = state.candidateRoutes?.[state.selectedRouteIdx];
     if (selectedCand?.avoidedDangerCount > 0) {
+      const prefix = selectedCand.strictNightAvoided ? 'Escudo nocturno' : 'Desvío seguro';
       alerts.push({
-        text: `Desvío seguro · evitó ${selectedCand.avoidedDangerCount} zona${selectedCand.avoidedDangerCount === 1 ? '' : 's'}`,
+        text: `${prefix} · evitó ${selectedCand.avoidedDangerCount} zona${selectedCand.avoidedDangerCount === 1 ? '' : 's'}`,
         tone: 'tone-ok'
       });
     }
@@ -4892,12 +5332,13 @@
       opts.forceBeeline = true;
     }
 
-    // 2-Pass Smart Route Avoidance for high-risk danger zones (AMBA/KML + user security circles)
+    // 2-Pass Smart Route Avoidance for high-risk danger zones (AMBA/KML + user security circles + medium at night)
     if (state.dangerZonesEnabled && state.avoidDangerZones && candidates.length && !opts.forceBeeline) {
+      const strictNight = isStrictNightDangerActive();
       const isAvoidable = (z) => {
         if (z.sourceKind === 'user') return (z.category || 'security') === 'security';
         const c = z.cat || z.category || 'danger';
-        return c === 'danger' || c === 'robbery';
+        return c === 'danger' || c === 'robbery' || (strictNight && c === 'medium');
       };
       const countHighRisk = (r) => findDangerZonesOnRoute(r.pathLngLat).filter(isAvoidable).length;
 
@@ -4920,6 +5361,7 @@
           if (bestIdx > 0) {
             const promoted = candidates.splice(bestIdx, 1)[0];
             promoted.avoidedDangerCount = baseRisk - bestRisk;
+            promoted.strictNightAvoided = strictNight;
             candidates.unshift(promoted);
           }
         }
@@ -4927,7 +5369,7 @@
 
       const crossedPrimary = findDangerZonesOnRoute(candidates[0].pathLngLat).filter(isAvoidable);
       if (crossedPrimary.length > 0 && !state.isOffline) {
-        const excludePolys = buildValhallaExcludePolygons(crossedPrimary, origin, { lat: destLat, lng: destLng });
+        const excludePolys = buildValhallaExcludePolygons(crossedPrimary, origin, { lat: destLat, lng: destLng }, { includeMedium: strictNight });
         if (excludePolys.length > 0) {
           const detourCostMap = {
             fast: { use_highways: 0.85, use_tolls: 0.5, use_trails: 0.0 },
@@ -4964,6 +5406,7 @@
                   const detourRisk = countHighRisk(detour);
                   if (detourRisk < crossedPrimary.length) {
                     detour.avoidedDangerCount = crossedPrimary.length - detourRisk;
+                    detour.strictNightAvoided = strictNight;
                     candidates.unshift(detour);
                     usedValhalla = true;
                   }
@@ -5026,9 +5469,11 @@
     if (opts.autoStart) {
       $('routeFooter').classList.add('hidden');
       $('mapWeatherHud').classList.remove('shifted-up');
+      $('rainRadarBar')?.classList.remove('shifted-up');
     } else {
       $('routeFooter').classList.remove('hidden');
       $('mapWeatherHud').classList.add('shifted-up');
+      $('rainRadarBar')?.classList.add('shifted-up');
     }
 
     if (opts.forceBeeline) {
@@ -5129,6 +5574,7 @@
     $('mapSearchOverlay')?.classList.add('hidden');
     $('routeFooter')?.classList.remove('hidden');
     $('mapWeatherHud')?.classList.add('shifted-up');
+    $('rainRadarBar')?.classList.add('shifted-up');
     selectCandidateRoute(0, false);
     updateDynamicIsland();
   }
@@ -5184,6 +5630,7 @@
     syncRoadRefChip('navRoadRef', '');
     $('mapSearchOverlay')?.classList.remove('hidden');
     $('mapWeatherHud')?.classList.remove('shifted-up');
+    $('rainRadarBar')?.classList.remove('shifted-up');
     updateSpeedContextChip();
     updateDynamicIsland();
     if (state.mapOrientMode === 'nav3d') applyMapOrientMode('heading2d', false);
@@ -5508,6 +5955,7 @@
     state.junctionPreviewIdx = 0;
     $('routeFooter')?.classList.add('hidden');
     $('mapWeatherHud')?.classList.add('shifted-up');
+    $('rainRadarBar')?.classList.add('shifted-up');
     $('junctionPreviewBar')?.classList.remove('hidden');
     focusJunctionAt(0);
     triggerHaptic('tap');
@@ -5525,6 +5973,7 @@
     if (restoreView && state.activeRoute && !state.activeRoute.navStarted) {
       $('routeFooter')?.classList.remove('hidden');
       $('mapWeatherHud')?.classList.add('shifted-up');
+      $('rainRadarBar')?.classList.add('shifted-up');
       if (state.map && state.activeRoute.pathLngLat?.length) {
         const bounds = new maplibregl.LngLatBounds();
         state.activeRoute.pathLngLat.forEach((pt) => bounds.extend(pt));
@@ -5683,6 +6132,23 @@
     return hr < 6 || hr >= 20;
   }
 
+  function isSolarNightNow(duskMarginMin = 0) {
+    const nowMs = Date.now();
+    if (state.sunriseIso && state.sunsetIso) {
+      const rise = new Date(state.sunriseIso).getTime();
+      const set = new Date(state.sunsetIso).getTime();
+      if (!Number.isNaN(rise) && !Number.isNaN(set)) {
+        return nowMs < rise || nowMs >= set - Math.max(0, duskMarginMin) * 60000;
+      }
+    }
+    const hr = new Date().getHours();
+    return hr < 6 || hr >= 19;
+  }
+
+  function isStrictNightDangerActive() {
+    return Boolean(state.strictNightDanger && isSolarNightNow(20));
+  }
+
   function isDangerZoneActiveNow(z) {
     return !z.nightOnly || isNightTimeNow();
   }
@@ -5788,13 +6254,14 @@
     ];
   }
 
-  function buildValhallaExcludePolygons(crossedZones, origin, dest) {
+  function buildValhallaExcludePolygons(crossedZones, origin, dest, opts = {}) {
+    const includeMedium = Boolean(opts && opts.includeMedium);
     const candidates = [];
     for (const z of crossedZones) {
       const isUser = z.sourceKind === 'user';
       const cat = z.cat || z.category || 'danger';
       if (isUser && (z.category || 'security') !== 'security') continue;
-      if (!isUser && cat !== 'danger' && cat !== 'robbery') continue;
+      if (!isUser && cat !== 'danger' && cat !== 'robbery' && !(includeMedium && cat === 'medium')) continue;
 
       if (isUser) {
         const rad = Math.max(100, Number(z.radiusM) || 500);
@@ -5805,15 +6272,16 @@
         candidates.push({ ring, perim, priority: 1 });
       } else if (Array.isArray(z.r) && z.r.length >= 4) {
         if (pointInRing(origin.lng, origin.lat, z.r) || pointInRing(dest.lng, dest.lat, z.r)) continue;
+        const prio = cat === 'danger' ? 0 : cat === 'robbery' ? 2 : 3;
         if ((z.perimeterM || 0) <= 4500) {
           const simp = simplifyRingForValhalla(z.r, 24);
           const perim = z.perimeterM || computeRingStats(simp).perimeterM;
-          candidates.push({ ring: simp, perim, priority: cat === 'danger' ? 0 : 2 });
+          candidates.push({ ring: simp, perim, priority: prio });
         } else if (Array.isArray(z.hitPt)) {
           const [hLng, hLat] = z.hitPt;
           const box = buildLocalizedBoxRing(hLat, hLng, 250);
           if (pointInRing(origin.lng, origin.lat, box) || pointInRing(dest.lng, dest.lat, box)) continue;
-          candidates.push({ ring: box, perim: 2000, priority: cat === 'danger' ? 0 : 2 });
+          candidates.push({ ring: box, perim: 2000, priority: prio });
         }
       }
     }
@@ -6358,6 +6826,8 @@
     };
 
     const genericUserRe = /^(Zona insegura|Calzada \/ Ripio|Cruce peligroso|Zona marcada)$/i;
+    const strictNight = isStrictNightDangerActive();
+    const minApproachKmh = strictNight ? 6 : 10;
 
     // 1. User circular zones
     for (const z of state.dangerZones || []) {
@@ -6365,7 +6835,8 @@
       const rad = Math.max(100, Number(z.radiusM) || 500);
       const distM = haversineKm(state.lat, state.lng, z.lat, z.lng) * 1000;
       const inside = distM <= rad;
-      const approaching = !inside && distM <= rad + 350 && state.speedKmh >= 10;
+      const approachMarginM = strictNight ? 550 : 350;
+      const approaching = !inside && distM <= rad + approachMarginM && state.speedKmh >= minApproachKmh;
       if (inside || approaching) {
         const cleanName = z.name && !genericUserRe.test(String(z.name).trim()) ? String(z.name).trim() : '';
         consider({
@@ -6382,11 +6853,13 @@
     }
 
     // 2. Active preset polygons and incident dots
-    const padDeg = 0.004;
+    const padDeg = strictNight ? 0.007 : 0.004;
     for (const z of getActivePresetDangerZones()) {
       if (z.cat === 'incident' && Array.isArray(z.p)) {
         const distM = haversineKm(state.lat, state.lng, z.p[1], z.p[0]) * 1000;
-        if (distM <= 250) {
+        const incRangeM = strictNight ? 350 : 250;
+        const incSilentM = strictNight ? 200 : 150;
+        if (distM <= incRangeM) {
           consider({
             id: z.id,
             cat: 'incident',
@@ -6395,7 +6868,7 @@
             inside: false,
             rank: 4,
             level: 'warn',
-            silentVoice: distM >= 150,
+            silentVoice: distM >= incSilentM,
             cooldownMs: 300000
           });
         }
@@ -6415,23 +6888,41 @@
           customName: z.n || '',
           distM: 0,
           inside: true,
-          rank: isMed ? 3 : 0,
-          level: isMed ? 'warn' : 'danger',
-          cooldownMs: isMed ? 900000 : 300000
+          rank: isMed ? (strictNight ? 2 : 3) : 0,
+          level: isMed && !strictNight ? 'warn' : 'danger',
+          cooldownMs: isMed ? (strictNight ? 450000 : 900000) : 300000
         });
-      } else if (z.cat !== 'medium' && state.speedKmh >= 10) {
+      } else if (state.speedKmh >= minApproachKmh) {
         const edgeDistM = distanceToRingMeters(state.lat, state.lng, z.r);
-        if (edgeDistM <= 300) {
-          consider({
-            id: z.id,
-            cat: z.cat,
-            customName: z.n || '',
-            distM: edgeDistM,
-            inside: false,
-            rank: 1,
-            level: 'warn',
-            cooldownMs: 300000
-          });
+        if (z.cat === 'medium') {
+          if (strictNight && edgeDistM <= 300) {
+            consider({
+              id: z.id,
+              cat: 'medium',
+              customName: z.n || '',
+              distM: edgeDistM,
+              inside: false,
+              rank: 2,
+              level: 'warn',
+              cooldownMs: 600000
+            });
+          }
+        } else {
+          const approachM = z.cat === 'robbery'
+            ? (strictNight ? 500 : 300)
+            : (strictNight ? 450 : 300);
+          if (edgeDistM <= approachM) {
+            consider({
+              id: z.id,
+              cat: z.cat,
+              customName: z.n || '',
+              distM: edgeDistM,
+              inside: false,
+              rank: 1,
+              level: 'warn',
+              cooldownMs: 300000
+            });
+          }
         }
       }
     }
@@ -6761,7 +7252,7 @@
     });
     const payload = {
       app: 'MotoCockpitPro',
-      version: 33,
+      version: 34,
       exportedAt: new Date().toISOString(),
       data
     };
@@ -7619,6 +8110,7 @@
     if ($('dangerZonesToggle')) $('dangerZonesToggle').checked = state.dangerZonesEnabled;
     if ($('avoidDangerToggle')) $('avoidDangerToggle').checked = state.avoidDangerZones;
     if ($('dangerVoiceFreeRideToggle')) $('dangerVoiceFreeRideToggle').checked = state.dangerVoiceFreeRide;
+    if ($('strictNightDangerToggle')) $('strictNightDangerToggle').checked = state.strictNightDanger;
     renderDangerZonesSettingsList();
     if ($('autoThemeToggle')) $('autoThemeToggle').checked = state.autoTheme;
     if ($('autoZoomToggle')) $('autoZoomToggle').checked = state.autoZoom;
@@ -8274,6 +8766,16 @@
       );
     });
 
+    $('btnRainRadar')?.addEventListener('click', () => {
+      setRainRadarEnabled(!state.rainRadarEnabled, true);
+    });
+    $('btnRainRadarPlay')?.addEventListener('click', () => {
+      toggleRainRadarPlay();
+    });
+    $('btnRainRadarClose')?.addEventListener('click', () => {
+      setRainRadarEnabled(false, true);
+    });
+
     $('btnOpenNativeMaps').addEventListener('click', () => {
       if (!state.activeRoute?.destLatLng) return;
       const { lat, lng } = state.activeRoute.destLatLng;
@@ -8481,6 +8983,11 @@
           state.dangerVoiceFreeRide = Boolean($('dangerVoiceFreeRideToggle').checked);
           localStorage.setItem(STORAGE_KEYS.DANGER_VOICE_FREE_RIDE, String(state.dangerVoiceFreeRide));
         }
+        if ($('strictNightDangerToggle')) {
+          state.strictNightDanger = Boolean($('strictNightDangerToggle').checked);
+          localStorage.setItem(STORAGE_KEYS.STRICT_NIGHT_DANGER, String(state.strictNightDanger));
+          evaluateDangerZoneProximity();
+        }
         renderCurrentRoadPill();
 
         saveTrips();
@@ -8543,9 +9050,39 @@
     const initCenter = getActiveCenter();
     hydrateCachedWeather();
     initPresetDangerPack();
+    initOfflineRadarsPack();
     fetchWeather(initCenter.lat, initCenter.lng);
     initOsmMap();
     attachMapLongPress();
+    if (state.rainRadarEnabled) {
+      fetchRainViewerMeta(false);
+    }
+    setInterval(() => {
+      if (!document.hidden && state.rainRadarEnabled && !state.isOffline) {
+        fetchRainViewerMeta(false);
+      }
+    }, 600000);
+    setTimeout(() => {
+      if (window.__consumeNativeIncomingDestination) {
+        window.__consumeNativeIncomingDestination();
+      }
+      try {
+        const params = new URLSearchParams(window.location.search || '');
+        const destParam = params.get('dest');
+        const qParam = params.get('q');
+        const lblParam = params.get('label') || '';
+        if (destParam) {
+          const parsed = parseDestinationFromText(destParam);
+          if (parsed && typeof parsed.lat === 'number' && typeof parsed.lng === 'number') {
+            handleIncomingDestinationPayload({ lat: parsed.lat, lng: parsed.lng, label: lblParam || parsed.label });
+          } else {
+            handleIncomingDestinationPayload({ query: destParam, label: lblParam });
+          }
+        } else if (qParam) {
+          handleIncomingDestinationPayload({ query: qParam, label: lblParam });
+        }
+      } catch (_) {}
+    }, 450);
     setInterval(runDeadReckoningTick, 500);
     setInterval(() => {
       if (!document.hidden) updateCurrentRoadName();
