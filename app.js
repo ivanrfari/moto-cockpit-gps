@@ -1,4 +1,4 @@
-// MotoCockpit Pro TFT v35.0 — Navegación Ciudad/Ruta, Guantes XL y Voz Libre Desactivable
+// MotoCockpit Pro TFT v36.0 — OEM Instrument Design Overhaul (awesome-design-md)
 // - Beeline Moto II Overhaul (B1-B8): Day/Night/Red-Night, 2-col layout, peripheral turn-soon ring,
 //   dynamic zoom & real junction angles, hazard bar, auto-reroute in Route mode, voice/stop controls, compass w/o dest
 // - Navigation Engine (#1-#6, #9, #11, #12, #15-#18): Look-Ahead camera padding, polyline projection & trimming,
@@ -504,11 +504,22 @@
     }
 
     // Show dedicated hazard strip beneath Turn-by-Turn card while navigating (#9, #10, #11, #15)
+    const inlineWx = $('navInlineWxBadge');
     if (navRadar) {
       const stripAlert = activeRoadAlert || (state.hazardState ? { text: state.hazardState.text, bannerText: state.hazardState.bannerText || state.hazardState.text, level: state.hazardState.level, maxspeed: 0 } : null) || (state.restReminded && state.restReminderEnabled ? { text: 'PAUSA · 1h30 RODANDO', level: 'warn', maxspeed: 0 } : null);
+      const isMinorAmbient = Boolean(stripAlert && !activeRoadAlert && stripAlert.level !== 'danger');
       if (navActive && stripAlert) {
         navRadar.classList.remove('hidden');
         navRadar.classList.toggle('radar-danger', stripAlert.level === 'danger');
+        navRadar.classList.toggle('radar-minor', isMinorAmbient);
+        if (inlineWx) {
+          if (isMinorAmbient) {
+            inlineWx.textContent = String(stripAlert.text || '').slice(0, 14);
+            inlineWx.classList.remove('hidden');
+          } else {
+            inlineWx.classList.add('hidden');
+          }
+        }
         const iconEl = $('navRadarIcon');
         if (iconEl) {
           const isRadar = Boolean(state.activeRadarAlert && stripAlert === state.activeRadarAlert && stripAlert.type === 'radar');
@@ -535,7 +546,11 @@
         }
       } else {
         navRadar.classList.add('hidden');
+        navRadar.classList.remove('radar-minor');
+        if (inlineWx) inlineWx.classList.add('hidden');
       }
+    } else if (inlineWx) {
+      inlineWx.classList.add('hidden');
     }
 
     updatePeripheralAura();
@@ -1964,7 +1979,12 @@
       apparentAir,
       w.apparent_temperature
     );
-    $('windChillVal').textContent = Math.abs(feelsLike - Math.round(w.temperature_2m)) >= 1 ? `ST ${feelsLike}°` : '';
+    const chillEl = $('windChillVal');
+    if (chillEl) {
+      chillEl.textContent = Math.abs(feelsLike - Math.round(w.temperature_2m)) >= 1 ? `ST ${feelsLike}°` : '';
+      chillEl.classList.toggle('chill-cold', feelsLike <= 8);
+      chillEl.classList.toggle('chill-hot', feelsLike >= 36);
+    }
 
     const badge = $('windTypeBadge');
     let label = '';
@@ -1984,8 +2004,15 @@
       cls = 'crosswind';
     }
 
+    let windSev = 'wind-sev-calm';
+    if (gusts >= 42 || crosswind >= 32 || crossGust >= 38) {
+      windSev = 'wind-sev-danger';
+    } else if (crosswind >= 20 || (cls === 'headwind' && spd >= 25) || gusts >= 32) {
+      windSev = 'wind-sev-warn';
+    }
+
     badge.textContent = label;
-    badge.className = `wind-badge ${cls}`;
+    badge.className = `wind-badge ${cls} ${windSev}`;
 
     const hud = $('mapWeatherHud');
     hud.classList.remove('wind-safe', 'wind-warn', 'wind-danger');
@@ -2510,24 +2537,39 @@
   }
 
   // ---------------- LONG-PRESS GLOVE-SAFE ACTION (1s Trip Reset / 2s Rain Unlock) ----------------
-  function attachLongPress(el, onConfirm, durationMs = 1000) {
+  function attachLongPress(el, onConfirm, durationMs = 1000, onShortTap = null) {
     if (!el) return;
     let timer = null;
+    let active = false;
+    let confirmed = false;
     const start = (e) => {
       e.preventDefault();
+      active = true;
+      confirmed = false;
       el.classList.add('holding');
+      clearTimeout(timer);
       timer = setTimeout(() => {
+        confirmed = true;
+        active = false;
         el.classList.remove('holding');
         triggerHaptic('confirm');
         onConfirm();
       }, durationMs);
     };
+    const end = () => {
+      const wasShort = active && !confirmed;
+      active = false;
+      clearTimeout(timer);
+      el.classList.remove('holding');
+      if (wasShort && typeof onShortTap === 'function') onShortTap();
+    };
     const cancel = () => {
+      active = false;
       clearTimeout(timer);
       el.classList.remove('holding');
     };
     el.addEventListener('pointerdown', start);
-    el.addEventListener('pointerup', cancel);
+    el.addEventListener('pointerup', end);
     el.addEventListener('pointerleave', cancel);
     el.addEventListener('pointercancel', cancel);
   }
@@ -4117,6 +4159,7 @@
     const distTag = d >= 1000 ? `${(d / 1000).toFixed(1)} km` : d >= 20 ? `${Math.round(d / 10) * 10} m` : '';
     $('navNextArrow').textContent = maneuverMiniArrow(next.maneuver);
     $('navNextText').textContent = distTag ? `${next.instruction} (${distTag})` : next.instruction;
+    strip.classList.toggle('next-step-far', d > 350);
     strip.classList.remove('hidden');
   }
 
@@ -8224,9 +8267,9 @@
     }
   }
 
-  // #21 Interchangeable TFT Dashboard Skins (voge / bmw / ktm / retro)
+  // #21 Interchangeable TFT Dashboard Skins (voge / bmw / ktm / retro / corsa)
   function applySkin(skinId, save = false) {
-    const valid = ['voge', 'bmw', 'ktm', 'retro'];
+    const valid = ['voge', 'bmw', 'ktm', 'retro', 'corsa'];
     const next = valid.includes(skinId) ? skinId : 'voge';
     state.skin = next;
     document.body.dataset.skin = next;
@@ -8587,6 +8630,22 @@
   let pendingSkin = state.skin;
   let settingsSnapshot = null;
 
+  function setSettingsTab(tabId) {
+    const valid = ['nav', 'audio', 'bike', 'safety'];
+    const target = valid.includes(tabId) ? tabId : 'nav';
+    document.querySelectorAll('#settingsTabRail .settings-rail-btn').forEach((btn) => {
+      const active = btn.dataset.settingsTab === target;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    document.querySelectorAll('#settingsPane [data-settings-panel]').forEach((panel) => {
+      panel.classList.toggle('active', panel.dataset.settingsPanel === target);
+    });
+    const pane = $('settingsPane');
+    if (pane) pane.scrollTop = 0;
+    if (target === 'safety') syncFreeRideVoiceSettingsUI();
+  }
+
   function openSettingsModal() {
     pendingUnit = state.unit;
     pendingHeadingMode = state.headingMode;
@@ -8631,6 +8690,7 @@
     updateSensorStatusHint();
     applyGlassAppearance();
     refreshOfflineStats();
+    setSettingsTab('nav');
 
     const modal = $('settingsModal');
     modal.classList.add('open');
@@ -8999,7 +9059,7 @@
       showFeedback('Conexión restablecida', 'OpenStreetMap y clima en línea', 'ok', 'check');
     });
 
-    $('btnSos').addEventListener('click', async () => {
+    async function triggerSosShare() {
       triggerHaptic('danger');
       if (state.lat === null) {
         showFeedback('Sin señal GPS', 'Esperando ubicación actual', 'warn', 'sos');
@@ -9019,7 +9079,17 @@
       }
       navigator.clipboard?.writeText(text);
       showFeedback('Ubicación SOS copiada', 'Lista para compartir', 'danger', 'sos');
-    });
+    }
+
+    attachLongPress(
+      $('btnSos'),
+      () => { triggerSosShare(); },
+      1000,
+      () => {
+        triggerHaptic('tap');
+        showFeedback('Mantené 1s para SOS', 'Protección contra toques accidentales', 'warn', 'sos');
+      }
+    );
 
     $('btnCompassPerm').addEventListener('click', onHeadingPillClick);
 
@@ -9361,6 +9431,13 @@
     $('btnCancelSettings').addEventListener('click', () => closeSettingsModal(true));
     $('settingsModal').addEventListener('click', (e) => {
       if (e.target === $('settingsModal')) closeSettingsModal(true);
+    });
+
+    $('settingsTabRail')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.settings-rail-btn');
+      if (!btn) return;
+      triggerHaptic('tap');
+      setSettingsTab(btn.dataset.settingsTab);
     });
 
     $('unitSegmented').addEventListener('click', (e) => {
