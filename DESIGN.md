@@ -1,109 +1,164 @@
 # MotoCockpit Pro TFT — Official Design System (`DESIGN.md`)
 
-> Single source of truth for layout, spacing, color elevation, typography, riding ergonomics, and visual QA on **MotoCockpit Pro TFT** (Motorola Moto G05 · `802×360` CSS landscape · Voge 300DS).
+> Single source of truth for visual architecture, color/elevation tokens, typography, component state matrices, riding ergonomics, and `802×360` visual QA on **MotoCockpit Pro TFT v36.0** (Motorola Moto G05 · `802×360` CSS landscape · left camera punch-hole cutout · metallic gray Voge 300DS).
 
 ---
 
-## 1. v29.0 Zero-Slop OEM Instrument Foundation
+## 1. Visual Theme & Atmosphere
 
-- **Apple HIG Glanceability & Progressive Disclosure:** strict `0.4s` helmet-visor readability, hardware safe-area support, secondary controls hidden while riding (`> 15 km/h`).
-- **Material Design 3 Supporting-Pane (`60/40`):** `1.48fr 1fr` landscape split (`~474px` unobstructed map / `~320px` seamless right OEM TFT panel on `802×360`), flat solid opaque elevation, `40–48px` touch targets.
-- **IBM Carbon 4px Spacing Scale:** `--space-1` (`4px`), `--space-2` (`8px`), `--space-3` (`12px`), `--space-4` (`16px`), `--space-6` (`24px`).
+MotoCockpit Pro TFT is a **Zero-Slop OEM Motorcycle Instrument Cluster** built for `0.4 s` helmet-visor glanceability under direct Argentine sunlight and OLED night riding:
 
-**Zero-Slop Rules (enforced):**
-- Zero `backdrop-filter` / blur effects (protects Mali-G52 GPU & prevents outdoor washout).
-- Zero screen-edge auras (`#peripheralAura`), rainbow conic borders, carbon stripes, or neon glows.
-- Zero emojis in UI — monochrome inline SVG icon system only.
-- Seamless unified right TFT panel separated by crisp orthogonal hairlines (no floating cards, no box-inside-box bottom action dock).
-- Single horizontal 24-block speed bar (`#sportSpeedBar`) — no duplicate top shift bar or dead hidden SVG arcs.
-- Minimal `!important` (strictly `.hidden` and `body.reduced-motion`).
+- **Radical Subtraction (Tesla / Ferrari):** UI chrome yields maximum uninterrupted vertical space to the live OpenStreetMap road corridor ahead of the bike. Active navigation avoids full-bleed colored walls in favor of a neutral opaque instrument card anchored by a **4–5 px semantic left edge bar** and a dedicated maneuver tile.
+- **Single Chromatic Signal (Ferrari / Linear / Spotify / DJI):** One accent color marks primary orientation/focus (`#btnRecenter`, focused borders, speed fill); media controls stay monochrome; calm wind/ambient telemetry stays neutral; red is reserved strictly for **genuine hazards, excess speed, danger zones, and Hold-to-SOS confirmation**.
+- **Precision Hardware Geometry (BMW M / NVIDIA / IBM Carbon):** Tight `0–6 px` automotive radii (circles reserved exclusively for road-sign speed limits, wind compass, and Beeline II dial), `4 px` spacing grid (`--space-1`..`--space-6`), flat opaque tonal elevation, and crisp orthogonal hairlines.
+- **Target Hardware Constraints:** Moto G05 (`802×360` CSS landscape, IPS LCD, Mali-G52 GPU, ~32 px left camera cutout `env(safe-area-inset-left)`). Zero `backdrop-filter`, zero glows/auras, zero emojis in UI (monochrome inline SVG only).
 
 ---
 
-## 2. Canonical Tokens
+## 2. Color Palette & Semantic Roles
 
-### Corner Radii
-| Token | Value | Usage |
-| :--- | :--- | :--- |
-| `--radius-sm` | `6px` | Chips, route profile pills, weather timeline nodes, form fields, modal buttons |
-| `--radius-md` | `10px` | Status/nav banner, Wind HUD, media control, FABs, route footer, Beeline cards |
-| `--radius-lg` | `12px` | Modals, loading overlay |
-| `--radius-pill` | `999px` | Circular road-sign speed limit, switches, circular buttons |
-
-### Tonal Surfaces (Opaque, High-Contrast)
-| Token | Night (OLED) | Day (Sunlight IPS) | Red-Night (Aviation) |
-| :--- | :--- | :--- | :--- |
-| `--bg` | `#000000` | `#FFFFFF` | `#000000` |
-| `--panel-bg` | `#0A0D12` | `#FFFFFF` | `#0D0303` |
-| `--surface-1` | `#0D1117` | `#FFFFFF` | `#120404` |
-| `--surface-2` | `#161C24` | `#EEF2F6` | `#1C0707` |
-| `--surface-3` | `#222B38` | `#DCE3EC` | `#2A0B0B` |
-| `--divider` | `rgba(255,255,255,0.14)` (`1px`) | `#0F172A` (`1.5px`) | `rgba(255,69,58,0.26)` (`1px`) |
-| `--text` | `#FFFFFF` | `#000000` | `#FFD1CC` |
-| `--muted` | `#94A3B8` | `#334155` | `#D4726A` |
-
----
-
-## 3. Typography (`Barlow Condensed` tabular + `Inter`)
-
-All numeric telemetry enforces `font-variant-numeric: tabular-nums`.
-
-| Role | Font | Idle (`802×360`) | Riding (`> 15 km/h`) | Weight |
+### 4-Step Flat Tonal Ladder (Opaque, High-Contrast)
+| Role | Token | Night (OLED) | Day (Sunlight IPS) | Red-Night (Aviation) |
 | :--- | :--- | :--- | :--- | :--- |
-| Hero Speed (`#speedValue`) | Barlow Condensed | `4.85rem` (`78px`) | `5.9rem` (`94px`) | `800` |
-| Nav Turn Distance (`.nav-step-dist`) | Barlow Condensed | `2.05rem` (`33px`) | `2.25rem` (`36px`) | `800` |
-| Road-Sign Limit (`.sf-val`) | Barlow Condensed | `1.52rem` (`24px`) | `1.52rem` (`24px`) | `800` |
-| Lean / Altitude Readouts | Barlow Condensed | `2.02rem` (`32px`) | `2.25rem` (`36px`) | `800` |
-| Trip Values (`.trip-val`) | Barlow Condensed | `1.44rem` (`23px`) | `1.85rem` (`30px`) | `800` |
-| Nav Instruction (`.nav-instruction`) | Inter | `0.96rem` (`15px`) | `1.08rem` (`17px`) | `700` |
-| Micro Labels (`.micro-lbl`) | Inter | `0.68rem` (`11px`) | `0.68rem` (`11px`) | `700` uppercase |
+| Void / Canvas | `--bg` | `#000000` | `#FFFFFF` | `#000000` |
+| Panel Floor | `--panel-bg` | `#080A0E` | `#FFFFFF` | `#0D0303` |
+| Surface 1 (Card/Overlay) | `--surface-1` | `#0D1016` | `#FFFFFF` | `#120404` |
+| Surface 2 (Control/Row) | `--surface-2` | `#151A22` | `#F1F5F9` | `#1C0707` |
+| Surface 3 (Track/Active) | `--surface-3` | `#202733` | `#E2E8F0` | `#2A0B0B` |
+| Hairline Divider | `--divider` | `#232A35` (`1px`) | `#0F172A` (`1.5px`) | `rgba(255,69,58,0.26)` (`1px`) |
+| Strong Border | `--hairline-strong` | `#384354` | `#0F172A` | `rgba(255,69,58,0.44)` |
+| Primary Ink | `--text` | `#FFFFFF` | `#000000` | `#FFD1CC` |
+| Secondary Ink | `--text-secondary` | `#CBD5E1` | `#0F172A` | `#FCA5A5` |
+| Muted Label | `--muted` | `#94A3B8` | `#334155` | `#D4726A` |
+
+### Semantic Signal Tokens
+| Signal | Token | Night | Day | Red-Night | Usage |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Primary Accent | `--accent` | `#00E5FF` (default) | `#0033FF` | `#FF453A` | `#btnRecenter`, DJI Selected Ring, active tab indicator, speed LEDs |
+| Nav Go / Safe | `--nav-signal` | `#16A34A` | `#047857` | `#991B1B` | Left maneuver block, 4px nav edge bar, `#btnStartNav` |
+| Nav Turn Soon / Warn | `--nav-signal-warn` | `#F59E0B` | `#D97706` | `#DC2626` | Turn `<= 120 m`, warn strips, gusts `>= 32 km/h` |
+| Nav Danger / Excess | `--nav-signal-danger` | `#EF4444` | `#DC2626` | `#FF2A3C` | Speeding, robbery/danger alert, excess radar, Hold-to-SOS fill |
+| OK | `--ok` | `#22C55E` | `#047857` | `#EF4444` | GPS lock dot, tailwind calm dot, safe detour pill |
+
+### 5 Authentic Geometric OEM TFT Skins (`body[data-skin]`)
+| Skin | Radii (`sm/md/lg`) | Accent (Night / Day) | Surface / Geometric Signature |
+| :--- | :--- | :--- | :--- |
+| `voge` (base) | `4px / 6px / 8px` | `#00E5FF` / `#0033FF` | Industrial precision neutral ladder for Voge 300DS |
+| `bmw` (**BMW M**) | `0px / 0px / 2px` | `#2094FF` / `#0066B1` | Machined `--micro-track: 0.14em` + **3px M tricolor top stripe strictly on `.card-speed-hero::before`** (never on `.cluster-zone` grid or button fills) |
+| `ktm` (**KTM**) | `2px / 2px / 4px` | `#FF6600` / `#D94E00` | Pure `#000000` Night void, angular corners, surgical orange velocity/LEDs |
+| `retro` | `5px / 8px / 10px` | `#F5B942` / `#9A5B00` | Warm charcoal Night (`#0C0A07`) / warm paper Day (`#FAF7F0`) |
+| `corsa` (**Track**) | `2px / 2px / 4px` | `#DA291C` / `#B91C1C` | Pure `#000000` Night void, monochrome white/black LEDs switching `#FFC000` amber → `#DA291C` redline, `--micro-track: 0.13em` |
+
+### Corner Radius Tokens
+`--radius-xs: 2px` (badges, road refs, wind pills, exit signposts) · `--radius-sm: 4px` (chips, nav maneuver box, mini buttons, inputs) · `--radius-md: 6px` (nav banner, Wind HUD, media pill, FABs, route footer) · `--radius-lg: 8px` (modals, crash card) · `--radius-pill: 999px` (speed limit sign, switches, progress track).
 
 ---
 
-## 4. Map, Route, Wind & Beeline II
+## 3. Typography Rules (`Barlow Condensed` + `Inter`)
 
-- **High-Contrast MapLibre (zero CSS filter on canvas):**
-  - **Night (OLED):** `#020408` land, `#071D3B` water, `#061E14` parks, `#111A2B` buildings, `#F59E0B` amber highways, `#00E5FF` route (`8.5px`) over `#000000` casing (`15.5px`).
-  - **Day (Sunlight IPS):** `#E8EEF5` land, `#DFE7F0` landuse, `#1D4ED8` water, `#86EFAC` parks, `#CBD5E1`/`#B8C7D9` buildings (`0.62` 3D opacity), `#000000`/`#0F172A` casings, `#DC2626`/`#EA580C`/`#F59E0B`/`#FFFFFF` roads, `#000000` text (`3.2` white halo). **3-layer route sandwich:** `#0033FF` (`9.5px`) over `#FFFFFF` (`15px`) over `#000000` outer casing (`19px`).
-- **Route Preview Footer (`#routeFooter`):** vertical stack with **4-column grid** for `#routeWeatherTimeline` (`25%`, `50%`, `75%`, `100%`) so all four weather nodes fit cleanly at `802×360` without clipping.
-- **Beeline Moto II:** Theme-aware (`Day`, `Night OLED`, `Red-Night`) 2-column layout with `196–204px` circular dial, `.bl2-next-strip` cleanly 2-line clamped via `border-bottom: 4px solid transparent`, and `#FEE2E2`/`#B91C1C` Day stop button.
-- **Settings Sheet:** 4 clean `.settings-group` cards (*Navegación y Mapa*, *Audio y Conducción*, *Moto y Tablero*, *Seguridad y Sistema*). No promotional banner, no obsolete `Glass Tint` slider.
-- **v30.0 Additions:**
-  - **Native Android GNSS (`#7`):** 1 Hz `LocationManager` + `GnssStatus` sat count (`GPS X SAT · ±Ym`) + NMEA `$GPGGA/$GNGGA` geoidal MSL altitude (`SNM geoidal`).
-  - **Resilient Cache & Fallback (`#11`):** `localStorage` weather/search caching with `429` backoff and Photon → Nominatim → Open-Meteo Geocoding → local fallback chain.
-  - **1-Tap Quick POIs (`#21`):** 4-column `.poi-quick-row` (`Nafta`, `Taller`, `Parador`, `Hospital`) sorted by forward detour along active route (relaxes `650 m` → `1500 m` for rural stretches).
-  - **Enhanced Free-Ride (`#23`):** `#currentRoadPill` displays highway shield (`.crp-ref`), street/road name (`.crp-name`), and real circular OSM speed limit sign (`.crp-limit`) when riding without a route.
-  - **Aerodynamic Wind Streamlines:** 22 curved quadratic Bézier tapered ribbons fading `0 → 0.55 → 1.0` alpha with sleek 4-point filled dart arrowheads and forward-half contrast halo.
-  - **Danger Zones:** User-marked polygons (`Inseguridad`, `Calzada / Ripio`, `Cruce peligroso`, radius `250 m–2 km`, optional *Solo de noche*) plus subtle OSM `unpaved`/`rail` zones rendered below routes, with map/route/voice/Beeline alerts and Settings management list.
-- **v31.0 / v33.0 Additions (Zonas peligrosas AMBA):**
-  - **Bundled Offline Pack (`danger-zones-amba.js`, 68.5 KB):** 263 curated AMBA/CABA features (`danger`: 239 solid red, `robbery`: 21 dashed rose deduplicated, `medium`: 2 dashed orange, `incident`: 1 dark/red dot) rendered strictly below active routes with zoom-gated labels (`minzoom: 10` user/incidents, `minzoom: 12.2` named preset polygons).
-  - **2-Pass Smart Route Avoidance:** Valhalla `POST /route` with `exclude_polygons` bounded to `<= 9,000 m` total perimeter (localized `500×500 m` box fallback for polygons `> 4,500 m`), scoring pass-1 alternatives and prepending safer detours with `.route-meta-pill.tone-ok` (`Desvío seguro`).
-  - **Exact Polygon Engine & Importer:** Ray-casting `pointInRing`, equirectangular `distanceToRingMeters`, `~120 m` route sampling, per-category toggles (`#dzCategoryToggles`) in Settings Group 4, and in-app `.kml` / `.geojson` importer with 1-tap restore to the default AMBA pack (`Restaurar mapa base`).
-- **v32.0 Polish (Safe-Area, Concise Alerts & Layout Fit):**
-  - **Cutout-Safe Containment:** `#dynamicIsland`, `#currentRoadPill`, `#mapSearchOverlay`, `#sideFeedbackPill`, `#fuelRouteBanner`, `#restStopBanner`, and `#routeFooter` all respect `env(safe-area-inset-left)` and stay strictly inside `.map-zone`. Idle alerts auto-hide secondary `.cap-sun`/`.cap-bat`/`.cap-therm` chips (`body[data-layout="sport"]` also hides `.cap-sun` idle), and `body.riding-mode` shifts `#currentRoadPill` flush left.
-  - **Concise Non-Redundant Alerts & Free-Ride Voice:** Idle `#islandAlertChip` displays uppercase category only (`RIESGO ROBO`, `ZONA PELIGROSA`, `RIESGO MEDIO`, `ROBO`), distinct custom names appear only in wide banners/speech, GPS pill drops `GPS` prefix when satellite count is known (`6 SAT · ±129m`), and `#dangerVoiceFreeRideToggle` (default `false`) gates danger-zone voice alerts outside active navigation.
-  - **Telemetry & Layout Fixes:** `maxSpeedKmh` persists with `tripA` across restarts (resetting cleanly on Trip A/`MÁX` reset). Sport layout uses exact `1fr 64px 58px 54px 36px` rows (`padding: 0` on `.card-trips-bar`) and MapFull hides `.fuel-lbl span`/`.load-profile-chip`/`.src-tag` so `100% · 360 km` fits cleanly inside `122px`.
-- **v34.0 Additions (Intents, Escudo Nocturno, Radares AR Offline & Radar de Lluvia):**
-  - **Android Intents & Direct URL/Coord Parser (`#1`):** `MainActivity` handles `geo:`, Google Maps `https://`, and `ACTION_SEND` (`text/plain`), resolves shortened `maps.app.goo.gl`/`goo.gl/maps`/`g.co/maps` links in background, and delivers parsed destinations via at-most-once `consumePendingIntent()` -> `window.__consumeNativeIncomingDestination()`. `#fallbackSearchInput` also parses pasted coordinates, `geo:`, Google Maps, and OSM links directly.
-  - **Escudo Nocturno Estricto (`#6`):** Solar-clock sunset helper (`isSolarNightNow(20)`) widens danger-zone anticipation (`450–500 m` polygons, `550 m` user circles, `350 m` incidents, `padDeg: 0.007`), enables `medium` approach alerts, and includes `medium` polygons (lowest priority `3`) in Valhalla `exclude_polygons` (`Escudo nocturno · evitó N zona(s)`). Toggleable via `#strictNightDangerToggle` (default `true`) in Settings Group 4.
-  - **Offline AR Speed Cameras & Tolls (`#8`):** Bundled `radars-ar.js` (26.8 KB, **791 verified OSM items**: 685 speed cameras + 106 deduplicated toll plazas across AMBA, Norte, Sur/Costa, Oeste) generated by `scripts/build_ar_radars.py` (`highway=speed_camera` + `barrier=toll_booth`), merged seamlessly with live Overpass alerts (`maps.mail.ru` first), fast bbox pre-filter, and `minzoom` `10.5`/`11.5`.
-  - **Live RainViewer Precipitation Radar (`#9`):** Toggleable via `#btnRainRadar` inside the crisp **2×4 `grid-template-columns: repeat(4, 36px)`** `#mapToolsPopover` (`bottom: 52px; right: 48px; width: max-content;`, clearing `#mediaControlPill`, `#mapWeatherHud`, and `#rainRadarBar`). MapLibre raster source strictly caps **`maxzoom: 7`** (`tileSize: 256`, Universal Blue scheme `2`), inserted below symbol labels/zones/routes, with cutout-safe `#rainRadarBar` (`bottom: +84px`, 6-frame 1h playback, auto-paused in `riding-mode`/Beeline).
-- **v35.0 Additions (Navegación Ciudad/Ruta, Guantes XL y Voz Libre Desactivable):**
-  - **Heading-Aware Valhalla Motorcycle Routing (`#2`):** `computeMotoRoute()` uses Valhalla `POST /route` for **all** profiles (including `fast`, with `alternates: 1` when no waypoints), passing `heading` + `heading_tolerance: 55` when moving (`>= 12 km/h`) with automatic retry without heading and OSRM `bearings=` fallback.
-  - **Zero False-Alarm Speed-Aware Radars (`#4`, `#5`):** Route-corridor projection (`<= 35 m` radars, `<= 55 m` tolls) on active routes and narrow forward heading cone (`±28°` / `±45°`, lateral `<= 38 m`) in free-ride. Excess speed (`>= 3 km/h`) renders `RADAR 80 · -14 km/h` (`danger`) with deceleration prompt; within a known camera limit renders `RADAR 350m · 80` silently (no voice spam).
-  - **Garmin/TomTom Route Progress Bar (`#6`):** `#routeProgressBar` inside `#dynamicIsland` displays fill, bike pip, and upcoming color-coded ticks (waypoints, danger/robbery/medium zones, on-route radars/tolls, next fuel stop).
-  - **Highway Exit Signposts & Dual Auto-Zoom (`#7`):** Parses Valhalla `m.sign` (`exit_number`/`exit_branch`/`exit_toward`) and OSRM `destinations`/`exits` into `#navExitSign` (visible `<= 1.8 km`), triggers early voice warnings (`1.5 km` / `600 m` at `>= 50 km/h`), and zooms to `16.4` on highway exits/forks (`<= 450 m` / `260 m`) vs `17.6` on roundabouts (`<= 180 m`).
-  - **Directional Crosswind Gust Alert (`#8`):** Detects lateral gusts (`>= 35 km/h` or sustained `>= 28 km/h` at `50°–130°` / `230°–310°`) as `RÁFAGA DER/IZQ XX km/h`, surfaces weather hazards inside `#navRadarStrip` with matching rain/wind/warn SVG icons, and warns by voice above `45 km/h`.
-  - **Next On-Route Fuel Station (`#9`):** Batched Overpass query projects stations within `<= 450 m` of the route to display exact `km` and arrival tank `%` in `#fuelPlanBanner` + cyan tick on `#routeProgressBar` (1-tap `+ Parada`). Also fixed stale argless `checkLowFuelDetour()` call and `cumDistM`-based remaining distance.
-  - **Waypoint ETA & 1-Tap Skip (`#10`):** `#navWaypointBar` shows `PARADA i/n · nombre · km · ETA` with `#btnSkipWaypoint`; `#routeWaypointsRow` renders removable stop chips in route preview.
-  - **Complete Free-Ride Voice Silence Audit:** Centralized `canSpeakCategory()` gates ALL 18 `speakSpanish()` call sites (`'nav'`, `'freeride'`, `'danger'`, `'sos'`, `'test'`). New `#freeRideVoiceToggle` (default `false` = **silencio total sin ruta activa**) couples live with `#dangerVoiceFreeRideToggle` (`#dangerVoiceFreeRideRow.toggle-disabled`), and `VOICE_ENABLED` persists across reloads.
-  - **Layout-Safe Winter Glove Mode (`body.glove-mode`):** Direct-child `46×44px` FABs, `42×42px` 2×4 `#mapToolsPopover` (`right: 54px; bottom: 56px;`), `right: 60px` right-adjacent overlays, enlarged nav/skip/rain/modal/Beeline buttons, and layout-scoped `.cluster-zone` grid rules for `balanced`, `sport`, and `mapfull` (plus `.riding-mode`).
-  - **Route Preview Isolation (`body.route-preview-open`):** Hides `#navNextStepStrip`, `#navRadarStrip`, `#navWaypointBar`, and `#routeProgressBar` while `#routeFooter` is open so `#dynamicIsland` stays compact (`+20.6 px` clearance above `#routeFooter`), and wraps `.route-meta-alerts` pills cleanly without truncation.
-- **Layouts & Skins preserved:** `balanced`, `sport`, `mapfull` and `voge`, `bmw`, `ktm`, `retro`.
+Every numeric readout enforces **tabular slashed zeros** (`font-variant-numeric: tabular-nums slashed-zero; font-feature-settings: "tnum" 1, "zero" 1;`) so `0` never reads as `8` or `O` under handlebar vibration.
+
+| Role | Family | Idle (`802×360`) | Riding (`> 15 km/h`) | Weight | Tracking |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Hero Speed (`#speedValue`) | Barlow Condensed | `4.85rem` (`78px`) | `5.9rem` (`94px`) | `800` | `-0.035em` |
+| Nav Turn Distance (`.nav-step-dist`) | Barlow Condensed | `2.02rem` (`32px`) | `2.25rem` (`36px`) | `800` | `-0.03em` |
+| Lean / Altitude Readouts | Barlow Condensed | `2.02rem` (`32px`) | `2.25rem` (`36px`) | `800` | `-0.025em` |
+| Road-Sign Limit (`.sf-val`) | Barlow Condensed | `1.52rem` (`24px`) | `1.52rem` (`24px`) | `800` | `0` |
+| Trip Values (`.trip-val`) | Barlow Condensed | `1.44rem` (`23px`) | `1.85rem` (`30px`) | `800` | `0` |
+| Nav Instruction (`.nav-instruction`) | Inter | `0.92rem` (`15px`) | `1.08rem` (`17px`) | `700` | `0` |
+| Units & Sub-captions (`small`, `.trip-sub`, `.alt-sub`, `.mwh-sub`, `.ios-toggle-copy small`) | Inter | `0.66–0.78rem` | — | `500` | `0` (`0.16em` on `.speed-unit`) |
+| Machined Eyebrows (`.micro-lbl`, `.fuel-lbl`, `.settings-group-title`, `.float-label`, `.next-lbl`) | Inter | `0.62–0.68rem` | `0.68rem` | `700–800` uppercase | `var(--micro-track)` (`0.11em–0.14em`) |
 
 ---
 
-## 5. Mandatory Visual QA Gate (`802×360`)
+## 4. Component Stylings & State Matrix
 
+| Component | Default | Active / Selected | Pressed (`:active`) | Alert / Danger |
+| :--- | :--- | :--- | :--- | :--- |
+| **Active Nav Banner** (`#dynamicIsland.island-nav-active`) | `--surface-1`, 4px `--nav-signal` left bar (5px Day), solid maneuver tile | `turn-soon`: `--nav-signal-warn` bar & maneuver tile | — | `island-alert-danger`: `--nav-signal-danger` bar & tile |
+| **Map Tool Popover Tiles** (`#mapToolsPopover .map-fab`) | `--surface-2`, 1px `--hairline`, `--muted` icon | **DJI Selected Ring:** `--surface-1`, 2px `--accent` border, `--accent` icon + 5px corner dot (`#btnDangerZones`: `--danger`) | `scale(0.96)`, `--accent` border | — |
+| **Recenter FAB** (`#btnRecenter`) | `--surface-1`, `--chrome-border` | Solid `--accent` / `--accent-ink` (single solid map FAB) | `scale(0.96)`, `--accent` border | — |
+| **Route Profile / Alt Chips** (`.route-prof-chip`, `.route-alt-chip`) | `--surface-2`, 1px `--hairline` | Selected Ring: `--accent-soft` (`#EFF6FF` Day), 2px `--accent` border | `scale(0.96)`, `--accent` border | — |
+| **Route Preview CTA** (`#btnStartNav`) | Solid `--nav-signal`, `#FFFFFF` ink (single bold CTA in footer) | — | `scale(0.97)`, `opacity: 0.92` | — |
+| **Media Play Button** (`.media-btn.media-play`) | **Monochrome Playing:** `#FFFFFF/#000000` Night, `#0F172A/#FFFFFF` Day, `#FFD1CC/#1A0202` Red-Night | **Paused (`.is-paused`):** `--surface-2`, 1px `--hairline-strong`, `--text` | `scale(0.95)`, `--accent` border | — |
+| **Wind HUD Badge** (`.wind-badge`) | Calm (`<20` lat, `<25` head, `<32` gust): neutral `--surface-2` + gray dot (green dot for calm tailwind) | — | — | Warn (`>=20` lat / `>=25` head / `>=32` gust): `--warn-bg`/`--warn`. Danger (`>=32` lat / `>=42` gust / `>=38` crossGust): solid `#DC2626`/`#FFFFFF` |
+| **Thermal Sensation** (`#windChillVal`) | Neutral `--text-secondary` (`600`) | `chill-cold` (`<= 8°C`): `--accent` | — | `chill-hot` (`>= 36°C`): `--danger` |
+| **Hold-to-SOS** (`#btnSos`) | Transparent dock cell, `inset 0 2px 0 var(--danger)`, `--danger` text/icon | Short tap shows toast `"Mantené 1s para SOS"` | `.holding`: `#DC2626` fill sweeps 0→100% over 1s, `#FFFFFF` ink | Triggers native share / clipboard at 1s |
+| **Docked Utility Cells** (`.action-dock .q-btn`) | Flat full-height cell, hairline right separator | — | `--surface-3` + `inset 0 2px 0 var(--accent)` (zero shrink) | — |
+| **2-Column Settings Shell** (`.modal-card-settings`) | Left `152px` rail (`/01 Mapa y Ruta`, `/02 Audio y Voz`, `/03 Moto y TFT`, `/04 Seguridad`), flat borderless right pane | `--surface-1` bg, 3px `--accent` left bar, `--accent` index numeral | `scale(0.98)` | Disabled row coupling: `.toggle-disabled` (`opacity: 0.48`) |
+
+---
+
+## 5. Layout Principles & Viewport Budget (`802×360`)
+
+- **Supporting-Pane Split (Material 3 `60/40`):**
+  - `balanced`: `1.48fr 1fr` (`~474px` map / `~320px` seamless right TFT panel), `.cluster-zone` rows `1.82fr 0.88fr auto 42px`.
+  - `sport`: `1.25fr 1fr`, exact rows `1fr 64px 58px 54px 36px` (`padding: 0` on `.card-trips-bar`).
+  - `mapfull`: `1fr 122px`, rows `1fr 44px` (hides `.fuel-lbl span`, `.load-profile-chip`, `.src-tag`).
+- **Cutout-Safe Containment:** `#dynamicIsland`, `#currentRoadPill`, `#mapSearchOverlay`, `#sideFeedbackPill`, `#fuelRouteBanner`, `#restStopBanner`, `#rainRadarBar`, and `#routeFooter` respect `env(safe-area-inset-left)` and never escape `.map-zone`.
+- **Vertical Map Sightline Budget:** Active nav banner stays compact (`<= 125px` idle, `<= 92px` in `body.riding-mode` with far chained turns `> 350 m` hidden and minor ambient notices collapsed into inline `#navInlineWxBadge`).
+- **Route Preview Isolation (`body.route-preview-open`):** Hides `#navNextStepStrip`, `#navRadarStrip`, `#navWaypointBar`, and `#routeProgressBar` while `#routeFooter` is visible (`+20.6 px` clearance); `.route-meta-alerts` wraps cleanly.
+- **MapLibre & Beeline II:** Zero CSS filter on map canvas. Day uses 3-layer route sandwich (`#000000` `19px` / `#FFFFFF` `15px` / `#0033FF` `9.5px`). Beeline Moto II is theme-aware (`Day`, `Night OLED`, `Red-Night`) with `196–204px` circular dial.
+
+---
+
+## 6. Depth & Elevation
+
+| Level | Treatment | Usage |
+| :--- | :--- | :--- |
+| **0 — Floor** | Flat solid `--bg` / `--panel-bg`, no shadow | Root canvas, right TFT cluster base |
+| **1 — Hairline Split** | `1px` (`1.5px` Day) `--divider` orthogonal rule | Hero speed, lean/altitude, trips, settings pane rows, action dock |
+| **2 — Tonal Surface Lift** | `--surface-2` / `--surface-3` + `1px --hairline` | Popover inactive tiles, chips, nav sub-strips, settings tab rail |
+| **3 — Floating Overlay** | `--surface-1` + `--chrome-border` + `0 2px 6px` shadow | `#dynamicIsland`, `#mapWeatherHud`, `#mediaControlPill`, `.zoom-stack`, `#routeFooter`, `#rainRadarBar` |
+| **4 — Modal Sheet** | `rgba(0,0,0,0.74)` scrim + `0 12px 32px` shadow | `#settingsModal`, `#tripSummaryModal`, `#refuelModal`, `#dangerZoneModal`, `#crashModal` |
+
+---
+
+## 7. Do's and Don'ts
+
+### Do
+- Keep one primary chromatic accent per screen; use DJI Selected Rings (`2px` border + dot) inside `#mapToolsPopover` and chip bars.
+- Gate every color alarm (wind, thermal, radar, danger zone) on genuine thresholds — calm telemetry stays neutral.
+- Require `1s` hold-to-trigger on destructive or emergency controls (`#btnSos`, Trip A/B reset) and `2s` on Rain Lock unlock.
+- Use `tabular-nums slashed-zero` (`"tnum" 1, "zero" 1`) on every numeric readout.
+- Render BMW M tricolor strictly as a `3px` top line on `.card-speed-hero::before`.
+- Preserve `body.glove-mode` ID specificity (`#mapToolsPopover .map-fab`) and per-layout `.cluster-zone` rules.
+
+### Don't
+- **Never** add `backdrop-filter` / blur effects, screen-edge auras (`#peripheralAura`), rainbow conic borders, neon glows, or carbon stripes.
+- **Never** add emojis to UI strings (`index.html` / `app.js`) — monochrome inline SVG only.
+- **Never** use `!important` outside `.hidden` and `body.reduced-motion`.
+- **Never** paint full-screen green/orange nav walls or permanent solid-red SOS blocks.
+- **Never** use light `300` display weights, dim silver hero headlines, ghost transparent buttons over maps, or card-inside-card boxes in `#settingsPane`.
+- **Never** reintroduce obsolete shift bars, dead SVG arcs, promo banners, `Glass Tint` sliders, or third-party map author usernames.
+
+---
+
+## 8. Responsive Behavior & Ergonomics
+
+- **Landscape (`802×360`, Moto G05):** Primary target — `balanced` / `sport` / `mapfull`, 2-column `#settingsModal` (`680×338px`, `152px` rail + scrollable flat pane).
+- **Riding Mode (`body.riding-mode`, `> 15 km/h`):** Hides `.action-dock`, secondary trips, map tools popover, search, and collapses far next-step (`> 350 m`) + minor ambient strips into `#navInlineWxBadge` while enlarging speed (`5.9rem`) and turn distance (`2.25rem`).
+- **Winter Glove Mode (`body.glove-mode`):** Direct-child `46×44px` FABs, `42×42px` 2×4 `#mapToolsPopover` (`#mapToolsPopover .map-fab` specificity, `right: 54px; bottom: 56px`), `right: 60px` overlays, `56px` settings rail buttons, enlarged nav/skip/rain/modal/Beeline buttons, and layout-scoped `.cluster-zone` grids.
+- **Portrait / Narrow Fallback (`orientation: portrait` or `<= 680px`):** Stacked map/cluster split, `#settingsModal` stacks horizontal tab rail above content (`3-col` skin grid).
+
+---
+
+## 9. Agent Prompt Guide, Technical Features & Visual QA Gate
+
+### Core Systems Preserved (v30–v35)
+- **Zero API Keys:** OpenStreetMap + MapLibre GL JS + Valhalla (`POST /route` heading-aware for all profiles, `alternates: 1`, `heading_tolerance: 55`, OSRM `bearings=` fallback) + Open-Meteo + Overpass (`maps.mail.ru` first) + RainViewer (`maxzoom: 7`, `tileSize: 256`, Universal Blue scheme `2`).
+- **AMBA Safety & Offline Packs:** `danger-zones-amba.js` (263 neutral features, 2-pass Valhalla `exclude_polygons <= 9,000 m`, `#strictNightDangerToggle`, KML/GeoJSON importer) + `radars-ar.js` (791 verified OSM items, route-corridor projection `<= 35 m`/`55 m`, tight free-ride heading cone, excess vs silent in-limit speed alerts).
+- **Navigation & Riding Aids:** `#routeProgressBar` ticks (waypoints, danger/robbery/medium, radars, tolls, fuel), `#navExitSign` (1.5 km/600 m voice + `16.4` exit / `17.6` roundabout auto-zoom), directional crosswind gust alert (`RÁFAGA DER/IZQ XX km/h`), next on-route fuel station (`<= 450 m`, exact `km` + arrival `%`), `#navWaypointBar` 1-tap Skip, `#currentRoadPill`, 4-col `#routeWeatherTimeline`, 1-tap quick POIs, native Android GNSS/NMEA altitude, and incoming `geo:` / Google Maps / `ACTION_SEND` intents (`#fallbackSearchInput`).
+- **Complete Free-Ride Voice Silence:** Centralized `canSpeakCategory()` gates all 18 `speakSpanish()` call sites (`'nav'|'freeride'|'danger'|'sos'|'test'`). `#freeRideVoiceToggle` (default `false`) couples live to `#dangerVoiceFreeRideToggle` (`#dangerVoiceFreeRideRow.toggle-disabled`).
+
+### Mandatory Visual QA Gate (`802×360`)
 1. Run `node --check radars-ar.js && node --check danger-zones-amba.js && node --check app.js`.
-2. Serve locally and inspect screenshots strictly at **`802×360`** across Day Balanced (including open 2×4 `#mapToolsPopover` + `#rainRadarBar`), Glove Mode (Balanced, Sport, MapFull), Route Preview (`body.route-preview-open`), Active 3D Navigation (`#routeProgressBar`), and Settings Groups 2 & 4 (`#freeRideVoiceToggle` coupling), confirming `0` uncaught JS exceptions and zero clipping/overlap.
+2. Verify `0` `backdrop-filter` declarations and `!important` strictly limited to `.hidden` and `body.reduced-motion`.
+3. Serve locally and inspect screenshots strictly at **`802×360`** across:
+   - Day Balanced with open `#mapToolsPopover` (DJI Selected Rings, calm Wind HUD, monochrome Media Play, outlined Hold-to-SOS).
+   - Night Active 3D Navigation (idle + `body.riding-mode` + `turn-soon` + `#routeProgressBar` + `#navInlineWxBadge`).
+   - Night Route Preview (`body.route-preview-open`, Selected Ring chips, `#btnStartNav` CTA, zero overlap).
+   - Skins `bmw` (`0px` + 3px M stripe on `.card-speed-hero`) and `corsa` (`#000000` + `#DA291C`).
+   - 2-column `#settingsModal` tabs (`/01`–`/04`, 5 skins on 1 row, `#freeRideVoiceToggle` coupling).
+   - Glove Mode (`Balanced` with `42×42` popover, `Sport`, `MapFull`, brief tap on `#btnSos` toast).
+4. Confirm `0` uncaught JS exceptions and zero clipping/overlap before merging or building APK.
