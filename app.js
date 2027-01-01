@@ -1,4 +1,4 @@
-// MotoCockpit Pro TFT v36.0 — OEM Instrument Design Overhaul (awesome-design-md)
+// MotoCockpit Pro TFT v37.0 — MapLibre v5, PMTiles Offline, POIs AR Offline, Radar Clustering & Polígonos
 // - Beeline Moto II Overhaul (B1-B8): Day/Night/Red-Night, 2-col layout, peripheral turn-soon ring,
 //   dynamic zoom & real junction angles, hazard bar, auto-reroute in Route mode, voice/stop controls, compass w/o dest
 // - Navigation Engine (#1-#6, #9, #11, #12, #15-#18): Look-Ahead camera padding, polyline projection & trimming,
@@ -65,7 +65,8 @@
     STRICT_NIGHT_DANGER: 'moto_strict_night_danger_v34',
     RAIN_RADAR: 'moto_rain_radar_v34',
     FREE_RIDE_VOICE: 'moto_free_ride_voice_v35',
-    VOICE_ENABLED: 'moto_voice_enabled_v35'
+    VOICE_ENABLED: 'moto_voice_enabled_v35',
+    PMTILES_URL: 'moto_pmtiles_url_v37'
   };
 
   const ICONS = {
@@ -289,6 +290,7 @@
     // OSM Road Hazards (Offline AR Pack + Live Overpass) & Sharp Curves (#8, #9, #10, #11)
     liveRadars: loadCachedRadars(),
     offlineRadars: [],
+    offlinePois: [],
     radars: loadCachedRadars(),
     lastRadarFetchCenter: null,
     lastRadarFetchTime: 0,
@@ -296,6 +298,13 @@
     activeRadarAlert: null,
     sharpCurveAlert: null,
     radarSpokenAt: {},
+
+    // PMTiles Single-File Offline Map & Custom Danger-Zone Polygon Draw (v37)
+    pmtilesProtocol: null,
+    pmtilesActive: null,
+    polyDrawActive: false,
+    polyDrawPoints: [],
+    pendingDangerRing: null,
 
     // Live RainViewer Precipitation Radar (#9)
     rainRadarEnabled: localStorage.getItem(STORAGE_KEYS.RAIN_RADAR) === 'true',
@@ -2603,11 +2612,216 @@
     if (window.maplibregl) return Promise.resolve();
     return new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js';
+      s.src = 'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js';
       s.onload = () => (window.maplibregl ? resolve() : reject(new Error('MapLibre no inicializó')));
       s.onerror = () => reject(new Error('No se pudo cargar MapLibre GL JS'));
       document.head.appendChild(s);
     });
+  }
+
+  // ---------------- PMTILES SINGLE-FILE OFFLINE MAP ENGINE (v37) ----------------
+  function registerPmtilesProtocol() {
+    if (!window.maplibregl || !window.pmtiles || state.pmtilesProtocol) return Boolean(state.pmtilesProtocol);
+    try {
+      const proto = new window.pmtiles.Protocol({ metadata: true });
+      window.maplibregl.addProtocol('pmtiles', proto.tile);
+      state.pmtilesProtocol = proto;
+      return true;
+    } catch (err) {
+      console.warn('PMTiles protocol init error:', err);
+      return false;
+    }
+  }
+
+  function detectPmtilesSchema(header, meta) {
+    if (!window.pmtiles || header?.tileType !== window.pmtiles.TileType.Mvt) return 'raster';
+    const names = new Set(((meta && meta.vector_layers) || []).map((l) => String(l.id || '').toLowerCase()));
+    if (names.has('roads') || names.has('earth') || names.has('physical_place')) return 'protomaps';
+    return 'openmaptiles';
+  }
+
+  function buildPmtilesMapStyle(active) {
+    const isDay = state.theme === 'day';
+    const isRed = state.theme === 'rednight';
+    const pmUrl = `pmtiles://${active.srcKey}`;
+    const minz = Number.isFinite(active.minZoom) ? active.minZoom : 0;
+    const maxz = Number.isFinite(active.maxZoom) ? active.maxZoom : 15;
+
+    if (active.schema === 'raster') {
+      return {
+        version: 8,
+        glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+        sources: { pmRaster: { type: 'raster', url: pmUrl, tileSize: 256, minzoom: minz, maxzoom: maxz } },
+        layers: [{ id: 'pm-raster-layer', type: 'raster', source: 'pmRaster' }]
+      };
+    }
+
+    const bgCol = isDay ? '#E8EEF5' : isRed ? '#090202' : '#020408';
+    const parkCol = isDay ? '#86EFAC' : isRed ? '#1A0505' : '#061E14';
+    const landCol = isDay ? '#DFE7F0' : isRed ? '#120404' : '#0A0F18';
+    const waterCol = isDay ? '#1D4ED8' : isRed ? '#220606' : '#071D3B';
+    const bldgCol = isDay ? '#CBD5E1' : isRed ? '#1E0606' : '#111A2B';
+    const caseCol = isDay ? '#0F172A' : isRed ? '#2B0808' : '#000000';
+    const hwyCol = isDay ? '#DC2626' : isRed ? '#B91C1C' : '#F59E0B';
+    const priCol = isDay ? '#EA580C' : isRed ? '#991B1B' : '#CBD5E1';
+    const secCol = isDay ? '#F59E0B' : isRed ? '#7F1D1D' : '#64748B';
+    const minCol = isDay ? '#FFFFFF' : isRed ? '#450A0A' : '#334155';
+    const txtCol = isDay ? '#000000' : isRed ? '#FCA5A5' : '#E2E8F0';
+    const haloCol = isDay ? '#FFFFFF' : isRed ? '#0D0303' : '#020408';
+
+    const vectorSrc = { type: 'vector', url: pmUrl, minzoom: minz, maxzoom: maxz };
+
+    if (active.schema === 'protomaps') {
+      return {
+        version: 8,
+        glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+        sources: { pmVec: vectorSrc },
+        layers: [
+          { id: 'pm-bg', type: 'background', paint: { 'background-color': bgCol } },
+          { id: 'pm-earth', type: 'fill', source: 'pmVec', 'source-layer': 'earth', paint: { 'fill-color': bgCol } },
+          { id: 'pm-landuse', type: 'fill', source: 'pmVec', 'source-layer': 'landuse', paint: { 'fill-color': ['match', ['get', 'kind'], ['park', 'forest', 'garden', 'grass', 'nature_reserve'], parkCol, landCol] } },
+          { id: 'pm-water', type: 'fill', source: 'pmVec', 'source-layer': 'water', paint: { 'fill-color': waterCol } },
+          { id: 'pm-bldg', type: 'fill', source: 'pmVec', 'source-layer': 'buildings', minzoom: 13, paint: { 'fill-color': bldgCol, 'fill-opacity': isDay ? 0.72 : 0.9 } },
+          { id: 'pm-rd-case', type: 'line', source: 'pmVec', 'source-layer': 'roads', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': caseCol, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.5, 14, 7, 17, 14] } },
+          { id: 'pm-rd-minor', type: 'line', source: 'pmVec', 'source-layer': 'roads', filter: ['in', ['get', 'kind'], ['literal', ['minor_road', 'other', 'service']]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': minCol, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1, 15, 3.5, 17, 7] } },
+          { id: 'pm-rd-med', type: 'line', source: 'pmVec', 'source-layer': 'roads', filter: ['==', ['get', 'kind'], 'medium_road'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': secCol, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.5, 14, 4.5, 17, 9] } },
+          { id: 'pm-rd-maj', type: 'line', source: 'pmVec', 'source-layer': 'roads', filter: ['==', ['get', 'kind'], 'major_road'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': priCol, 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.8, 14, 5.5, 17, 10.5] } },
+          { id: 'pm-rd-hwy', type: 'line', source: 'pmVec', 'source-layer': 'roads', filter: ['==', ['get', 'kind'], 'highway'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': hwyCol, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.4, 12, 4, 16, 10] } },
+          { id: 'pm-rd-lbl', type: 'symbol', source: 'pmVec', 'source-layer': 'roads', minzoom: 13, layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 11 }, paint: { 'text-color': txtCol, 'text-halo-color': haloCol, 'text-halo-width': isDay ? 2.6 : 1.6 } },
+          { id: 'pm-place', type: 'symbol', source: 'pmVec', 'source-layer': 'places', minzoom: 8, layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 8, 11, 14, 14] }, paint: { 'text-color': txtCol, 'text-halo-color': haloCol, 'text-halo-width': isDay ? 2.8 : 1.8 } }
+        ]
+      };
+    }
+
+    return {
+      version: 8,
+      glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+      sources: { pmVec: vectorSrc },
+      layers: [
+        { id: 'pm-bg', type: 'background', paint: { 'background-color': bgCol } },
+        { id: 'pm-landuse', type: 'fill', source: 'pmVec', 'source-layer': 'landuse', paint: { 'fill-color': landCol } },
+        { id: 'pm-park', type: 'fill', source: 'pmVec', 'source-layer': 'park', paint: { 'fill-color': parkCol } },
+        { id: 'pm-water', type: 'fill', source: 'pmVec', 'source-layer': 'water', paint: { 'fill-color': waterCol } },
+        { id: 'pm-waterway', type: 'line', source: 'pmVec', 'source-layer': 'waterway', paint: { 'line-color': waterCol, 'line-width': 2 } },
+        { id: 'pm-bldg', type: 'fill', source: 'pmVec', 'source-layer': 'building', minzoom: 13, paint: { 'fill-color': bldgCol, 'fill-opacity': isDay ? 0.72 : 0.9 } },
+        { id: 'pm-rd-case', type: 'line', source: 'pmVec', 'source-layer': 'transportation', filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'street']]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': caseCol, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.5, 14, 7, 17, 14] } },
+        { id: 'pm-rd-min', type: 'line', source: 'pmVec', 'source-layer': 'transportation', filter: ['in', ['get', 'class'], ['literal', ['minor', 'street', 'service']]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': minCol, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1, 15, 3.5, 17, 7] } },
+        { id: 'pm-rd-sec', type: 'line', source: 'pmVec', 'source-layer': 'transportation', filter: ['in', ['get', 'class'], ['literal', ['secondary', 'tertiary']]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': secCol, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.5, 14, 4.5, 17, 9] } },
+        { id: 'pm-rd-pri', type: 'line', source: 'pmVec', 'source-layer': 'transportation', filter: ['==', ['get', 'class'], 'primary'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': priCol, 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.8, 14, 5.5, 17, 10.5] } },
+        { id: 'pm-rd-hwy', type: 'line', source: 'pmVec', 'source-layer': 'transportation', filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk']]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': hwyCol, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.4, 12, 4, 16, 10] } },
+        { id: 'pm-rd-lbl', type: 'symbol', source: 'pmVec', 'source-layer': 'transportation_name', minzoom: 13, layout: { 'symbol-placement': 'line', 'text-field': ['coalesce', ['get', 'name:es'], ['get', 'name']], 'text-font': ['Noto Sans Bold'], 'text-size': 11 }, paint: { 'text-color': txtCol, 'text-halo-color': haloCol, 'text-halo-width': isDay ? 2.6 : 1.6 } },
+        { id: 'pm-place', type: 'symbol', source: 'pmVec', 'source-layer': 'place', minzoom: 8, layout: { 'text-field': ['coalesce', ['get', 'name:es'], ['get', 'name']], 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 8, 11, 14, 14] }, paint: { 'text-color': txtCol, 'text-halo-color': haloCol, 'text-halo-width': isDay ? 2.8 : 1.8 } }
+      ]
+    };
+  }
+
+  function syncPmtilesSettingsUI() {
+    const valEl = $('pmtilesStatusVal');
+    const clearBtn = $('btnClearPmtiles');
+    const a = state.pmtilesActive;
+    if (valEl) {
+      if (a) {
+        const sizeTxt = a.sizeMb ? ` · ${a.sizeMb.toFixed(1)} MB` : '';
+        valEl.textContent = `${a.label}${sizeTxt}`;
+      } else {
+        valEl.textContent = 'Online';
+      }
+    }
+    clearBtn?.classList.toggle('hidden', !a);
+  }
+
+  async function loadPmtilesFromFile(file) {
+    if (!file) return;
+    if (!window.pmtiles || !registerPmtilesProtocol()) {
+      showFeedback('PMTiles no disponible', 'No se pudo inicializar el motor offline', 'warn', 'warn');
+      return;
+    }
+    try {
+      const archive = new window.pmtiles.PMTiles(new window.pmtiles.FileSource(file));
+      const header = await archive.getHeader();
+      const meta = await archive.getMetadata().catch(() => ({}));
+      if (!header || !Number.isFinite(header.minZoom)) throw new Error('Archivo PMTiles inválido');
+      state.pmtilesProtocol.add(archive);
+      const srcKey = archive.source.getKey();
+      const schema = detectPmtilesSchema(header, meta);
+      state.pmtilesActive = {
+        srcKey,
+        label: file.name,
+        schema,
+        tileType: header.tileType,
+        minZoom: header.minZoom,
+        maxZoom: header.maxZoom,
+        bounds: [header.minLon, header.minLat, header.maxLon, header.maxLat],
+        sizeMb: file.size / (1024 * 1024),
+        isUrl: false
+      };
+      localStorage.removeItem(STORAGE_KEYS.PMTILES_URL);
+      syncPmtilesSettingsUI();
+      if (state.map && !state.mapTypeSatellite) {
+        applyMapStyle(getMapStyle());
+      }
+      triggerHaptic('confirm');
+      showFeedback('PMTiles activo', `${file.name} · ${state.pmtilesActive.sizeMb.toFixed(1)} MB · Offline`, 'ok', 'check');
+    } catch (err) {
+      console.warn('PMTiles file load error:', err);
+      showFeedback('Error PMTiles', 'Verificá que el archivo .pmtiles sea válido', 'danger', 'warn');
+    }
+  }
+
+  async function loadPmtilesFromUrl(rawUrl, persist = true) {
+    const url = String(rawUrl || '').trim();
+    if (!/^https?:\/\/\S+/i.test(url)) {
+      showFeedback('URL inválida', 'Ingresá un link https://… .pmtiles', 'warn', 'warn');
+      return;
+    }
+    if (!window.pmtiles || !registerPmtilesProtocol()) {
+      showFeedback('PMTiles no disponible', 'No se pudo inicializar el motor offline', 'warn', 'warn');
+      return;
+    }
+    try {
+      const archive = new window.pmtiles.PMTiles(url);
+      const header = await archive.getHeader();
+      const meta = await archive.getMetadata().catch(() => ({}));
+      if (!header || !Number.isFinite(header.minZoom)) throw new Error('PMTiles remoto inválido');
+      state.pmtilesProtocol.add(archive);
+      const schema = detectPmtilesSchema(header, meta);
+      const shortLabel = url.split('/').pop().split('?')[0] || 'Remoto .pmtiles';
+      state.pmtilesActive = {
+        srcKey: archive.source.getKey(),
+        label: shortLabel.slice(0, 28),
+        schema,
+        tileType: header.tileType,
+        minZoom: header.minZoom,
+        maxZoom: header.maxZoom,
+        bounds: [header.minLon, header.minLat, header.maxLon, header.maxLat],
+        sizeMb: 0,
+        isUrl: true
+      };
+      if (persist) localStorage.setItem(STORAGE_KEYS.PMTILES_URL, url);
+      syncPmtilesSettingsUI();
+      $('pmtilesUrlRow')?.classList.add('hidden');
+      if (state.map && !state.mapTypeSatellite) {
+        applyMapStyle(getMapStyle());
+      }
+      if (persist) {
+        triggerHaptic('confirm');
+        showFeedback('PMTiles conectado', state.pmtilesActive.label, 'ok', 'check');
+      }
+    } catch (err) {
+      console.warn('PMTiles URL load error:', err);
+      if (persist) showFeedback('Error PMTiles URL', 'No se pudo leer el encabezado HTTP Range', 'danger', 'warn');
+    }
+  }
+
+  function clearPmtilesArchive() {
+    state.pmtilesActive = null;
+    localStorage.removeItem(STORAGE_KEYS.PMTILES_URL);
+    syncPmtilesSettingsUI();
+    if (state.map && !state.mapTypeSatellite) {
+      applyMapStyle(getMapStyle());
+    }
+    triggerHaptic('tap');
+    showFeedback('Mapa online activo', 'Volviste a OpenFreeMap vectorial', 'default', 'check');
   }
 
   function buildSatelliteHybridStyle() {
@@ -2638,6 +2852,7 @@
 
   function getMapStyle() {
     if (state.mapTypeSatellite) return buildSatelliteHybridStyle();
+    if (state.pmtilesActive) return buildPmtilesMapStyle(state.pmtilesActive);
     if (state.styleFallbackActive) {
       return state.theme === 'day'
         ? 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json'
@@ -3096,20 +3311,66 @@
         });
       }
 
-      // 2. OSM Speed Cameras, Tolls, Rail Crossings, Speed Bumps & Unpaved (#4) GPU layers
+      // 2. OSM Speed Cameras, Tolls, Rail Crossings, Speed Bumps & Unpaved (#4) GPU layers with Supercluster (v37)
       const radarData = buildRadarsGeoJson();
       if (!map.getSource('radars-source')) {
-        map.addSource('radars-source', { type: 'geojson', data: radarData });
+        map.addSource('radars-source', {
+          type: 'geojson',
+          data: radarData,
+          cluster: true,
+          clusterMaxZoom: 12,
+          clusterRadius: 42
+        });
       } else {
         map.getSource('radars-source').setData(radarData);
       }
 
       const vis = state.radarsEnabled ? 'visible' : 'none';
+      const unclusteredFilter = ['!', ['has', 'point_count']];
+      if (!map.getLayer('radars-cluster-circle')) {
+        map.addLayer({
+          id: 'radars-cluster-circle',
+          type: 'circle',
+          source: 'radars-source',
+          filter: ['has', 'point_count'],
+          minzoom: 7,
+          maxzoom: 13,
+          layout: { visibility: vis },
+          paint: {
+            'circle-color': '#DC2626',
+            'circle-radius': ['step', ['get', 'point_count'], 12, 10, 15, 30, 18],
+            'circle-stroke-color': state.theme === 'day' ? '#0F172A' : '#FFFFFF',
+            'circle-stroke-width': 2
+          }
+        });
+      }
+      if (!map.getLayer('radars-cluster-count')) {
+        map.addLayer({
+          id: 'radars-cluster-count',
+          type: 'symbol',
+          source: 'radars-source',
+          filter: ['has', 'point_count'],
+          minzoom: 7,
+          maxzoom: 13,
+          layout: {
+            visibility: vis,
+            'text-field': ['get', 'point_count_abbreviated'],
+            'text-font': getActiveStyleFont(),
+            'text-size': 11,
+            'text-allow-overlap': true,
+            'text-ignore-placement': true
+          },
+          paint: {
+            'text-color': '#FFFFFF'
+          }
+        });
+      }
       if (!map.getLayer('radars-halo')) {
         map.addLayer({
           id: 'radars-halo',
           type: 'circle',
           source: 'radars-source',
+          filter: unclusteredFilter,
           minzoom: 10.5,
           layout: { visibility: vis },
           paint: {
@@ -3132,6 +3393,7 @@
           id: 'radars-circle',
           type: 'circle',
           source: 'radars-source',
+          filter: unclusteredFilter,
           minzoom: 10.5,
           layout: { visibility: vis },
           paint: {
@@ -3163,6 +3425,7 @@
           id: 'radars-label',
           type: 'symbol',
           source: 'radars-source',
+          filter: unclusteredFilter,
           minzoom: 11.5,
           layout: {
             visibility: vis,
@@ -3184,6 +3447,46 @@
         });
       }
 
+      // 2b. Custom Danger-Zone Polygon Drawing Overlay (v37)
+      const polyData = buildPolyDrawGeoJson();
+      if (!map.getSource('poly-draw-source')) {
+        map.addSource('poly-draw-source', { type: 'geojson', data: polyData });
+      } else {
+        map.getSource('poly-draw-source').setData(polyData);
+      }
+      if (!map.getLayer('poly-draw-fill')) {
+        map.addLayer({
+          id: 'poly-draw-fill',
+          type: 'fill',
+          source: 'poly-draw-source',
+          filter: ['==', ['geometry-type'], 'Polygon'],
+          paint: { 'fill-color': '#DC2626', 'fill-opacity': 0.24 }
+        });
+      }
+      if (!map.getLayer('poly-draw-line')) {
+        map.addLayer({
+          id: 'poly-draw-line',
+          type: 'line',
+          source: 'poly-draw-source',
+          filter: ['in', ['geometry-type'], ['literal', ['LineString', 'Polygon']]],
+          paint: { 'line-color': '#EF4444', 'line-width': 2.6, 'line-dasharray': [2, 1.5] }
+        });
+      }
+      if (!map.getLayer('poly-draw-vertices')) {
+        map.addLayer({
+          id: 'poly-draw-vertices',
+          type: 'circle',
+          source: 'poly-draw-source',
+          filter: ['==', ['geometry-type'], 'Point'],
+          paint: {
+            'circle-radius': 6,
+            'circle-color': '#FFFFFF',
+            'circle-stroke-color': '#DC2626',
+            'circle-stroke-width': 2.5
+          }
+        });
+      }
+
       // 3. Live RainViewer Precipitation Radar (#9) below symbol labels/zones/routes
       syncRainRadarLayer();
     } catch (_) {
@@ -3200,7 +3503,7 @@
     }
     map.getSource('radars-source').setData(buildRadarsGeoJson());
     const vis = state.radarsEnabled ? 'visible' : 'none';
-    ['radars-halo', 'radars-circle', 'radars-label'].forEach((id) => {
+    ['radars-cluster-circle', 'radars-cluster-count', 'radars-halo', 'radars-circle', 'radars-label'].forEach((id) => {
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis);
     });
     syncDangerZonesLayer();
@@ -3249,6 +3552,94 @@
       if (!dup) merged.push(off);
     }
     state.radars = merged;
+  }
+
+  // ---------------- OFFLINE AR FUEL STATIONS & HOSPITALS PACK (v37) ----------------
+  function initOfflinePoisPack() {
+    const raw = window.AR_OFFLINE_POIS;
+    const items = raw && Array.isArray(raw.items) ? raw.items : [];
+    state.offlinePois = items
+      .filter((it) => Array.isArray(it) && it.length >= 3 && typeof it[0] === 'number' && typeof it[1] === 'number')
+      .map((it) => {
+        const type = it[2] === 1 ? 'hospital' : 'gas_station';
+        const brand = String(it[3] || '').trim();
+        const name = String(it[4] || '').trim();
+        const fallback = type === 'hospital' ? 'Hospital' : 'Estación de servicio';
+        const displayName =
+          type === 'gas_station' && brand && name && !name.toLowerCase().includes(brand.toLowerCase())
+            ? `${brand} · ${name}`
+            : name || brand || fallback;
+        return { lat: it[0], lng: it[1], type, brand, name, displayName };
+      });
+  }
+
+  function queryOfflinePois(type, center, ar = null, curAlongM = 0) {
+    if (type !== 'gas_station' && type !== 'hospital') return [];
+    const pool = state.offlinePois || [];
+    if (!pool.length) return [];
+
+    const onRoute = Boolean(ar?.pathLngLat?.length > 2 && ar.cumDistM?.length === ar.pathLngLat.length);
+    if (onRoute) {
+      let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+      for (const pt of ar.pathLngLat) {
+        if (pt[1] < minLat) minLat = pt[1];
+        if (pt[1] > maxLat) maxLat = pt[1];
+        if (pt[0] < minLng) minLng = pt[0];
+        if (pt[0] > maxLng) maxLng = pt[0];
+      }
+      const pad = 0.02;
+      const inBox = pool.filter(
+        (p) =>
+          p.type === type &&
+          p.lat >= minLat - pad &&
+          p.lat <= maxLat + pad &&
+          p.lng >= minLng - pad &&
+          p.lng <= maxLng + pad
+      );
+      const collect = (maxDetourM) => {
+        const hits = [];
+        for (const item of inBox) {
+          const proj = projectPointToPolyline(item.lat, item.lng, ar.pathLngLat, ar.cumDistM, -1);
+          const aheadM = proj.alongM - curAlongM;
+          if (aheadM < -80 || proj.distM > maxDetourM) continue;
+          const aheadKm = Math.max(0.1, aheadM / 1000).toFixed(1);
+          const detourM = Math.round(proj.distM);
+          hits.push({
+            name: item.displayName,
+            address: `En ${aheadKm} km · +${detourM}m desvío · Offline`,
+            lat: item.lat,
+            lng: item.lng,
+            sortKey: Math.max(0, aheadM),
+            offline: true
+          });
+        }
+        return hits;
+      };
+      let res = collect(650);
+      if (!res.length) res = collect(1500);
+      res.sort((a, b) => a.sortKey - b.sortKey);
+      return res.slice(0, 6);
+    }
+
+    const latPad = 0.14;
+    const lngPad = 0.17;
+    const hits = [];
+    for (const item of pool) {
+      if (item.type !== type) continue;
+      if (Math.abs(item.lat - center.lat) > latPad || Math.abs(item.lng - center.lng) > lngPad) continue;
+      const distKm = haversineKm(center.lat, center.lng, item.lat, item.lng);
+      if (distKm > 14) continue;
+      hits.push({
+        name: item.displayName,
+        address: item.brand ? `${item.brand} · Offline AR` : 'Offline AR',
+        lat: item.lat,
+        lng: item.lng,
+        sortKey: distKm,
+        offline: true
+      });
+    }
+    hits.sort((a, b) => a.sortKey - b.sortKey);
+    return hits.slice(0, 6);
   }
 
   // ---------------- LIVE RAINVIEWER PRECIPITATION RADAR (#9) ----------------
@@ -3737,6 +4128,7 @@
     if (state.map) return;
     try {
       await ensureMapLibreLoaded();
+      registerPmtilesProtocol();
     } catch (err) {
       $('mapErrorText').innerHTML = '<strong>No se pudo cargar OpenStreetMap.</strong> Verificá tu conexión a internet.';
       $('btnRetryMap')?.classList.remove('hidden');
@@ -3784,7 +4176,7 @@
     });
 
     state.map.on('styledata', () => {
-      if (state.map && state.map.isStyleLoaded() && (!state.map.getSource('route-source') || !state.map.getSource('radars-source') || !state.map.getSource('danger-zones-source'))) {
+      if (state.map && state.map.isStyleLoaded() && (!state.map.getSource('route-source') || !state.map.getSource('radars-source') || !state.map.getSource('danger-zones-source') || !state.map.getSource('poly-draw-source'))) {
         ensureCustomMapLayers();
       }
     });
@@ -3807,7 +4199,7 @@
     });
 
     state.map.on('error', (ev) => {
-      if (!state.mapsLoaded && !state.styleFallbackActive && !state.mapTypeSatellite) {
+      if (!state.mapsLoaded && !state.styleFallbackActive && !state.mapTypeSatellite && !state.pmtilesActive) {
         console.warn('OpenFreeMap style fallback to Carto:', ev?.error);
         state.styleFallbackActive = true;
         applyMapStyle(getMapStyle());
@@ -3831,8 +4223,33 @@
       state.mapInteracting = false;
     });
 
-    state.map.on('click', (e) => {
+    state.map.on('click', async (e) => {
+      if (state.polyDrawActive) {
+        addPolyDrawVertex(e.lngLat);
+        return;
+      }
       if (state.searchResults.length) hideSearchResults();
+
+      // Expand radar cluster on tap (MapLibre v5 Promise API)
+      if (state.radarsEnabled && state.map.getLayer('radars-cluster-circle')) {
+        const clFeats = state.map.queryRenderedFeatures(e.point, { layers: ['radars-cluster-circle'] });
+        if (clFeats && clFeats.length) {
+          const feat = clFeats[0];
+          const clusterId = feat.properties?.cluster_id;
+          const src = state.map.getSource('radars-source');
+          if (src && clusterId !== undefined && typeof src.getClusterExpansionZoom === 'function') {
+            try {
+              const expZoom = await src.getClusterExpansionZoom(clusterId);
+              state.map.easeTo({
+                center: feat.geometry.coordinates,
+                zoom: Math.min(14.5, (Number(expZoom) || 12) + 0.5),
+                duration: state.reducedMotion ? 0 : 400
+              });
+            } catch (_) {}
+            return;
+          }
+        }
+      }
 
       // Tap user-marked or AMBA/KML danger zone polygon or incident point
       if (state.dangerZonesEnabled) {
@@ -6205,11 +6622,53 @@
 
     const ar = state.activeRoute;
     const onRoute = Boolean(ar?.pathLngLat?.length > 2 && ar.cumDistM?.length === ar.pathLngLat.length);
-    let ql;
     let curAlongM = 0;
     if (onRoute) {
       const startIdx = Math.max(0, ar.progressIdx || 0);
       curAlongM = ar.cumDistM[startIdx] || 0;
+    }
+
+    const renderPoiResults = (list) => {
+      clearPoiMarkers();
+      if (list.length && state.map && window.maplibregl) {
+        list.forEach((pl) => {
+          const el = document.createElement('div');
+          el.className = 'poi-map-pin';
+          el.textContent = badges[type] || '•';
+          el.title = pl.name;
+          el.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            if (state.activeRoute) addWaypointToRoute(pl);
+            else computeMotoRoute({ lat: pl.lat, lng: pl.lng }, pl.name);
+          });
+          const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
+            .setLngLat([pl.lng, pl.lat])
+            .addTo(state.map);
+          state.poiMarkers.push(marker);
+        });
+      }
+      renderSearchResults(list, onRoute ? `${titleLabel} (adelante)` : titleLabel);
+    };
+
+    // Offline AR pack FIRST for instant zero-Overpass fuel stations & hospitals (v37)
+    let offlineHits = [];
+    if (type === 'gas_station' || type === 'hospital') {
+      offlineHits = queryOfflinePois(type, center, onRoute ? ar : null, curAlongM);
+      if (offlineHits.length >= 4 || (offlineHits.length > 0 && state.isOffline)) {
+        renderPoiResults(offlineHits);
+        return;
+      }
+      if (offlineHits.length > 0) {
+        renderPoiResults(offlineHits);
+      }
+      if (state.isOffline) {
+        renderPoiResults([]);
+        return;
+      }
+    }
+
+    let ql;
+    if (onRoute) {
       const samplePts = [];
       for (const offsetKm of [2, 8, 16, 28]) {
         const targetM = curAlongM + offsetKm * 1000;
@@ -6228,7 +6687,7 @@
     }
     const data = await queryOverpass(ql, 9500);
 
-    let places = [];
+    let places = offlineHits.slice();
     if (data && Array.isArray(data.elements)) {
       const mapElements = (maxDetourM) =>
         data.elements
@@ -6265,9 +6724,10 @@
         raw = mapElements(1500);
       }
 
-      // Deduplicate nearby identical names
+      // Deduplicate nearby identical names & merge with offline hits
+      const combined = [...offlineHits, ...raw];
       const seen = new Set();
-      places = raw
+      places = combined
         .sort((a, b) => a.sortKey - b.sortKey)
         .filter((item) => {
           const key = `${item.name}_${item.lat.toFixed(3)}_${item.lng.toFixed(3)}`;
@@ -6278,26 +6738,7 @@
         .slice(0, 6);
     }
 
-    clearPoiMarkers();
-    if (places.length && state.map && window.maplibregl) {
-      places.forEach((pl) => {
-        const el = document.createElement('div');
-        el.className = 'poi-map-pin';
-        el.textContent = badges[type] || '•';
-        el.title = pl.name;
-        el.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          if (state.activeRoute) addWaypointToRoute(pl);
-          else computeMotoRoute({ lat: pl.lat, lng: pl.lng }, pl.name);
-        });
-        const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
-          .setLngLat([pl.lng, pl.lat])
-          .addTo(state.map);
-        state.poiMarkers.push(marker);
-      });
-    }
-
-    renderSearchResults(places, onRoute ? `${titleLabel} (adelante)` : titleLabel);
+    renderPoiResults(places);
   }
 
   // ---------------- THEME SYNC: NIGHT / DAY / AVIATION RED-NIGHT (#19) ----------------
@@ -6515,6 +6956,7 @@
         const feats = state.map.queryRenderedFeatures(box);
         for (const f of feats) {
           const lid = String(f.layer?.id || '').toLowerCase();
+          if (/^(danger|radar|poly-draw|route|poi|rain|wind)/.test(lid)) continue;
           if (!/road|street|highway|transport|label/.test(lid)) continue;
           const p = f.properties || {};
           const nm = p.name || p['name:es'] || '';
@@ -6708,12 +7150,27 @@
       if (!isUser && cat !== 'danger' && cat !== 'robbery' && !(includeMedium && cat === 'medium')) continue;
 
       if (isUser) {
-        const rad = Math.max(100, Number(z.radiusM) || 500);
-        if (haversineKm(origin.lat, origin.lng, z.lat, z.lng) * 1000 <= rad + 20) continue;
-        if (haversineKm(dest.lat, dest.lng, z.lat, z.lng) * 1000 <= rad + 20) continue;
-        const ring = buildCircleRing(z.lat, z.lng, rad, 12);
-        const perim = 2 * Math.PI * rad;
-        candidates.push({ ring, perim, priority: 1 });
+        if (Array.isArray(z.ring) && z.ring.length >= 4) {
+          if (pointInRing(origin.lng, origin.lat, z.ring) || pointInRing(dest.lng, dest.lat, z.ring)) continue;
+          const stats = computeRingStats(z.ring);
+          const perim = z.perimeterM || stats.perimeterM;
+          if (perim <= 4500) {
+            const simp = simplifyRingForValhalla(z.ring, 24);
+            candidates.push({ ring: simp, perim: computeRingStats(simp).perimeterM, priority: 1 });
+          } else if (Array.isArray(z.hitPt)) {
+            const [hLng, hLat] = z.hitPt;
+            const box = buildLocalizedBoxRing(hLat, hLng, 250);
+            if (pointInRing(origin.lng, origin.lat, box) || pointInRing(dest.lng, dest.lat, box)) continue;
+            candidates.push({ ring: box, perim: 2000, priority: 1 });
+          }
+        } else {
+          const rad = Math.max(100, Number(z.radiusM) || 500);
+          if (haversineKm(origin.lat, origin.lng, z.lat, z.lng) * 1000 <= rad + 20) continue;
+          if (haversineKm(dest.lat, dest.lng, z.lat, z.lng) * 1000 <= rad + 20) continue;
+          const ring = buildCircleRing(z.lat, z.lng, rad, 12);
+          const perim = 2 * Math.PI * rad;
+          candidates.push({ ring, perim, priority: 1 });
+        }
       } else if (Array.isArray(z.r) && z.r.length >= 4) {
         if (pointInRing(origin.lng, origin.lat, z.r) || pointInRing(dest.lng, dest.lat, z.r)) continue;
         const prio = cat === 'danger' ? 0 : cat === 'robbery' ? 2 : 3;
@@ -7059,9 +7516,10 @@
       }
     });
 
-    // 2. User-marked circular zones
+    // 2. User-marked circular or custom polygon zones (v37)
     (state.dangerZones || []).forEach((z) => {
       if (typeof z.lat !== 'number' || typeof z.lng !== 'number') return;
+      const isPoly = Array.isArray(z.ring) && z.ring.length >= 4;
       const radiusM = Math.max(100, Number(z.radiusM) || 500);
       const activeNow = isDangerZoneActiveNow(z);
       const catLbl = z.category === 'road' ? 'CALZADA' : z.category === 'crossing' ? 'CRUCE' : 'PELIGRO';
@@ -7074,14 +7532,14 @@
           isCenter: false,
           category: z.category || 'security',
           name: z.name || catLbl,
-          radiusM,
+          radiusM: isPoly ? 0 : radiusM,
           nightOnly: Boolean(z.nightOnly),
           activeNow,
           label: labelText
         },
         geometry: {
           type: 'Polygon',
-          coordinates: [buildCircleRing(z.lat, z.lng, radiusM, 32)]
+          coordinates: [isPoly ? z.ring : buildCircleRing(z.lat, z.lng, radiusM, 32)]
         }
       });
       features.push({
@@ -7211,9 +7669,23 @@
 
     const crossed = [];
 
-    // User circular zones
+    // User circular or custom polygon zones (v37)
     for (const z of state.dangerZones || []) {
       if (!isDangerZoneActiveNow(z)) continue;
+      if (Array.isArray(z.ring) && z.ring.length >= 4) {
+        const bbox = z.bbox || computeRingStats(z.ring).bbox;
+        const [bMinLng, bMinLat, bMaxLng, bMaxLat] = bbox;
+        if (bMaxLng < rMinLng || bMinLng > rMaxLng || bMaxLat < rMinLat || bMinLat > rMaxLat) continue;
+        const hits = [];
+        for (const pt of finalSamples) {
+          if (pt[0] < bMinLng || pt[0] > bMaxLng || pt[1] < bMinLat || pt[1] > bMaxLat) continue;
+          if (pointInRing(pt[0], pt[1], z.ring)) hits.push(pt);
+        }
+        if (hits.length) {
+          crossed.push({ ...z, sourceKind: 'user', cat: z.category === 'security' ? 'danger' : z.category, hitPt: hits[Math.floor(hits.length / 2)] });
+        }
+        continue;
+      }
       const rad = Math.max(100, Number(z.radiusM) || 500);
       for (const pt of finalSamples) {
         if (haversineKm(pt[1], pt[0], z.lat, z.lng) * 1000 <= rad) {
@@ -7273,9 +7745,35 @@
     const strictNight = isStrictNightDangerActive();
     const minApproachKmh = strictNight ? 6 : 10;
 
-    // 1. User circular zones
+    // 1. User circular or custom polygon zones (v37)
+    const userPadDeg = strictNight ? 0.007 : 0.004;
     for (const z of state.dangerZones || []) {
       if (!isDangerZoneActiveNow(z)) continue;
+      if (Array.isArray(z.ring) && z.ring.length >= 4) {
+        const bbox = z.bbox || computeRingStats(z.ring).bbox;
+        const [minLng, minLat, maxLng, maxLat] = bbox;
+        if (state.lng < minLng - userPadDeg || state.lng > maxLng + userPadDeg || state.lat < minLat - userPadDeg || state.lat > maxLat + userPadDeg) {
+          continue;
+        }
+        const inside = pointInRing(state.lng, state.lat, z.ring);
+        const approachMarginM = strictNight ? 500 : 300;
+        const edgeDistM = inside ? 0 : distanceToRingMeters(state.lat, state.lng, z.ring);
+        const approaching = !inside && edgeDistM <= approachMarginM && state.speedKmh >= minApproachKmh;
+        if (inside || approaching) {
+          const cleanName = z.name && !genericUserRe.test(String(z.name).trim()) ? String(z.name).trim() : '';
+          consider({
+            id: z.id,
+            cat: z.category || 'security',
+            customName: cleanName,
+            distM: Math.max(0, edgeDistM),
+            inside,
+            rank: inside ? 0 : 1,
+            level: inside ? 'danger' : 'warn',
+            cooldownMs: 300000
+          });
+        }
+        continue;
+      }
       const rad = Math.max(100, Number(z.radiusM) || 500);
       const distM = haversineKm(state.lat, state.lng, z.lat, z.lng) * 1000;
       const inside = distM <= rad;
@@ -7444,14 +7942,168 @@
     document.querySelectorAll('#dzRadiusRow .dz-chip').forEach((b) => b.classList.toggle('active', Number(b.dataset.radius) === dzSelectedRadius));
   }
 
+  // ---------------- INTERACTIVE POLYGON DRAWING ENGINE (v37) ----------------
+  function buildPolyDrawGeoJson() {
+    const pts = state.polyDrawPoints || [];
+    const features = [];
+    if (pts.length >= 3) {
+      features.push({
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'Polygon', coordinates: [[...pts, pts[0]]] }
+      });
+    } else if (pts.length === 2) {
+      features.push({
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'LineString', coordinates: pts }
+      });
+    }
+    pts.forEach((p, idx) => {
+      features.push({
+        type: 'Feature',
+        properties: { idx },
+        geometry: { type: 'Point', coordinates: p }
+      });
+    });
+    return { type: 'FeatureCollection', features };
+  }
+
+  function syncPolyDrawLayer() {
+    const map = state.map;
+    if (!map || !map.getSource('poly-draw-source')) return;
+    map.getSource('poly-draw-source').setData(buildPolyDrawGeoJson());
+  }
+
+  function syncPolyDrawUI() {
+    const count = (state.polyDrawPoints || []).length;
+    const countEl = $('polyDrawCount');
+    const undoBtn = $('btnPolyUndo');
+    const finishBtn = $('btnPolyFinish');
+    if (countEl) {
+      if (count === 0) countEl.textContent = '0 pts · Mín. 3';
+      else if (count < 3) countEl.textContent = `${count} ${count === 1 ? 'pto' : 'pts'} · Faltan ${3 - count}`;
+      else {
+        const ring = [...state.polyDrawPoints, state.polyDrawPoints[0]];
+        const perim = Math.round(computeRingStats(ring).perimeterM);
+        countEl.textContent = `${count} pts · ~${perim >= 1000 ? `${(perim / 1000).toFixed(1)} km` : `${perim} m`}`;
+      }
+    }
+    if (undoBtn) undoBtn.disabled = count === 0;
+    if (finishBtn) finishBtn.disabled = count < 3;
+  }
+
+  function startPolyDraw(seedPt = null) {
+    hideLongPressMenu();
+    closeSettingsModal(false);
+    closeDangerZoneModal();
+    if (state.beelineMode) setBeelineMode(false);
+    if (!state.dangerZonesEnabled) {
+      state.dangerZonesEnabled = true;
+      localStorage.setItem(STORAGE_KEYS.DANGER_ZONES_ENABLED, 'true');
+      $('btnDangerZones')?.classList.add('active');
+      syncDangerZonesLayer();
+    }
+    state.polyDrawActive = true;
+    state.polyDrawPoints = seedPt && typeof seedPt.lng === 'number' && typeof seedPt.lat === 'number'
+      ? [[Number(seedPt.lng.toFixed(6)), Number(seedPt.lat.toFixed(6))]]
+      : [];
+    state.pendingDangerRing = null;
+    document.body.classList.add('poly-draw-active');
+    $('polyDrawBar')?.classList.remove('hidden');
+    syncPolyDrawUI();
+    syncPolyDrawLayer();
+    triggerHaptic('tap');
+    showFeedback('Modo polígono', 'Tocá el mapa para marcar los vértices', 'default', 'dangerZone');
+  }
+
+  function addPolyDrawVertex(lngLat) {
+    if (!state.polyDrawActive || !lngLat) return;
+    if ((state.polyDrawPoints || []).length >= 24) {
+      showFeedback('Límite alcanzado', 'Máximo 24 vértices por zona', 'warn', 'warn');
+      return;
+    }
+    state.polyDrawPoints.push([Number(lngLat.lng.toFixed(6)), Number(lngLat.lat.toFixed(6))]);
+    syncPolyDrawUI();
+    syncPolyDrawLayer();
+    triggerHaptic('tap');
+  }
+
+  function undoPolyDrawVertex() {
+    if (!state.polyDrawActive || !state.polyDrawPoints.length) return;
+    state.polyDrawPoints.pop();
+    syncPolyDrawUI();
+    syncPolyDrawLayer();
+    triggerHaptic('tap');
+  }
+
+  function cancelPolyDraw() {
+    state.polyDrawActive = false;
+    state.polyDrawPoints = [];
+    document.body.classList.remove('poly-draw-active');
+    $('polyDrawBar')?.classList.add('hidden');
+    syncPolyDrawLayer();
+  }
+
+  function finishPolyDraw() {
+    const pts = state.polyDrawPoints || [];
+    if (pts.length < 3) {
+      showFeedback('Faltan puntos', 'Marcá al menos 3 vértices en el mapa', 'warn', 'warn');
+      return;
+    }
+    const ring = [...pts, pts[0]];
+    const stats = computeRingStats(ring);
+    let sumLng = 0;
+    let sumLat = 0;
+    for (const p of pts) {
+      sumLng += p[0];
+      sumLat += p[1];
+    }
+    const centerLng = sumLng / pts.length;
+    const centerLat = sumLat / pts.length;
+    const pendingRing = {
+      ring,
+      bbox: stats.bbox,
+      perimeterM: Math.round(stats.perimeterM),
+      vertices: pts.length
+    };
+    cancelPolyDraw();
+    state.pendingDangerRing = pendingRing;
+    openDangerZoneModal(centerLat, centerLng, '', null);
+    triggerHaptic('confirm');
+  }
+
   function openDangerZoneModal(lat, lng, defaultName = '', existing = null) {
     state.pendingDangerLatLng = { lat, lng };
     state.editingDangerZoneId = existing ? existing.id : null;
+    if (existing) {
+      state.pendingDangerRing = Array.isArray(existing.ring) && existing.ring.length >= 4
+        ? {
+            ring: existing.ring,
+            bbox: existing.bbox || computeRingStats(existing.ring).bbox,
+            perimeterM: Math.round(existing.perimeterM || computeRingStats(existing.ring).perimeterM),
+            vertices: existing.ring.length - 1
+          }
+        : null;
+    }
     dzSelectedCat = existing?.category || 'security';
     dzSelectedRadius = Number(existing?.radiusM) || 500;
-    if ($('dangerZoneTitle')) $('dangerZoneTitle').textContent = existing ? 'Editar zona peligrosa' : 'Marcar zona peligrosa';
+    const isPoly = Boolean(state.pendingDangerRing);
+    if ($('dangerZoneTitle')) $('dangerZoneTitle').textContent = existing ? 'Editar zona peligrosa' : isPoly ? 'Guardar polígono' : 'Marcar zona peligrosa';
     if ($('dzNameInput')) $('dzNameInput').value = existing ? existing.name : (defaultName && !/^-?\d+\.\d+,\s*-?\d+\.\d+$/.test(defaultName) ? defaultName : '');
     if ($('dzNightOnlyToggle')) $('dzNightOnlyToggle').checked = Boolean(existing?.nightOnly);
+    $('dzRadiusSection')?.classList.toggle('hidden', isPoly);
+    const polySum = $('dzPolySummary');
+    if (polySum) {
+      if (isPoly) {
+        const pm = state.pendingDangerRing.perimeterM;
+        const pTxt = pm >= 1000 ? `${(pm / 1000).toFixed(1)} km` : `${pm} m`;
+        polySum.textContent = `Polígono exacto · ${state.pendingDangerRing.vertices} vértices · perímetro ~${pTxt}`;
+        polySum.classList.remove('hidden');
+      } else {
+        polySum.classList.add('hidden');
+      }
+    }
     $('dzDeleteExistingBtn')?.classList.toggle('hidden', !existing);
     syncDangerZoneModalChips();
     const modal = $('dangerZoneModal');
@@ -7469,6 +8121,7 @@
     }
     state.editingDangerZoneId = null;
     state.pendingDangerLatLng = null;
+    state.pendingDangerRing = null;
   }
 
   function saveDangerZoneFromModal() {
@@ -7477,29 +8130,42 @@
     const rawName = ($('dzNameInput')?.value || '').trim();
     const name = rawName || catName;
     const nightOnly = Boolean($('dzNightOnlyToggle')?.checked);
+    const polyMeta = state.pendingDangerRing;
 
     if (state.editingDangerZoneId) {
       const idx = state.dangerZones.findIndex((z) => z.id === state.editingDangerZoneId);
       if (idx >= 0) {
-        state.dangerZones[idx] = {
+        const updated = {
           ...state.dangerZones[idx],
           name,
           category: dzSelectedCat,
-          radiusM: dzSelectedRadius,
+          radiusM: polyMeta ? 0 : dzSelectedRadius,
           nightOnly
         };
+        if (polyMeta) {
+          updated.ring = polyMeta.ring;
+          updated.bbox = polyMeta.bbox;
+          updated.perimeterM = polyMeta.perimeterM;
+        }
+        state.dangerZones[idx] = updated;
       }
     } else {
-      state.dangerZones.push({
+      const zoneObj = {
         id: `dz_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
         name,
         category: dzSelectedCat,
-        radiusM: dzSelectedRadius,
+        radiusM: polyMeta ? 0 : dzSelectedRadius,
         nightOnly,
         lat: state.pendingDangerLatLng.lat,
         lng: state.pendingDangerLatLng.lng,
         createdAt: Date.now()
-      });
+      };
+      if (polyMeta) {
+        zoneObj.ring = polyMeta.ring;
+        zoneObj.bbox = polyMeta.bbox;
+        zoneObj.perimeterM = polyMeta.perimeterM;
+      }
+      state.dangerZones.push(zoneObj);
     }
     saveDangerZones();
     if (!state.dangerZonesEnabled) {
@@ -7513,9 +8179,12 @@
     if (state.activeRoute?.pathLngLat?.length) {
       checkRouteWeatherAndSunset(state.activeRoute.destLatLng.lat, state.activeRoute.destLatLng.lng, state.activeRoute.pathLngLat, state.activeRoute.totalMs || 0);
     }
+    const toastMeta = polyMeta
+      ? `Polígono · ${polyMeta.vertices} pts`
+      : dzSelectedRadius >= 1000 ? `${dzSelectedRadius / 1000} km` : `${dzSelectedRadius} m`;
     closeDangerZoneModal();
     triggerHaptic('confirm');
-    showFeedback('Zona peligrosa guardada', `${name} · ${dzSelectedRadius >= 1000 ? `${dzSelectedRadius / 1000} km` : `${dzSelectedRadius} m`}`, 'warn', 'dangerZone');
+    showFeedback('Zona peligrosa guardada', `${name} · ${toastMeta}`, 'warn', 'dangerZone');
   }
 
   function deleteDangerZone(id) {
@@ -7537,15 +8206,18 @@
     if (badge) badge.textContent = String(state.dangerZones.length);
     if (!list) return;
     if (!state.dangerZones.length) {
-      list.innerHTML = '<small class="help-text">Mantené presionado el mapa para marcar una zona.</small>';
+      list.innerHTML = '<small class="help-text">Mantené presionado el mapa o tocá "+ Dibujar polígono".</small>';
       return;
     }
     list.innerHTML = state.dangerZones
       .map((z) => {
-        const radLbl = z.radiusM >= 1000 ? `${(z.radiusM / 1000).toFixed(z.radiusM % 1000 ? 1 : 0)} km` : `${z.radiusM} m`;
+        const isPoly = Array.isArray(z.ring) && z.ring.length >= 4;
+        const sizeLbl = isPoly
+          ? `Polígono · ${z.ring.length - 1} pts`
+          : z.radiusM >= 1000 ? `${(z.radiusM / 1000).toFixed(z.radiusM % 1000 ? 1 : 0)} km` : `${z.radiusM} m`;
         const catLbl = z.category === 'road' ? 'Calzada' : z.category === 'crossing' ? 'Cruce' : 'Inseguridad';
         return `<div class="dz-manage-row">
-          <div class="dz-manage-meta"><b>${escapeHtml(z.name || catLbl)}</b><span>${catLbl} · ${radLbl}${z.nightOnly ? ' · Noche' : ''}</span></div>
+          <div class="dz-manage-meta"><b>${escapeHtml(z.name || catLbl)}</b><span>${catLbl} · ${sizeLbl}${z.nightOnly ? ' · Noche' : ''}</span></div>
           <button type="button" class="dz-del-btn" data-dz-del="${escapeHtml(z.id)}" aria-label="Eliminar zona">${ICONS.trash}</button>
         </div>`;
       })
@@ -7563,7 +8235,7 @@
   }
 
   async function showLongPressMenu(clientX, clientY, lngLat) {
-    if (state.rainLocked || state.beelineMode || !lngLat) return;
+    if (state.rainLocked || state.beelineMode || state.polyDrawActive || !lngLat) return;
     const menu = $('mapLongPressMenu');
     const zone = document.querySelector('.map-zone');
     if (!menu || !zone) return;
@@ -8429,7 +9101,7 @@
   }
 
   async function fetchNextOnRouteFuelStation(ar, bikeAlongM = 0) {
-    if (!ar || state.isOffline || !Array.isArray(ar.pathLngLat) || ar.pathLngLat.length < 4) return;
+    if (!ar || !Array.isArray(ar.pathLngLat) || ar.pathLngLat.length < 4) return;
     if (ar._fuelLookupDone) return;
     ar._fuelLookupDone = true;
 
@@ -8439,6 +9111,44 @@
     const remainKm = Math.max(0, effectiveRangeKm - state.tripA.distKm);
     const fuelPct = effectiveRangeKm > 0 ? Math.round((remainKm / effectiveRangeKm) * 100) : 100;
     if (routeKm < 25 && routeKm <= remainKm * 0.85 && fuelPct > 30) return;
+
+    // 1. Offline AR POIs pack FIRST (zero network, works offline!)
+    const pool = state.offlinePois || [];
+    if (pool.length) {
+      let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+      for (const pt of ar.pathLngLat) {
+        if (pt[1] < minLat) minLat = pt[1];
+        if (pt[1] > maxLat) maxLat = pt[1];
+        if (pt[0] < minLng) minLng = pt[0];
+        if (pt[0] > maxLng) maxLng = pt[0];
+      }
+      const pad = 0.012;
+      let bestOff = null;
+      for (const item of pool) {
+        if (item.type !== 'gas_station') continue;
+        if (item.lat < minLat - pad || item.lat > maxLat + pad || item.lng < minLng - pad || item.lng > maxLng + pad) continue;
+        const proj = projectPointToPolyline(item.lat, item.lng, ar.pathLngLat, ar.cumDistM, -1);
+        if (proj.distM > 450) continue;
+        const aheadKm = (proj.alongM - bikeAlongM) / 1000;
+        if (aheadKm < 1.2 || aheadKm > Math.max(remainKm, 4)) continue;
+        if (!bestOff || proj.alongM < bestOff.alongM) {
+          bestOff = {
+            name: item.displayName,
+            lat: item.lat,
+            lng: item.lng,
+            alongM: proj.alongM
+          };
+        }
+      }
+      if (bestOff) {
+        ar.nextFuelStation = bestOff;
+        renderNextOnRouteFuelBanner(ar, bikeAlongM);
+        computeRouteTimelineEvents(ar);
+        return;
+      }
+    }
+
+    if (state.isOffline) return;
 
     const fracs = [0.25, 0.5, 0.75];
     const samplePts = fracs.map((f) => {
@@ -8517,6 +9227,28 @@
     }
     if (!state.fuelPlanMidPt) return;
     const { lat, lng, kmMark } = state.fuelPlanMidPt;
+
+    // 1. Offline AR pack near mid-route point first
+    const pool = state.offlinePois || [];
+    if (pool.length) {
+      let bestOff = null;
+      let bestD = Infinity;
+      for (const item of pool) {
+        if (item.type !== 'gas_station') continue;
+        if (Math.abs(item.lat - lat) > 0.12 || Math.abs(item.lng - lng) > 0.14) continue;
+        const d = haversineKm(lat, lng, item.lat, item.lng);
+        if (d <= 10 && d < bestD) {
+          bestD = d;
+          bestOff = { lat: item.lat, lng: item.lng, name: item.displayName };
+        }
+      }
+      if (bestOff) {
+        $('fuelPlanBanner')?.classList.add('hidden');
+        addWaypointToRoute(bestOff);
+        return;
+      }
+    }
+
     showFeedback('Buscando nafta en ruta', `Alrededor del km ${kmMark}…`, 'default', 'fuel');
     try {
       const ql = `[out:json][timeout:8];node["amenity"="fuel"](around:10000,${lat.toFixed(5)},${lng.toFixed(5)});out 8;`;
@@ -8664,6 +9396,7 @@
     if ($('strictNightDangerToggle')) $('strictNightDangerToggle').checked = state.strictNightDanger;
     syncFreeRideVoiceSettingsUI();
     renderDangerZonesSettingsList();
+    syncPmtilesSettingsUI();
     if ($('autoThemeToggle')) $('autoThemeToggle').checked = state.autoTheme;
     if ($('autoZoomToggle')) $('autoZoomToggle').checked = state.autoZoom;
     if ($('autoSpeedLimitToggle')) $('autoSpeedLimitToggle').checked = state.autoSpeedLimit;
@@ -8885,6 +9618,11 @@
     $('btnCloseDangerZone')?.addEventListener('click', closeDangerZoneModal);
     $('btnCancelDangerZone')?.addEventListener('click', closeDangerZoneModal);
     $('btnSaveDangerZone')?.addEventListener('click', saveDangerZoneFromModal);
+    $('btnDzDrawPoly')?.addEventListener('click', () => startPolyDraw(state.pendingDangerLatLng ? { ...state.pendingDangerLatLng } : null));
+    $('btnStartDrawDangerPoly')?.addEventListener('click', () => startPolyDraw(null));
+    $('btnPolyUndo')?.addEventListener('click', undoPolyDrawVertex);
+    $('btnPolyCancel')?.addEventListener('click', cancelPolyDraw);
+    $('btnPolyFinish')?.addEventListener('click', finishPolyDraw);
     $('dzDeleteExistingBtn')?.addEventListener('click', () => {
       if (state.editingDangerZoneId) {
         const id = state.editingDangerZoneId;
@@ -8954,11 +9692,23 @@
       e.target.value = '';
     });
 
-    // Offline Maps (#1)
+    // Offline Maps (#1) & PMTiles (v37)
     $('btnDownloadRouteOffline')?.addEventListener('click', () => startOfflineDownload('route'));
     $('btnOfflineArea')?.addEventListener('click', () => startOfflineDownload('area'));
     $('btnOfflineRoute')?.addEventListener('click', () => startOfflineDownload('route'));
     $('btnOfflineClear')?.addEventListener('click', () => clearOfflineTiles());
+    $('btnLoadPmtiles')?.addEventListener('click', () => $('pmtilesFileInput')?.click());
+    $('pmtilesFileInput')?.addEventListener('change', (e) => {
+      const f = e.target.files?.[0];
+      if (f) loadPmtilesFromFile(f);
+      e.target.value = '';
+    });
+    $('btnLoadPmtilesUrl')?.addEventListener('click', () => {
+      $('pmtilesUrlRow')?.classList.toggle('hidden');
+      $('pmtilesUrlInput')?.focus();
+    });
+    $('btnApplyPmtilesUrl')?.addEventListener('click', () => loadPmtilesFromUrl($('pmtilesUrlInput')?.value || '', true));
+    $('btnClearPmtiles')?.addEventListener('click', clearPmtilesArchive);
 
     // BT Intercom Voice Test (#6)
     $('btnTestVoice')?.addEventListener('click', () => {
@@ -9631,6 +10381,13 @@
     hydrateCachedWeather();
     initPresetDangerPack();
     initOfflineRadarsPack();
+    initOfflinePoisPack();
+    syncPmtilesSettingsUI();
+    const savedPmUrl = localStorage.getItem(STORAGE_KEYS.PMTILES_URL);
+    if (savedPmUrl) {
+      if ($('pmtilesUrlInput')) $('pmtilesUrlInput').value = savedPmUrl;
+      setTimeout(() => loadPmtilesFromUrl(savedPmUrl, false), 800);
+    }
     fetchWeather(initCenter.lat, initCenter.lng);
     initOsmMap();
     attachMapLongPress();
