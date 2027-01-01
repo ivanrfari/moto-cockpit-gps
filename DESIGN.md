@@ -1,6 +1,95 @@
+---
+name: "MotoCockpit Pro TFT"
+version: "38.0"
+colors:
+  night:
+    bg: "#000000"
+    panelBg: "#080A0E"
+    surface1: "#0D1016"
+    surface2: "#151A22"
+    surface3: "#202733"
+    text: "#FFFFFF"
+    textSecondary: "#CBD5E1"
+    muted: "#94A3B8"
+    accent: "#00E5FF"
+    accentInk: "#001014"
+    ok: "#22C55E"
+    warn: "#F59E0B"
+    danger: "#F87171"
+    navSignal: "#15803D"
+    navSignalInk: "#FFFFFF"
+    navSignalWarn: "#F59E0B"
+    navSignalWarnInk: "#000000"
+    navSignalDanger: "#DC2626"
+    navSignalDangerInk: "#FFFFFF"
+  day:
+    bg: "#FFFFFF"
+    panelBg: "#FFFFFF"
+    surface1: "#FFFFFF"
+    surface2: "#F1F5F9"
+    surface3: "#E2E8F0"
+    text: "#000000"
+    textSecondary: "#0F172A"
+    muted: "#334155"
+    ok: "#047857"
+    warn: "#9A3412"
+    danger: "#B91C1C"
+    navSignal: "#047857"
+    navSignalInk: "#FFFFFF"
+    navSignalWarn: "#D97706"
+    navSignalWarnInk: "#000000"
+    navSignalDanger: "#B91C1C"
+    navSignalDangerInk: "#FFFFFF"
+  rednight:
+    bg: "#000000"
+    panelBg: "#0D0303"
+    surface1: "#120404"
+    surface2: "#1C0707"
+    surface3: "#2A0B0B"
+    text: "#FFD1CC"
+    textSecondary: "#FCA5A5"
+    muted: "#D4726A"
+    accent: "#FF453A"
+    accentInk: "#1A0202"
+    ok: "#F87171"
+    warn: "#FB923C"
+    danger: "#FF6B78"
+    navSignal: "#991B1B"
+    navSignalInk: "#FFE4E6"
+    navSignalWarn: "#DC2626"
+    navSignalWarnInk: "#FFFFFF"
+    navSignalDanger: "#B91C1C"
+    navSignalDangerInk: "#FFFFFF"
+typography:
+  display: "Barlow Condensed"
+  ui: "Inter"
+  numericFeatures: "tabular-nums slashed-zero"
+rounded:
+  xs: "2px"
+  sm: "4px"
+  md: "6px"
+  lg: "8px"
+  pill: "999px"
+spacing:
+  base: "4px"
+  sm: "8px"
+  md: "12px"
+  lg: "16px"
+  xl: "24px"
+motion:
+  easeOut: "cubic-bezier(0.22, 1, 0.36, 1)"
+  viewTransition: "150ms"
+  modalEnter: "180ms"
+  popoverEnter: "150ms"
+components:
+  gloveFabMin: "48x46px"
+  glovePopoverTile: "42x42px"
+  settingsModal: "680x338px"
+---
+
 # MotoCockpit Pro TFT — Official Design System (`DESIGN.md`)
 
-> Single source of truth for visual architecture, color/elevation tokens, typography, component state matrices, riding ergonomics, and `802×360` visual QA on **MotoCockpit Pro TFT v37.0** (Motorola Moto G05 · `802×360` CSS landscape · left camera punch-hole cutout · metallic gray Voge 300DS).
+> Single source of truth for visual architecture, color/elevation tokens, typography, component state matrices, riding ergonomics, and `802×360` visual QA on **MotoCockpit Pro TFT v38.0** (Motorola Moto G05 · `802×360` CSS landscape · left camera punch-hole cutout · metallic gray Voge 300DS).
 
 ---
 
@@ -10,7 +99,7 @@ MotoCockpit Pro TFT is a **Zero-Slop OEM Motorcycle Instrument Cluster** built f
 
 - **Radical Subtraction (Tesla / Ferrari):** UI chrome yields maximum uninterrupted vertical space to the live OpenStreetMap road corridor ahead of the bike. Active navigation avoids full-bleed colored walls in favor of a neutral opaque instrument card anchored by a **4–5 px semantic left edge bar** and a dedicated maneuver tile.
 - **Single Chromatic Signal (Ferrari / Linear / Spotify / DJI):** One accent color marks primary orientation/focus (`#btnRecenter`, focused borders, speed fill); media controls stay monochrome; calm wind/ambient telemetry stays neutral; red is reserved strictly for **genuine hazards, excess speed, danger zones, and Hold-to-SOS confirmation**.
-- **Precision Hardware Geometry (BMW M / NVIDIA / IBM Carbon):** Tight `0–6 px` automotive radii (circles reserved exclusively for road-sign speed limits, wind compass, and Beeline II dial), `4 px` spacing grid (`--space-1`..`--space-6`), flat opaque tonal elevation, and crisp orthogonal hairlines.
+- **Precision Hardware Geometry (BMW M / NVIDIA / IBM Carbon):** Tight `0–6 px` automotive radii (circles reserved exclusively for road-sign speed limits, wind compass, and Beeline II dial), `4 px` spacing grid (`--space-1`..`--space-6`), flat opaque tonal elevation with subtle zero-blur top specular hairlines (`inset 0 1px 0`), and crisp orthogonal hairlines.
 - **Target Hardware Constraints:** Moto G05 (`802×360` CSS landscape, IPS LCD, Mali-G52 GPU, ~32 px left camera cutout `env(safe-area-inset-left)`). Zero `backdrop-filter`, zero glows/auras, zero emojis in UI (monochrome inline SVG only).
 
 ---
@@ -31,14 +120,16 @@ MotoCockpit Pro TFT is a **Zero-Slop OEM Motorcycle Instrument Cluster** built f
 | Secondary Ink | `--text-secondary` | `#CBD5E1` | `#0F172A` | `#FCA5A5` |
 | Muted Label | `--muted` | `#94A3B8` | `#334155` | `#D4726A` |
 
-### Semantic Signal Tokens
+### Semantic Signal Tokens (WCAG AA/AAA Verified — 57/57 `>= 4.5:1`)
 | Signal | Token | Night | Day | Red-Night | Usage |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | Primary Accent | `--accent` | `#00E5FF` (default) | `#0033FF` | `#FF453A` | `#btnRecenter`, DJI Selected Ring, active tab indicator, speed LEDs |
-| Nav Go / Safe | `--nav-signal` | `#16A34A` | `#047857` | `#991B1B` | Left maneuver block, 4px nav edge bar, `#btnStartNav` |
-| Nav Turn Soon / Warn | `--nav-signal-warn` | `#F59E0B` | `#D97706` | `#DC2626` | Turn `<= 120 m`, warn strips, gusts `>= 32 km/h` |
-| Nav Danger / Excess | `--nav-signal-danger` | `#EF4444` | `#DC2626` | `#FF2A3C` | Speeding, robbery/danger alert, excess radar, Hold-to-SOS fill |
-| OK | `--ok` | `#22C55E` | `#047857` | `#EF4444` | GPS lock dot, tailwind calm dot, safe detour pill |
+| Nav Go / Safe | `--nav-signal` | `#15803D` (`#FFFFFF` ink) | `#047857` (`#FFFFFF` ink) | `#991B1B` (`#FFE4E6` ink) | Left maneuver block, 4px nav edge bar, `#btnStartNav`, `.pdb-primary` |
+| Nav Turn Soon / Warn | `--nav-signal-warn` | `#F59E0B` (`#000000` ink) | `#D97706` (`#000000` ink) | `#DC2626` (`#FFFFFF` ink) | Turn `<= 120 m`, warn strips, gusts `>= 32 km/h` |
+| Nav Danger / Excess | `--nav-signal-danger` | `#DC2626` (`#FFFFFF` ink) | `#B91C1C` (`#FFFFFF` ink) | `#B91C1C` (`#FFFFFF` ink) | Speeding, robbery/danger alert, excess radar, `.dz-chip.active`, Hold-to-SOS fill |
+| Warn Text / Border | `--warn` | `#F59E0B` | `#9A3412` | `#FB923C` | Caution badges and strips (`>= 6.38:1` on tint) |
+| Danger Text / Border | `--danger` | `#F87171` | `#B91C1C` | `#FF6B78` | Alert text/icons (`>= 5.25:1` across all surfaces) |
+| OK | `--ok` | `#22C55E` | `#047857` | `#F87171` | GPS lock dot, tailwind calm dot, safe detour pill |
 
 ### 5 Authentic Geometric OEM TFT Skins (`body[data-skin]`)
 | Skin | Radii (`sm/md/lg`) | Accent (Night / Day) | Surface / Geometric Signature |
@@ -138,29 +229,27 @@ Every numeric readout enforces **tabular slashed zeros** (`font-variant-numeric:
 
 - **Landscape (`802×360`, Moto G05):** Primary target — `balanced` / `sport` / `mapfull`, 2-column `#settingsModal` (`680×338px`, `152px` rail + scrollable flat pane).
 - **Riding Mode (`body.riding-mode`, `> 15 km/h`):** Hides `.action-dock`, secondary trips, map tools popover, search, and collapses far next-step (`> 350 m`) + minor ambient strips into `#navInlineWxBadge` while enlarging speed (`5.9rem`) and turn distance (`2.25rem`).
-- **Winter Glove Mode (`body.glove-mode`):** Direct-child `46×44px` FABs, `42×42px` 2×4 `#mapToolsPopover` (`#mapToolsPopover .map-fab` specificity, `right: 54px; bottom: 56px`), `right: 60px` overlays, `56px` settings rail buttons, enlarged nav/skip/rain/modal/Beeline buttons, and layout-scoped `.cluster-zone` grids.
+- **Winter Glove Mode (`body.glove-mode`):** Direct-child `48×46px` FABs, `44×44px` media/nav-mini/modal-close, `42×42px` 2×4 `#mapToolsPopover` (`#mapToolsPopover .map-fab` specificity, `right: 62px; bottom: 86px`), `right: 62px` overlays, `50px` settings rail buttons (`>= 48px`, zero scroll), enlarged nav/skip/rain/modal/Beeline buttons, and layout-scoped `.cluster-zone` grids.
 - **Portrait / Narrow Fallback (`orientation: portrait` or `<= 680px`):** Stacked map/cluster split, `#settingsModal` stacks horizontal tab rail above content (`3-col` skin grid).
 
 ---
 
 ## 9. Agent Prompt Guide, Technical Features & Visual QA Gate
 
-### Core Systems Preserved (v30–v37)
+### Core Systems Preserved (v30–v38)
+- **Modern Web CSS, A11y & Lifecycle (v38):** Official YAML front matter synced with `styles.css` (57/57 WCAG AA/AAA pairs `>= 4.5:1`), zero-blur top specular hairlines (`--chrome-shadow`, `--modal-shadow`), `@media (prefers-contrast: more)`, `@media (prefers-reduced-motion: reduce)`, `100dvw`/`100dvh`, `touch-action: none` on `.map-container`/`.bl2-canvas`, `container-type: inline-size` (`mapzone`/`cluster`) + fluid `dvh`/`cqi` `.speed-num` clamp, `@starting-style` entrance transitions, `content-visibility: auto`, `runWithViewTransition()` (theme/layout/Beeline II), `syncModalInertState()` (`inert` on `#cockpitMain`), zero-idle-RAF `syncWindAnimLoop()`, flattened `.dz-settings-box`, `role="radio"`/`aria-checked`/`aria-label` on accent swatches, and Glove Mode `48×46px` FABs / `44×44px` media & modal-close / `42×42px` popover / `42px` `#polyDrawBar` buttons (`right: 62px`).
 - **Zero API Keys & MapLibre 5 Engine (v37):** MapLibre GL JS `5.24.2` + `protomaps/PMTiles` (`pmtiles.min.js` `4.5.0`, local `.pmtiles` file picker + HTTP Range URL, theme-aware OpenMapTiles/Protomaps/raster styling) + Valhalla (`POST /route` heading-aware for all profiles, `alternates: 1`, `heading_tolerance: 55`, OSRM `bearings=` fallback) + Open-Meteo + Overpass (`maps.mail.ru` first) + RainViewer (`maxzoom: 7`, `tileSize: 256`, Universal Blue scheme `2`).
 - **Offline Argentina Packs (v37):** `danger-zones-amba.js` (263 neutral features, 2-pass Valhalla `exclude_polygons <= 9,000 m`, `#strictNightDangerToggle`, KML/GeoJSON importer), `radars-ar.js` (791 verified OSM items with native MapLibre **Supercluster** clustering at `z <= 12`, `clusterRadius: 42`, click-to-expand via v5 Promise `getClusterExpansionZoom`, route-corridor projection `<= 35 m`/`55 m`, tight free-ride heading cone), and `pois-ar.js` (2,051 fuel stations + 773 hospitals built via `scripts/build_ar_pois.py`, offline-first in `searchNearbyPOI`, `fetchNextOnRouteFuelStation`, `findFuelStopOnRoute`).
 - **Interactive Danger-Zone Polygons (v37):** `#polyDrawBar` (`body.poly-draw-active`, hides Weather/Media overlays, Glove Mode enlarged buttons), live `poly-draw-source` fill/line/vertices overlay (3–24 vertices, Undo/Cancel/Finish), full custom `z.ring` support across GeoJSON rendering, route intersection, proximity alerts, Valhalla `exclude_polygons`, `#dangerZoneModal` (`#dzPolySummary`), and `/04 Seguridad` management list.
 - **Navigation & Riding Aids:** `#routeProgressBar` ticks (waypoints, danger/robbery/medium, radars, tolls, fuel), `#navExitSign` (1.5 km/600 m voice + `16.4` exit / `17.6` roundabout auto-zoom), directional crosswind gust alert (`RÁFAGA DER/IZQ XX km/h`), next on-route fuel station (`<= 450 m`, exact `km` + arrival `%`), `#navWaypointBar` 1-tap Skip, `#currentRoadPill`, 4-col `#routeWeatherTimeline`, 1-tap quick POIs, native Android GNSS/NMEA altitude, and incoming `geo:` / Google Maps / `ACTION_SEND` intents (`#fallbackSearchInput`).
 - **Complete Free-Ride Voice Silence:** Centralized `canSpeakCategory()` gates all `speakSpanish()` call sites (`'nav'|'freeride'|'danger'|'sos'|'test'`). `#freeRideVoiceToggle` (default `false`) couples live to `#dangerVoiceFreeRideToggle` (`#dangerVoiceFreeRideRow.toggle-disabled`).
 
-### Mandatory Visual QA Gate (`802×360`)
+### Mandatory Automated & Visual QA Gate (`802×360`)
 1. Run `node --check pmtiles.min.js && node --check radars-ar.js && node --check danger-zones-amba.js && node --check pois-ar.js && node --check app.js`.
-2. Verify `0` `backdrop-filter` declarations and `!important` strictly limited to `.hidden` and `body.reduced-motion`.
+2. Run `python3 scripts/audit_design_tokens.py` (must report `TOTAL FAILURES: 0`: YAML sync, 57 WCAG AA pairs, Zero-Slop CSS, HTML a11y).
 3. Serve locally and inspect screenshots strictly at **`802×360`** across:
-   - Day Balanced with open `#mapToolsPopover` (DJI Selected Rings, calm Wind HUD, monochrome Media Play, outlined Hold-to-SOS).
-   - Night Active 3D Navigation (idle + `body.riding-mode` + `turn-soon` + `#routeProgressBar` + `#navInlineWxBadge`).
-   - Night Route Preview (`body.route-preview-open`, Selected Ring chips, `#btnStartNav` CTA, zero overlap).
-   - Skins `bmw` (`0px` + 3px M stripe on `.card-speed-hero`) and `corsa` (`#000000` + `#DA291C`).
-   - 2-column `#settingsModal` tabs (`/01`–`/04`, 5 skins on 1 row, `#freeRideVoiceToggle` coupling, `.pmtiles-box` buttons & URL row).
-   - v37 flows: zoomed-out **Supercluster** radar badges + click-to-expand, offline `Nafta`/`Hospital` quick search, and interactive `#polyDrawBar` polygon drawing -> `#dzPolySummary` modal -> save & delete in `/04 Seguridad`.
-   - Glove Mode (`Balanced` with `42×42` popover, `#polyDrawBar`, `Sport`, `MapFull`, brief tap on `#btnSos` toast).
-4. Confirm `0` uncaught JS exceptions and zero clipping/overlap before merging or building APK.
+   - Day & Night Balanced (specular top hairline on Night overlays, Day high-contrast tokens).
+   - Layout cycling (`Balanced` → `Sport` → `MapFull` → `Balanced`) and Beeline II mode toggle (View Transitions + `@container` resize).
+   - 2-column `#settingsModal` (`inert` on `#cockpitMain`, flat `/04 Seguridad`, `/03 Moto y TFT` accent radio `aria-label`/`aria-checked`).
+   - Glove Mode (`48×46` FABs, `44×44` media/close, `42×42` popover, `#polyDrawBar` in Balanced + Sport).
+4. Run `python3 scripts/audit_design_tokens.py --screenshots <day_shot> <night_shot>` to verify rendered HUD pixel contrast, and confirm `0` uncaught JS exceptions and zero clipping/overlap before merging or building APK.
