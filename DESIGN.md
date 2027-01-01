@@ -1,6 +1,6 @@
 # MotoCockpit Pro TFT — Official Design System (`DESIGN.md`)
 
-> Single source of truth for visual architecture, color/elevation tokens, typography, component state matrices, riding ergonomics, and `802×360` visual QA on **MotoCockpit Pro TFT v36.0** (Motorola Moto G05 · `802×360` CSS landscape · left camera punch-hole cutout · metallic gray Voge 300DS).
+> Single source of truth for visual architecture, color/elevation tokens, typography, component state matrices, riding ergonomics, and `802×360` visual QA on **MotoCockpit Pro TFT v37.0** (Motorola Moto G05 · `802×360` CSS landscape · left camera punch-hole cutout · metallic gray Voge 300DS).
 
 ---
 
@@ -145,20 +145,22 @@ Every numeric readout enforces **tabular slashed zeros** (`font-variant-numeric:
 
 ## 9. Agent Prompt Guide, Technical Features & Visual QA Gate
 
-### Core Systems Preserved (v30–v35)
-- **Zero API Keys:** OpenStreetMap + MapLibre GL JS + Valhalla (`POST /route` heading-aware for all profiles, `alternates: 1`, `heading_tolerance: 55`, OSRM `bearings=` fallback) + Open-Meteo + Overpass (`maps.mail.ru` first) + RainViewer (`maxzoom: 7`, `tileSize: 256`, Universal Blue scheme `2`).
-- **AMBA Safety & Offline Packs:** `danger-zones-amba.js` (263 neutral features, 2-pass Valhalla `exclude_polygons <= 9,000 m`, `#strictNightDangerToggle`, KML/GeoJSON importer) + `radars-ar.js` (791 verified OSM items, route-corridor projection `<= 35 m`/`55 m`, tight free-ride heading cone, excess vs silent in-limit speed alerts).
+### Core Systems Preserved (v30–v37)
+- **Zero API Keys & MapLibre 5 Engine (v37):** MapLibre GL JS `5.24.2` + `protomaps/PMTiles` (`pmtiles.min.js` `4.5.0`, local `.pmtiles` file picker + HTTP Range URL, theme-aware OpenMapTiles/Protomaps/raster styling) + Valhalla (`POST /route` heading-aware for all profiles, `alternates: 1`, `heading_tolerance: 55`, OSRM `bearings=` fallback) + Open-Meteo + Overpass (`maps.mail.ru` first) + RainViewer (`maxzoom: 7`, `tileSize: 256`, Universal Blue scheme `2`).
+- **Offline Argentina Packs (v37):** `danger-zones-amba.js` (263 neutral features, 2-pass Valhalla `exclude_polygons <= 9,000 m`, `#strictNightDangerToggle`, KML/GeoJSON importer), `radars-ar.js` (791 verified OSM items with native MapLibre **Supercluster** clustering at `z <= 12`, `clusterRadius: 42`, click-to-expand via v5 Promise `getClusterExpansionZoom`, route-corridor projection `<= 35 m`/`55 m`, tight free-ride heading cone), and `pois-ar.js` (2,051 fuel stations + 773 hospitals built via `scripts/build_ar_pois.py`, offline-first in `searchNearbyPOI`, `fetchNextOnRouteFuelStation`, `findFuelStopOnRoute`).
+- **Interactive Danger-Zone Polygons (v37):** `#polyDrawBar` (`body.poly-draw-active`, hides Weather/Media overlays, Glove Mode enlarged buttons), live `poly-draw-source` fill/line/vertices overlay (3–24 vertices, Undo/Cancel/Finish), full custom `z.ring` support across GeoJSON rendering, route intersection, proximity alerts, Valhalla `exclude_polygons`, `#dangerZoneModal` (`#dzPolySummary`), and `/04 Seguridad` management list.
 - **Navigation & Riding Aids:** `#routeProgressBar` ticks (waypoints, danger/robbery/medium, radars, tolls, fuel), `#navExitSign` (1.5 km/600 m voice + `16.4` exit / `17.6` roundabout auto-zoom), directional crosswind gust alert (`RÁFAGA DER/IZQ XX km/h`), next on-route fuel station (`<= 450 m`, exact `km` + arrival `%`), `#navWaypointBar` 1-tap Skip, `#currentRoadPill`, 4-col `#routeWeatherTimeline`, 1-tap quick POIs, native Android GNSS/NMEA altitude, and incoming `geo:` / Google Maps / `ACTION_SEND` intents (`#fallbackSearchInput`).
-- **Complete Free-Ride Voice Silence:** Centralized `canSpeakCategory()` gates all 18 `speakSpanish()` call sites (`'nav'|'freeride'|'danger'|'sos'|'test'`). `#freeRideVoiceToggle` (default `false`) couples live to `#dangerVoiceFreeRideToggle` (`#dangerVoiceFreeRideRow.toggle-disabled`).
+- **Complete Free-Ride Voice Silence:** Centralized `canSpeakCategory()` gates all `speakSpanish()` call sites (`'nav'|'freeride'|'danger'|'sos'|'test'`). `#freeRideVoiceToggle` (default `false`) couples live to `#dangerVoiceFreeRideToggle` (`#dangerVoiceFreeRideRow.toggle-disabled`).
 
 ### Mandatory Visual QA Gate (`802×360`)
-1. Run `node --check radars-ar.js && node --check danger-zones-amba.js && node --check app.js`.
+1. Run `node --check pmtiles.min.js && node --check radars-ar.js && node --check danger-zones-amba.js && node --check pois-ar.js && node --check app.js`.
 2. Verify `0` `backdrop-filter` declarations and `!important` strictly limited to `.hidden` and `body.reduced-motion`.
 3. Serve locally and inspect screenshots strictly at **`802×360`** across:
    - Day Balanced with open `#mapToolsPopover` (DJI Selected Rings, calm Wind HUD, monochrome Media Play, outlined Hold-to-SOS).
    - Night Active 3D Navigation (idle + `body.riding-mode` + `turn-soon` + `#routeProgressBar` + `#navInlineWxBadge`).
    - Night Route Preview (`body.route-preview-open`, Selected Ring chips, `#btnStartNav` CTA, zero overlap).
    - Skins `bmw` (`0px` + 3px M stripe on `.card-speed-hero`) and `corsa` (`#000000` + `#DA291C`).
-   - 2-column `#settingsModal` tabs (`/01`–`/04`, 5 skins on 1 row, `#freeRideVoiceToggle` coupling).
-   - Glove Mode (`Balanced` with `42×42` popover, `Sport`, `MapFull`, brief tap on `#btnSos` toast).
+   - 2-column `#settingsModal` tabs (`/01`–`/04`, 5 skins on 1 row, `#freeRideVoiceToggle` coupling, `.pmtiles-box` buttons & URL row).
+   - v37 flows: zoomed-out **Supercluster** radar badges + click-to-expand, offline `Nafta`/`Hospital` quick search, and interactive `#polyDrawBar` polygon drawing -> `#dzPolySummary` modal -> save & delete in `/04 Seguridad`.
+   - Glove Mode (`Balanced` with `42×42` popover, `#polyDrawBar`, `Sport`, `MapFull`, brief tap on `#btnSos` toast).
 4. Confirm `0` uncaught JS exceptions and zero clipping/overlap before merging or building APK.

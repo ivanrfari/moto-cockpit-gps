@@ -1,6 +1,6 @@
 /* ==========================================================================
-   MotoCockpit Pro TFT v36.0 — OEM Instrument Design System
-   Awesome-Design-MD Calibrated · Barlow Condensed + Inter
+   MotoCockpit Pro TFT v37.0 — OEM Instrument Design System
+   Awesome-Design-MD Calibrated · MapLibre v5 · PMTiles · Polygons
    Zero backdrop-filter · Zero neon/aurora slop · Zero !important wars
    ========================================================================== */
 
@@ -4923,6 +4923,156 @@ body.theme-day .btn-primary {
 .rain-unlock-pill.holding .hold-progress {
   width: 100%;
   transition: width 2s linear;
+}
+
+/* ==========================================================================
+   v37.0: POLYGON DRAW BAR, DANGER POLYGON SUMMARY & PMTILES CONTROLS
+   ========================================================================== */
+.poly-draw-bar {
+  position: absolute;
+  left: max(var(--space-2), env(safe-area-inset-left));
+  right: 56px;
+  bottom: max(var(--space-2), env(safe-area-inset-bottom));
+  z-index: 32;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  border: var(--chrome-border);
+  border-left: 4px solid var(--danger);
+  box-shadow: var(--chrome-shadow);
+  color: var(--text);
+}
+
+.pdb-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.pdb-copy b {
+  font-size: 0.82rem;
+  font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.pdb-copy span {
+  font-size: 0.70rem;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum" 1, "zero" 1;
+}
+
+.pdb-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.pdb-btn {
+  height: 32px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--hairline-strong);
+  color: var(--text);
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: transform 0.1s var(--ease-out), border-color 0.1s var(--ease-out);
+}
+
+.pdb-btn:active {
+  transform: scale(0.96);
+  border-color: var(--accent);
+}
+
+.pdb-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.pdb-btn.pdb-primary {
+  background: var(--nav-signal);
+  border-color: var(--nav-signal);
+  color: #FFFFFF;
+}
+
+body.poly-draw-active #mapWeatherHud,
+body.poly-draw-active #mediaControlPill,
+body.poly-draw-active #rainRadarBar,
+body.poly-draw-active #mapLongPressMenu {
+  display: none;
+}
+
+body.poly-draw-active #mapContainer {
+  cursor: crosshair;
+}
+
+body.glove-mode .poly-draw-bar {
+  right: 60px;
+}
+
+body.glove-mode .pdb-btn {
+  height: 38px;
+  padding: 0 11px;
+  font-size: 0.78rem;
+}
+
+.dz-poly-summary {
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--hairline-strong);
+  border-left: 3px solid var(--danger);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum" 1, "zero" 1;
+}
+
+.pmtiles-box {
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+  margin-top: 2px;
+}
+
+.pmtiles-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pmtiles-btn-row > button {
+  flex: 1;
+  min-width: 96px;
+}
+
+.pmtiles-url-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.pmtiles-url-input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 4px 8px;
+  font-size: 0.76rem;
+  font-weight: 600;
 }
 
 /* ==========================================================================

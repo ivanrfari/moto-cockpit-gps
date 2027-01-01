@@ -13,11 +13,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="./styles.css?v=36" />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" />
+  <link rel="stylesheet" href="./styles.css?v=37" />
 </head>
 <body class="theme-night" data-accent="cyan" data-layout="balanced" data-skin="voge">
-  <!-- MOTOCOCKPIT PRO TFT v36 — AWESOME DESIGN OEM OVERHAUL -->
+  <!-- MOTOCOCKPIT PRO TFT v37 — MAPLIBRE v5, PMTILES OFFLINE, POIS AR, CLUSTERS & POLÍGONOS -->
 
   <!-- CRASH DETECTION 30s SOS COUNTDOWN MODAL -->
   <div id="crashModal" class="crash-modal hidden" role="alertdialog" aria-modal="true" aria-labelledby="crashTitle">
@@ -385,6 +385,19 @@
         </div>
       </div>
 
+      <!-- CUSTOM DANGER ZONE POLYGON DRAW BAR (v37) -->
+      <div id="polyDrawBar" class="poly-draw-bar hidden" role="region" aria-label="Dibujar zona peligrosa en el mapa">
+        <div class="pdb-copy">
+          <b id="polyDrawTitle">Dibujar zona</b>
+          <span id="polyDrawCount">0 puntos · Tocá el mapa (mín. 3)</span>
+        </div>
+        <div class="pdb-actions">
+          <button id="btnPolyUndo" class="pdb-btn" type="button" disabled>Deshacer</button>
+          <button id="btnPolyCancel" class="pdb-btn" type="button">Cancelar</button>
+          <button id="btnPolyFinish" class="pdb-btn pdb-primary" type="button" disabled>Listo</button>
+        </div>
+      </div>
+
       <!-- REST / FATIGUE STOP BANNER -->
       <div id="restStopBanner" class="rest-stop-banner hidden" role="alert">
         <span class="rsb-copy">
@@ -719,7 +732,9 @@
           </div>
         </div>
 
-        <div class="setting-section">
+        <div id="dzPolySummary" class="dz-poly-summary hidden"></div>
+
+        <div id="dzRadiusSection" class="setting-section">
           <span class="setting-lbl">Radio</span>
           <div id="dzRadiusRow" class="dz-chip-row dz-chip-4" role="radiogroup" aria-label="Radio">
             <button type="button" class="dz-chip" data-radius="250">250 m</button>
@@ -727,6 +742,10 @@
             <button type="button" class="dz-chip" data-radius="1000">1 km</button>
             <button type="button" class="dz-chip" data-radius="2000">2 km</button>
           </div>
+          <button id="btnDzDrawPoly" class="btn-glass-secondary btn-sm btn-block" type="button">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 3 21 9 18 20 6 20 3 9"/></svg>
+            <span>Trazar polígono exacto en el mapa</span>
+          </button>
         </div>
 
         <label class="ios-toggle-row">
@@ -752,7 +771,7 @@
       <div class="modal-head">
         <div>
           <h2 id="settingsTitle">Configuración</h2>
-          <p class="modal-subtitle">MotoCockpit v36 · Voge 300DS</p>
+          <p class="modal-subtitle">MotoCockpit v37 · Voge 300DS</p>
         </div>
         <button id="btnCloseSettings" class="modal-close-btn" type="button" aria-label="Cerrar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
@@ -783,6 +802,22 @@
               <button id="btnOfflineArea" class="btn-glass-secondary btn-sm" type="button">Zona 12 km</button>
               <button id="btnOfflineRoute" class="btn-glass-secondary btn-sm" type="button">Ruta actual</button>
               <button id="btnOfflineClear" class="btn-glass-secondary btn-sm" type="button">Borrar</button>
+            </div>
+            <div class="setting-section pmtiles-box">
+              <div class="slider-head">
+                <span class="setting-lbl">Archivo PMTiles (.pmtiles)</span>
+                <span id="pmtilesStatusVal" class="slider-val">Online</span>
+              </div>
+              <div class="pmtiles-btn-row">
+                <button id="btnLoadPmtiles" class="btn-glass-secondary btn-sm" type="button">Abrir .pmtiles</button>
+                <button id="btnLoadPmtilesUrl" class="btn-glass-secondary btn-sm" type="button">URL .pmtiles</button>
+                <button id="btnClearPmtiles" class="btn-glass-secondary btn-sm hidden" type="button">Volver a online</button>
+              </div>
+              <input id="pmtilesFileInput" type="file" accept=".pmtiles,application/octet-stream" class="hidden" />
+              <div id="pmtilesUrlRow" class="pmtiles-url-row hidden">
+                <input id="pmtilesUrlInput" type="url" class="float-input pmtiles-url-input" placeholder="https://…/argentina.pmtiles" autocomplete="off" />
+                <button id="btnApplyPmtilesUrl" class="btn-primary btn-sm" type="button">Cargar</button>
+              </div>
             </div>
           </div>
 
@@ -1045,6 +1080,7 @@
               <span class="setting-lbl">Zonas marcadas</span>
               <span id="dzCountBadge" class="slider-val">0</span>
             </div>
+            <button id="btnStartDrawDangerPoly" class="btn-glass-secondary btn-sm btn-block" type="button">+ Dibujar polígono en el mapa</button>
             <div id="dzManageList" class="dz-manage-list"></div>
           </div>
 
@@ -1084,9 +1120,11 @@
     </div>
   </div>
 
-  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script src="./danger-zones-amba.js?v=36"></script>
-  <script src="./radars-ar.js?v=36"></script>
-  <script src="./app.js?v=36"></script>
+  <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
+  <script src="./pmtiles.min.js?v=37"></script>
+  <script src="./danger-zones-amba.js?v=37"></script>
+  <script src="./radars-ar.js?v=37"></script>
+  <script src="./pois-ar.js?v=37"></script>
+  <script src="./app.js?v=37"></script>
 </body>
 </html>

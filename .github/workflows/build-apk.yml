@@ -10,6 +10,8 @@ on:
       - 'app.js'
       - 'danger-zones-amba.js'
       - 'radars-ar.js'
+      - 'pois-ar.js'
+      - 'pmtiles.min.js'
       - 'manifest.json'
       - 'android/**'
       - '.github/workflows/build-apk.yml'
@@ -40,20 +42,20 @@ jobs:
         run: gradle assembleRelease
 
       - name: Prepare named APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk MotoCockpit-Pro-TFT-v36.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk MotoCockpit-Pro-TFT-v37.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MotoCockpit-Pro-TFT-v36-APK
-          path: MotoCockpit-Pro-TFT-v36.apk
+          name: MotoCockpit-Pro-TFT-v37-APK
+          path: MotoCockpit-Pro-TFT-v37.apk
 
-      - name: Attach APK to GitHub Release v36.0
+      - name: Attach APK to GitHub Release v37.0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v36.0 >/dev/null 2>&1; then
-            gh release upload v36.0 MotoCockpit-Pro-TFT-v36.apk --clobber
+          if gh release view v37.0 >/dev/null 2>&1; then
+            gh release upload v37.0 MotoCockpit-Pro-TFT-v37.apk --clobber
           else
-            gh release create v36.0 MotoCockpit-Pro-TFT-v36.apk --title "MotoCockpit Pro TFT v36.0 Diseño OEM, Skins Geométricos y Ajustes 2 Columnas (Android APK)" --generate-notes
+            gh release create v37.0 MotoCockpit-Pro-TFT-v37.apk --title "MotoCockpit Pro TFT v37.0 MapLibre 5, PMTiles, POIs AR, Clustering y Polígonos (Android APK)" --generate-notes
           fi
