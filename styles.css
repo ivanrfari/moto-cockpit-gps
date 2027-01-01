@@ -1,6 +1,6 @@
 /* ==========================================================================
-   MotoCockpit Pro TFT v37.0 — OEM Instrument Design System
-   Awesome-Design-MD Calibrated · MapLibre v5 · PMTiles · Polygons
+   MotoCockpit Pro TFT v38.0 — OEM Instrument Design System
+   DESIGN.md YAML · WCAG AA/AAA · Modern Web CSS · Zero-Blur Specular Edge
    Zero backdrop-filter · Zero neon/aurora slop · Zero !important wars
    ========================================================================== */
 
@@ -40,7 +40,8 @@
   --divider: #232A35;
   --divider-w: 1px;
   --chrome-border: 1px solid #384354;
-  --chrome-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  --chrome-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 2px 6px rgba(0, 0, 0, 0.45);
+  --modal-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 12px 32px rgba(0, 0, 0, 0.52);
 
   --text: #FFFFFF;
   --text-secondary: #CBD5E1;
@@ -55,14 +56,14 @@
   --ok-bg: rgba(34, 197, 94, 0.16);
   --warn: #F59E0B;
   --warn-bg: rgba(245, 158, 11, 0.18);
-  --danger: #EF4444;
+  --danger: #F87171;
   --danger-bg: rgba(239, 68, 68, 0.18);
 
-  --nav-signal: #16A34A;
+  --nav-signal: #15803D;
   --nav-signal-ink: #FFFFFF;
   --nav-signal-warn: #F59E0B;
   --nav-signal-warn-ink: #000000;
-  --nav-signal-danger: #EF4444;
+  --nav-signal-danger: #DC2626;
   --nav-signal-danger-ink: #FFFFFF;
 
   --nav-green: #14532D;
@@ -108,6 +109,7 @@ body.theme-day {
   --divider-w: 1.5px;
   --chrome-border: 1.5px solid #0F172A;
   --chrome-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+  --modal-shadow: 0 12px 32px rgba(15, 23, 42, 0.28);
 
   --text: #000000;
   --text-secondary: #0F172A;
@@ -115,16 +117,16 @@ body.theme-day {
 
   --ok: #047857;
   --ok-bg: #DCFCE7;
-  --warn: #B45309;
+  --warn: #9A3412;
   --warn-bg: #FFEDD5;
-  --danger: #DC2626;
+  --danger: #B91C1C;
   --danger-bg: #FEE2E2;
 
   --nav-signal: #047857;
   --nav-signal-ink: #FFFFFF;
   --nav-signal-warn: #D97706;
-  --nav-signal-warn-ink: #FFFFFF;
-  --nav-signal-danger: #DC2626;
+  --nav-signal-warn-ink: #000000;
+  --nav-signal-danger: #B91C1C;
   --nav-signal-danger-ink: #FFFFFF;
 
   --nav-green: #065F46;
@@ -136,7 +138,7 @@ body.theme-day {
   --island-text: #FFFFFF;
   --island-muted: #CBD5E1;
 
-  --sos-bg: #DC2626;
+  --sos-bg: #B91C1C;
   --sos-fg: #FFFFFF;
   --sos-border: #7F1D1D;
 
@@ -167,7 +169,8 @@ body.theme-rednight {
   --hairline-strong: rgba(255, 69, 58, 0.44);
   --divider: rgba(255, 69, 58, 0.26);
   --chrome-border: 1px solid rgba(255, 69, 58, 0.40);
-  --chrome-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+  --chrome-shadow: inset 0 1px 0 rgba(255, 130, 120, 0.14), 0 2px 6px rgba(0, 0, 0, 0.55);
+  --modal-shadow: inset 0 1px 0 rgba(255, 130, 120, 0.14), 0 12px 32px rgba(0, 0, 0, 0.62);
 
   --text: #FFD1CC;
   --text-secondary: #FCA5A5;
@@ -178,18 +181,18 @@ body.theme-rednight {
   --accent-soft: rgba(255, 69, 58, 0.18);
   --accent-ring: rgba(255, 69, 58, 0.40);
 
-  --ok: #EF4444;
+  --ok: #F87171;
   --ok-bg: rgba(239, 68, 68, 0.18);
-  --warn: #F97316;
+  --warn: #FB923C;
   --warn-bg: rgba(249, 115, 22, 0.18);
-  --danger: #FF2A3C;
+  --danger: #FF6B78;
   --danger-bg: rgba(255, 42, 60, 0.22);
 
   --nav-signal: #991B1B;
   --nav-signal-ink: #FFE4E6;
   --nav-signal-warn: #DC2626;
   --nav-signal-warn-ink: #FFFFFF;
-  --nav-signal-danger: #FF2A3C;
+  --nav-signal-danger: #B91C1C;
   --nav-signal-danger-ink: #FFFFFF;
 
   --nav-green: #7F1D1D;
@@ -332,6 +335,28 @@ body.theme-day[data-skin="corsa"] .fuel-fill { background: #181818; }
 body[data-skin="corsa"] .fuel-bar-wrap.fuel-warn .fuel-fill { background: #FFC000; }
 body[data-skin="corsa"] .fuel-bar-wrap.fuel-low .fuel-fill { background: #DA291C; }
 
+/* Native High-Contrast Preference (v38 modern-web-guidance) */
+@media (prefers-contrast: more) {
+  :root {
+    --divider-w: 2px;
+    --hairline: #475569;
+    --hairline-strong: #94A3B8;
+    --chrome-border: 2px solid #94A3B8;
+    --muted: #CBD5E1;
+  }
+  body.theme-day {
+    --divider-w: 2px;
+    --hairline: #0F172A;
+    --chrome-border: 2px solid #000000;
+    --muted: #0F172A;
+  }
+  body.theme-rednight {
+    --divider-w: 2px;
+    --chrome-border: 2px solid #FF6B78;
+    --muted: #FCA5A5;
+  }
+}
+
 /* ---------- RESET & BASE ---------- */
 *, *::before, *::after {
   box-sizing: border-box;
@@ -420,11 +445,24 @@ body.reduced-motion *::after {
   transition-duration: 0.01ms !important;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 150ms;
+  animation-timing-function: var(--ease-out);
+}
+
 /* ==========================================================================
    MAIN LANDSCAPE COCKPIT (60/40 Split · Seamless Right OEM TFT Panel)
    ========================================================================== */
 .cockpit {
-  width: 100vw;
+  width: 100dvw;
   height: 100dvh;
   display: grid;
   grid-template-columns: 1.48fr 1fr;
@@ -442,6 +480,8 @@ body.reduced-motion *::after {
   overflow: hidden;
   background: var(--placeholder-bg);
   border-right: var(--divider-w) solid var(--hairline-strong);
+  container-type: inline-size;
+  container-name: mapzone;
 }
 
 body.theme-day .map-zone {
@@ -452,6 +492,7 @@ body.theme-day .map-zone {
   position: absolute;
   inset: 0;
   z-index: 1;
+  touch-action: none;
 }
 
 .map-dim-overlay {
@@ -1370,6 +1411,8 @@ body.theme-day .nav-road-ref {
   border-radius: var(--radius-md);
   box-shadow: var(--chrome-shadow);
   padding: 6px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
 }
 
 .search-results-head {
@@ -1665,7 +1708,7 @@ body.theme-day .wind-ring {
   border-radius: var(--radius-xs);
   background: #1D4ED8;
   color: #FFFFFF;
-  font-size: 0.64rem;
+  font-size: 0.68rem;
   font-weight: 700;
 }
 
@@ -1678,7 +1721,7 @@ body.theme-day .wind-ring {
   background: var(--surface-2);
   border: 1px solid var(--hairline-strong);
   color: var(--text);
-  font-size: 0.66rem;
+  font-size: 0.70rem;
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -1727,7 +1770,7 @@ body.theme-day .wind-ring {
 }
 
 .mwh-sub {
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 500;
   color: var(--muted);
   white-space: nowrap;
@@ -1892,6 +1935,16 @@ body.theme-day #btnRadars.active {
   background: var(--surface-1);
   border: var(--chrome-border);
   box-shadow: var(--chrome-shadow);
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition: opacity 0.15s var(--ease-out), transform 0.15s var(--ease-out);
+}
+
+@starting-style {
+  .map-tools-popover:not(.hidden) {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
 }
 
 /* DJI Selected Ring inside #mapToolsPopover */
@@ -2420,6 +2473,16 @@ body.theme-day .route-alt-chip.active {
   right: auto;
   bottom: auto;
   width: 248px;
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 0.14s var(--ease-out), transform 0.14s var(--ease-out);
+}
+
+@starting-style {
+  .map-lp-menu:not(.hidden) {
+    opacity: 0;
+    transform: scale(0.96);
+  }
 }
 
 .map-lp-head {
@@ -2707,6 +2770,7 @@ body.theme-day .bl2-dial {
   z-index: 2;
   width: 100%;
   height: 100%;
+  touch-action: none;
 }
 
 .bl2-dist-pill {
@@ -2972,6 +3036,8 @@ body.theme-day .bl2-pill-btn.bl2-exit {
   gap: 0;
   padding: 0;
   background: var(--panel-bg);
+  container-type: inline-size;
+  container-name: cluster;
 }
 
 .tft-card {
@@ -3122,7 +3188,7 @@ body.theme-day .bl2-pill-btn.bl2-exit {
 
 .speed-num {
   font-family: var(--font-display);
-  font-size: 5.1rem;
+  font-size: clamp(3.55rem, min(14.2dvh, 22cqi), 5.15rem);
   font-weight: 800;
   line-height: 0.84;
   letter-spacing: -0.035em;
@@ -3132,7 +3198,7 @@ body.theme-day .bl2-pill-btn.bl2-exit {
 }
 
 .speed-unit {
-  font-size: 0.66rem;
+  font-size: 0.70rem;
   font-weight: 500;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -3209,7 +3275,7 @@ body.theme-rednight .speed-flank-chip.left .sf-val { color: #FFD1CC; }
 }
 
 .speed-flank-chip.right .sf-lbl {
-  font-size: 0.62rem;
+  font-size: 0.66rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   color: var(--text-secondary);
@@ -3304,7 +3370,7 @@ body.theme-rednight .sport-led-bar .sled.zone-red.lit { background: #FF2A3C; }
   border-radius: var(--radius-xs);
   background: var(--surface-2);
   color: var(--text-secondary);
-  font-size: 0.64rem;
+  font-size: 0.68rem;
   font-weight: 700;
 }
 
@@ -3860,13 +3926,13 @@ body.riding-mode[data-layout="sport"] .cluster-zone {
 body.glove-mode .map-fabs > .map-fab,
 body.glove-mode .map-tools-anchor > .map-fab,
 body.glove-mode .zoom-btn {
-  width: 46px;
-  height: 44px;
+  width: 48px;
+  height: 46px;
 }
 
 body.glove-mode .map-tools-popover {
-  right: 54px;
-  bottom: 56px;
+  right: 62px;
+  bottom: 86px;
   grid-template-columns: repeat(4, 42px);
   gap: 4px;
 }
@@ -3880,22 +3946,22 @@ body.glove-mode .media-pill,
 body.glove-mode .route-footer,
 body.glove-mode .fuel-route-banner,
 body.glove-mode .rest-stop-banner {
-  right: 60px;
+  right: 62px;
 }
 
 body.glove-mode .media-btn {
-  width: 40px;
-  height: 40px;
-}
-
-body.glove-mode .search-trigger-btn {
-  width: 46px;
+  width: 44px;
   height: 44px;
 }
 
+body.glove-mode .search-trigger-btn {
+  width: 48px;
+  height: 46px;
+}
+
 body.glove-mode .current-road-pill {
-  left: calc(max(var(--space-2), env(safe-area-inset-left)) + 54px);
-  max-width: calc(100% - max(var(--space-2), env(safe-area-inset-left)) - 118px);
+  left: calc(max(var(--space-2), env(safe-area-inset-left)) + 56px);
+  max-width: calc(100% - max(var(--space-2), env(safe-area-inset-left)) - 122px);
 }
 
 body.glove-mode.riding-mode .current-road-pill {
@@ -3904,12 +3970,12 @@ body.glove-mode.riding-mode .current-road-pill {
 }
 
 body.glove-mode .nav-mini-btn {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
 }
 
 body.glove-mode .btn-start-nav {
-  height: 42px;
+  height: 44px;
   font-size: 0.94rem;
 }
 
@@ -3933,8 +3999,8 @@ body.glove-mode .rrb-btn {
 }
 
 body.glove-mode .modal-close-btn {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
 }
 
 body.glove-mode .ios-toggle-row {
@@ -3985,10 +4051,27 @@ body.glove-mode .bl2-pill-btn.bl2-icon-btn {
   align-items: center;
   justify-content: center;
   padding: var(--space-3);
+  opacity: 0;
+  transition: opacity 0.16s var(--ease-out);
+}
+
+.modal:not(.open) {
+  content-visibility: auto;
 }
 
 .modal.open {
   display: flex;
+  opacity: 1;
+}
+
+@starting-style {
+  .modal.open {
+    opacity: 0;
+  }
+  .modal.open .modal-card {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
 }
 
 .modal-card {
@@ -4001,7 +4084,10 @@ body.glove-mode .bl2-pill-btn.bl2-icon-btn {
   border-radius: var(--radius-lg);
   color: var(--text);
   overflow: hidden;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--modal-shadow);
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition: opacity 0.18s var(--ease-out), transform 0.18s var(--ease-out);
 }
 
 .modal-card.modal-card-sm {
@@ -4035,6 +4121,8 @@ body.glove-mode .bl2-pill-btn.bl2-icon-btn {
   background: var(--surface-2);
   border-right: 1px solid var(--hairline);
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface-3) transparent;
 }
 
 .settings-rail-btn {
@@ -4077,7 +4165,7 @@ body.glove-mode .bl2-pill-btn.bl2-icon-btn {
 }
 
 body.glove-mode .settings-rail-btn {
-  min-height: 56px;
+  min-height: 50px;
   font-size: 0.82rem;
 }
 
@@ -4085,6 +4173,8 @@ body.glove-mode .settings-rail-btn {
   padding: 10px 14px;
   background: var(--surface-1);
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface-3) transparent;
 }
 
 .modal-head {
@@ -4608,9 +4698,9 @@ body.theme-day .btn-primary {
 }
 
 .dz-chip.active {
-  background: var(--danger);
-  border-color: var(--danger);
-  color: #FFFFFF;
+  background: var(--nav-signal-danger);
+  border-color: var(--nav-signal-danger);
+  color: var(--nav-signal-danger-ink);
 }
 
 .btn-danger-outline {
@@ -4625,10 +4715,11 @@ body.theme-day .btn-primary {
 }
 
 .dz-settings-box {
-  padding: 6px 8px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-1);
-  border: 1px solid var(--hairline);
+  padding: 6px 0 0;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--hairline);
 }
 
 .dz-manage-list {
@@ -4637,6 +4728,8 @@ body.theme-day .btn-primary {
   gap: 4px;
   max-height: 112px;
   overflow-y: auto;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
 }
 
 .dz-manage-row {
@@ -4665,7 +4758,7 @@ body.theme-day .btn-primary {
 }
 
 .dz-manage-meta span {
-  font-size: 0.66rem;
+  font-size: 0.72rem;
   color: var(--muted);
 }
 
@@ -4766,6 +4859,8 @@ body.theme-day .btn-primary {
 
 .turn-list-body {
   gap: 4px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
 }
 
 .turn-list-row {
@@ -4945,6 +5040,16 @@ body.theme-day .btn-primary {
   border-left: 4px solid var(--danger);
   box-shadow: var(--chrome-shadow);
   color: var(--text);
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.16s var(--ease-out), transform 0.16s var(--ease-out);
+}
+
+@starting-style {
+  .poly-draw-bar:not(.hidden) {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
 .pdb-copy {
@@ -5005,7 +5110,7 @@ body.theme-day .btn-primary {
 .pdb-btn.pdb-primary {
   background: var(--nav-signal);
   border-color: var(--nav-signal);
-  color: #FFFFFF;
+  color: var(--nav-signal-ink);
 }
 
 body.poly-draw-active #mapWeatherHud,
@@ -5020,12 +5125,12 @@ body.poly-draw-active #mapContainer {
 }
 
 body.glove-mode .poly-draw-bar {
-  right: 60px;
+  right: 62px;
 }
 
 body.glove-mode .pdb-btn {
-  height: 38px;
-  padding: 0 11px;
+  height: 42px;
+  padding: 0 10px;
   font-size: 0.78rem;
 }
 
@@ -5075,6 +5180,30 @@ body.glove-mode .pdb-btn {
   font-weight: 600;
 }
 
+/* Container-Query Modular Adaptation (v38 modern-web-guidance) */
+@container cluster (max-width: 150px) {
+  .card-speed-hero.voge-sport-cluster {
+    padding: 6px;
+  }
+  .speed-unit {
+    font-size: 0.64rem;
+    letter-spacing: 0.12em;
+  }
+}
+
+@container mapzone (max-width: 455px) {
+  .poly-draw-bar {
+    gap: 5px;
+    padding: 6px 8px;
+  }
+  .pdb-btn {
+    padding: 0 7px;
+  }
+  .route-footer {
+    padding: 7px 8px;
+  }
+}
+
 /* ==========================================================================
    RESPONSIVE: MOTO G05 802x360 LANDSCAPE & PORTRAIT FALLBACK
    ========================================================================== */
@@ -5083,7 +5212,7 @@ body.glove-mode .pdb-btn {
     grid-template-rows: 1.82fr 0.88fr auto 42px;
   }
   .speed-num {
-    font-size: 4.85rem;
+    font-size: clamp(3.55rem, min(14.2dvh, 22cqi), 4.85rem);
   }
   body.riding-mode .speed-num {
     font-size: 5.9rem;

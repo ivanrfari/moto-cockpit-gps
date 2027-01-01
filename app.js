@@ -1,4 +1,4 @@
-// MotoCockpit Pro TFT v37.0 — MapLibre v5, PMTiles Offline, POIs AR Offline, Radar Clustering & Polígonos
+// MotoCockpit Pro TFT v38.0 — DESIGN.md YAML, WCAG AA/AAA, Modern Web CSS, View Transitions, inert & Zero-Idle-RAF
 // - Beeline Moto II Overhaul (B1-B8): Day/Night/Red-Night, 2-col layout, peripheral turn-soon ring,
 //   dynamic zoom & real junction angles, hazard bar, auto-reroute in Route mode, voice/stop controls, compass w/o dest
 // - Navigation Engine (#1-#6, #9, #11, #12, #15-#18): Look-Ahead camera padding, polyline projection & trimming,
@@ -1084,8 +1084,21 @@
     document.body.classList.toggle('reduced-motion', state.reducedMotion);
 
     document.querySelectorAll('.accent-swatches .swatch').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.accent === state.accent);
+      const isAct = btn.dataset.accent === state.accent;
+      btn.classList.toggle('active', isAct);
+      btn.setAttribute('aria-checked', String(isAct));
     });
+  }
+
+  function runWithViewTransition(fn) {
+    const reduced = state.reducedMotion || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (!reduced && typeof document.startViewTransition === 'function') {
+      try {
+        return document.startViewTransition(() => { fn(); });
+      } catch (_) {}
+    }
+    fn();
+    return null;
   }
 
   function updateSegmentedUI(containerId, attrName, value) {
@@ -2086,6 +2099,54 @@
   // ---------------- ANIMATED WIND STREAMLINES ON MAP ----------------
   const windParticles = [];
   let windAnimFrame = null;
+  let windDrawFn = null;
+  let windCanvasRef = null;
+  let windCtxRef = null;
+
+  function isAnyModalOpen() {
+    const modalIds = ['settingsModal', 'tripSummaryModal', 'refuelModal', 'dangerZoneModal', 'turnListModal'];
+    if (modalIds.some((id) => $(id)?.classList.contains('open'))) return true;
+    const crash = $('crashModal');
+    if (crash && !crash.classList.contains('hidden')) return true;
+    const rain = $('rainLockOverlay');
+    if (rain && !rain.classList.contains('hidden')) return true;
+    return false;
+  }
+
+  function shouldRunWindAnim() {
+    return Boolean(
+      windDrawFn &&
+      !document.hidden &&
+      !state.beelineMode &&
+      !state.rainLocked &&
+      !state.ecoThermalActive &&
+      state.windOverlayEnabled &&
+      !isAnyModalOpen()
+    );
+  }
+
+  function syncWindAnimLoop() {
+    if (!state.windOverlayEnabled && windCtxRef && windCanvasRef) {
+      windCtxRef.clearRect(0, 0, windCanvasRef.width, windCanvasRef.height);
+    }
+    if (shouldRunWindAnim()) {
+      if (!windAnimFrame && windDrawFn) {
+        windAnimFrame = requestAnimationFrame(windDrawFn);
+      }
+    } else if (windAnimFrame) {
+      cancelAnimationFrame(windAnimFrame);
+      windAnimFrame = null;
+    }
+  }
+
+  function syncModalInertState() {
+    const modalOpen = isAnyModalOpen();
+    const mainEl = $('cockpitMain');
+    if (mainEl) mainEl.inert = modalOpen;
+    const blEl = $('beelineOverlay');
+    if (blEl) blEl.inert = !state.beelineMode;
+    syncWindAnimLoop();
+  }
 
   function getWindBlowingToCanvasDeg() {
     if (!state.weather) return 0;
@@ -2098,6 +2159,8 @@
   function initWindMapCanvas() {
     const canvas = $('windMapCanvas');
     const ctx = canvas.getContext('2d');
+    windCanvasRef = canvas;
+    windCtxRef = ctx;
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
@@ -2127,8 +2190,13 @@
 
     let lastWindFrame = 0;
     const draw = (now) => {
+      if (!shouldRunWindAnim()) {
+        windAnimFrame = null;
+        if (!state.windOverlayEnabled) ctx.clearRect(0, 0, canvas.width, canvas.height);
+        return;
+      }
       windAnimFrame = requestAnimationFrame(draw);
-      if (document.hidden || state.mapInteracting || state.beelineMode || state.ecoThermalActive) return;
+      if (state.mapInteracting) return;
       if (now - lastWindFrame < 33) return;
       lastWindFrame = now;
 
@@ -2136,7 +2204,7 @@
       const h = canvas.height;
       ctx.clearRect(0, 0, w, h);
 
-      if (!state.windOverlayEnabled || !state.weather || w < 10 || h < 10) return;
+      if (!state.weather || w < 10 || h < 10) return;
 
       const spdKmh = Math.max(2, state.weather.wind_speed_10m || 0);
       const toDeg = getWindBlowingToCanvasDeg();
@@ -2236,7 +2304,8 @@
       }
     };
 
-    if (!windAnimFrame) windAnimFrame = requestAnimationFrame(draw);
+    windDrawFn = draw;
+    syncWindAnimLoop();
   }
 
   // ---------------- SMOOTH 60FPS SPEED, GPS & CIRCULAR HEADING INTERPOLATION ----------------
@@ -4636,13 +4705,18 @@
   // B8: Works BOTH with active route AND without destination (compass + anti-heat mode)
   function setBeelineMode(active, notify = true) {
     state.beelineMode = Boolean(active);
-    document.body.classList.toggle('beeline-active', state.beelineMode);
-    $('beelineOverlay')?.classList.toggle('hidden', !state.beelineMode);
-    $('btnBeelineToggle')?.classList.toggle('active', state.beelineMode);
-    $('btnBeelineTool')?.classList.toggle('active', state.beelineMode);
-    $('btnBeelineStop')?.classList.toggle('hidden', !state.activeRoute);
-    syncBeelineVoiceBtn();
-    setBeelineSubmode(state.activeRoute ? state.beelineSubmode : 'compass', false);
+    const applyDom = () => {
+      document.body.classList.toggle('beeline-active', state.beelineMode);
+      $('beelineOverlay')?.classList.toggle('hidden', !state.beelineMode);
+      $('btnBeelineToggle')?.classList.toggle('active', state.beelineMode);
+      $('btnBeelineTool')?.classList.toggle('active', state.beelineMode);
+      $('btnBeelineStop')?.classList.toggle('hidden', !state.activeRoute);
+      syncBeelineVoiceBtn();
+      setBeelineSubmode(state.activeRoute ? state.beelineSubmode : 'compass', false);
+    };
+    if (notify) runWithViewTransition(applyDom);
+    else applyDom();
+    syncModalInertState();
     if (state.beelineMode) {
       stopRainRadarPlayback();
       updateBeelineView();
@@ -6554,6 +6628,7 @@
     if ($('refuelLitersInput')) $('refuelLitersInput').value = '';
     modal.classList.add('open');
     modal.setAttribute('aria-hidden', 'false');
+    syncModalInertState();
   }
 
   function closeRefuelModal() {
@@ -6561,6 +6636,7 @@
     if (!modal) return;
     modal.classList.remove('open');
     modal.setAttribute('aria-hidden', 'true');
+    syncModalInertState();
   }
 
   function applyRefuelCalibration(calibrate) {
@@ -6745,29 +6821,35 @@
   function applyTheme(theme, updateMapStyle = false) {
     const valid = theme === 'day' || theme === 'rednight' ? theme : 'night';
     state.theme = valid;
-    document.body.classList.toggle('theme-day', valid === 'day');
-    document.body.classList.toggle('theme-night', valid === 'night');
-    document.body.classList.toggle('theme-rednight', valid === 'rednight');
     localStorage.setItem(STORAGE_KEYS.THEME, valid);
 
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute('content', valid === 'day' ? '#ebeff5' : '#000000');
+    const applyDom = () => {
+      document.body.classList.toggle('theme-day', valid === 'day');
+      document.body.classList.toggle('theme-night', valid === 'night');
+      document.body.classList.toggle('theme-rednight', valid === 'rednight');
 
-    const themeLbl = $('themeLabel');
-    if (themeLbl) {
-      themeLbl.textContent = valid === 'night' ? 'Día' : valid === 'day' ? 'Rojo' : 'Noche';
-    }
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) metaTheme.setAttribute('content', valid === 'day' ? '#FFFFFF' : '#000000');
 
-    const icon = $('themeIcon');
-    if (icon) {
-      if (valid === 'day') {
-        icon.innerHTML = '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
-      } else if (valid === 'rednight') {
-        icon.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
-      } else {
-        icon.innerHTML = '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
+      const themeLbl = $('themeLabel');
+      if (themeLbl) {
+        themeLbl.textContent = valid === 'night' ? 'Día' : valid === 'day' ? 'Rojo' : 'Noche';
       }
-    }
+
+      const icon = $('themeIcon');
+      if (icon) {
+        if (valid === 'day') {
+          icon.innerHTML = '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
+        } else if (valid === 'rednight') {
+          icon.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+        } else {
+          icon.innerHTML = '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
+        }
+      }
+    };
+
+    if (updateMapStyle) runWithViewTransition(applyDom);
+    else applyDom();
 
     if (updateMapStyle && state.map && !state.mapTypeSatellite) {
       applyMapStyle(getMapStyle());
@@ -6903,6 +6985,7 @@
     });
     modal.classList.add('open');
     modal.setAttribute('aria-hidden', 'false');
+    syncModalInertState();
   }
 
   function closeTurnListModal() {
@@ -6910,6 +6993,7 @@
     if (!modal) return;
     modal.classList.remove('open');
     modal.setAttribute('aria-hidden', 'true');
+    syncModalInertState();
   }
 
   // #15 Current Street / Highway Name in Free-Ride (offline MapLibre query -> Nominatim fallback)
@@ -8111,6 +8195,7 @@
       modal.classList.add('open');
       modal.setAttribute('aria-hidden', 'false');
     }
+    syncModalInertState();
   }
 
   function closeDangerZoneModal() {
@@ -8122,6 +8207,7 @@
     state.editingDangerZoneId = null;
     state.pendingDangerLatLng = null;
     state.pendingDangerRing = null;
+    syncModalInertState();
   }
 
   function saveDangerZoneFromModal() {
@@ -8484,18 +8570,26 @@
   function applyLayoutMode(mode, notify = true) {
     const valid = mode === 'sport' || mode === 'mapfull' ? mode : 'balanced';
     state.layoutMode = valid;
-    document.body.dataset.layout = valid;
     localStorage.setItem(STORAGE_KEYS.LAYOUT, valid);
 
-    const btn = $('btnLayoutMode');
-    if (btn) {
-      btn.innerHTML = valid === 'sport' ? ICONS.layoutSport : valid === 'mapfull' ? ICONS.layoutMap : ICONS.layoutBal;
-      btn.classList.toggle('active', valid !== 'balanced');
-    }
+    const applyDom = () => {
+      document.body.dataset.layout = valid;
+      const btn = $('btnLayoutMode');
+      if (btn) {
+        btn.innerHTML = valid === 'sport' ? ICONS.layoutSport : valid === 'mapfull' ? ICONS.layoutMap : ICONS.layoutBal;
+        btn.classList.toggle('active', valid !== 'balanced');
+      }
+    };
 
+    const vt = notify ? runWithViewTransition(applyDom) : (applyDom(), null);
+    if (vt && vt.finished) {
+      vt.finished.finally(() => {
+        if (state.map) state.map.resize();
+      });
+    }
     setTimeout(() => {
       if (state.map) state.map.resize();
-    }, 80);
+    }, 190);
 
     if (notify) {
       triggerHaptic('tap');
@@ -8513,6 +8607,7 @@
     state.rainLocked = Boolean(locked);
     $('rainLockOverlay')?.classList.toggle('hidden', !state.rainLocked);
     $('btnRainLock')?.classList.toggle('active', state.rainLocked);
+    syncModalInertState();
     triggerHaptic(state.rainLocked ? 'confirm' : 'tap');
     showFeedback(
       state.rainLocked ? 'Modo Lluvia activo' : 'Pantalla desbloqueada',
@@ -8773,6 +8868,7 @@
     if (state.ecoThermalActive === next) return;
     state.ecoThermalActive = next;
     document.body.classList.toggle('eco-thermal', next);
+    syncWindAnimLoop();
     if (next) {
       if (state.mapOrientMode === 'nav3d') applyMapOrientMode('heading2d', false);
       if (notify) {
@@ -8893,6 +8989,7 @@
 
     modal.classList.add('open');
     modal.setAttribute('aria-hidden', 'false');
+    syncModalInertState();
     triggerHaptic('confirm');
   }
 
@@ -8901,6 +8998,7 @@
     if (!modal) return;
     modal.classList.remove('open');
     modal.setAttribute('aria-hidden', 'true');
+    syncModalInertState();
   }
 
   // ---------------- v24 SAFETY (#8), WEATHER TIMELINE (#14), FUEL PLANNER (#15), SUN GLARE (#17), SKINS (#21), AUTO-VOL (#28), LOAD PROFILE (#31), GLOVE MODE (#34) ----------------
@@ -9309,6 +9407,7 @@
     if ($('crashCountdown')) $('crashCountdown').textContent = String(crashSecondsLeft);
     if ($('crashSub')) $('crashSub').textContent = reason;
     modal.classList.remove('hidden');
+    syncModalInertState();
     triggerHaptic('danger');
     speakSpanish('Atención. Se detectó una posible caída. ¿Estás bien? Tocá la pantalla para cancelar la alerta SOS.', 'sos');
 
@@ -9332,6 +9431,7 @@
     state.crashModalOpen = false;
     state.crashImpactTime = 0;
     $('crashModal')?.classList.add('hidden');
+    syncModalInertState();
     stopSpeech();
     triggerHaptic('confirm');
     showFeedback('Alerta SOS cancelada', 'Me alegro de que estés bien', 'ok', 'check');
@@ -9341,6 +9441,7 @@
     clearInterval(crashCountdownTimer);
     state.crashModalOpen = false;
     $('crashModal')?.classList.add('hidden');
+    syncModalInertState();
     const c = getActiveCenter();
     const link = `https://www.openstreetmap.org/?mlat=${c.lat.toFixed(6)}&mlon=${c.lng.toFixed(6)}#map=17/${c.lat.toFixed(6)}/${c.lng.toFixed(6)}`;
     const body = `SOS MotoCockpit: posible caída detectada en moto. Mi ubicación: ${link}`;
@@ -9428,6 +9529,7 @@
     const modal = $('settingsModal');
     modal.classList.add('open');
     modal.setAttribute('aria-hidden', 'false');
+    syncModalInertState();
   }
 
   function closeSettingsModal(revertPreview = true) {
@@ -9442,6 +9544,7 @@
     const modal = $('settingsModal');
     modal.classList.remove('open');
     modal.setAttribute('aria-hidden', 'true');
+    syncModalInertState();
   }
 
   // ---------------- EVENTS ----------------
@@ -10069,6 +10172,7 @@
       state.windOverlayEnabled = !state.windOverlayEnabled;
       $('btnWindOverlay').classList.toggle('active', state.windOverlayEnabled);
       $('mapWeatherHud').classList.toggle('hidden', !state.windOverlayEnabled);
+      syncWindAnimLoop();
       showFeedback(
         state.windOverlayEnabled ? 'Capa de viento' : 'Viento oculto',
         state.windOverlayEnabled ? 'HUD y partículas activos' : 'Mapa limpio',
@@ -10338,6 +10442,7 @@
 
     document.addEventListener('pointerdown', requestWakeLockSilent, { once: true });
     document.addEventListener('visibilitychange', () => {
+      syncWindAnimLoop();
       if (!document.hidden) {
         requestWakeLockSilent();
         syncNativeMediaState();
@@ -10351,6 +10456,7 @@
     initBattery();
     bindEvents();
     initWindMapCanvas();
+    syncModalInertState();
     initWebSensors();
     startGeolocation();
     startSmoothTelemetryLoop();
