@@ -1,6 +1,6 @@
 ---
 name: "MotoCockpit Pro TFT"
-version: "39.0"
+version: "40.0"
 colors:
   night:
     bg: "#000000"
@@ -89,7 +89,7 @@ components:
 
 # MotoCockpit Pro TFT — Official Design System (`DESIGN.md`)
 
-> Single source of truth for visual architecture, color/elevation tokens, typography, component state matrices, riding ergonomics, and `802×360` visual QA on **MotoCockpit Pro TFT v39.0** (Motorola Moto G05 · `802×360` CSS landscape · left camera punch-hole cutout · metallic gray Voge 300DS).
+> Single source of truth for visual architecture, color/elevation tokens, typography, component state matrices, riding ergonomics, and `802×360` visual QA on **MotoCockpit Pro TFT v40.0** (Motorola Moto G05 · `802×360` CSS landscape · left camera punch-hole cutout · metallic gray Voge 300DS).
 
 ---
 
@@ -236,7 +236,13 @@ Every numeric readout enforces **tabular slashed zeros** (`font-variant-numeric:
 
 ## 9. Agent Prompt Guide, Technical Features & Visual QA Gate
 
-### Core Systems Preserved (v30–v39)
+### Core Systems Preserved (v30–v40)
+- **Spatial Corridor, Overture POIs, Offline Glyphs, 3D Buildings, Circle Draw & Native MapLibre Viz (v40):**
+  - **Zero-dep spatial math:** `simplifyPolylineMeters()` (Douglas-Peucker inside `simplifyRingForValhalla()` & long `ROUTE_CACHE` saves), `computeForwardCorridorScore()` (ahead-of-you POI ranking with `Adelante`/`Atrás` labels when riding `>= 12 km/h`), `populateOfflineNextFuelOnRoute()` (instant offline fuel tick on `#routeProgressBar`), and `closestPointOnRingMeters()` heading-away suppression (`> 160 m` & `> 105°` off edge bearing) in `evaluateDangerZoneProximity()`.
+  - **Overture Maps + OSM Offline POIs (`pois-ar.js`):** Built via `scripts/build_ar_pois.py --merge-overture` (DuckDB S3 Parquet pushdown on Overture `2026-12-16.0` + OSM Overpass across all 4 AR corridors incl. Corredor Oeste): **4,666 POIs** (`2,566` fuel, `1,200` hospitals, `900` moto/tire repair, `215 KB`, `typeCode: 0/1/2`).
+  - **100% Offline PMTiles Glyphs & Optional 3D Buildings:** Local `fonts/NotoSansBold/` (`0-255.pbf`, `8192-8447.pbf`) via `getOfflineGlyphsUrl()` bundled in APK `'fonts/**'`. Optional `fill-extrusion` 3D buildings (`#buildings3dToggle`, default off) activate only at `z >= 15` in `nav3d`.
+  - **Circle-by-Radius Draw Mode:** Compact 2-row `#polyDrawBar` (`.pdb-top`/`.pdb-bottom`) adds `#btnPolyMode` (`Círculo`/`Polígono`) and `#polyRadiusRow` (`250m`/`500m`/`1km`/`2km`, `--nav-signal-danger` active chip, `40px` Glove Mode height) for 1-tap danger circles.
+  - **Route Risk/Slope `line-gradient` & Clustered Map POIs:** `route-source` uses `lineMetrics: true` to paint active danger/medium zones & steep slopes (`>= 6%`) on `route-line` (solid in Red-Night). Native Supercluster `pois-map-source` (`#btnMapPois`, `#mapPoisToggle`, default off) clusters all 4,666 offline POIs on GPU with click-to-expand and click-to-route/waypoint.
 - **BLE Barometer Bridge & Subtle `hPa` Readout (v39):** Companion app `android/baro-bridge` (`MotoCockpit Baro`, S24 FE) broadcasts `TYPE_PRESSURE` via connectionless BLE (`0000F0C7-0000-1000-8000-00805F9B34FB`, 8-byte `'M','C'` + uint32 LE centi-hPa + seq + battery). `MainActivity.java` scans via hardware UUID filter (`SCAN_MODE_LOW_POWER`, `BLUETOOTH_SCAN` `neverForLocation`) with automatic local `TYPE_PRESSURE` fallback. Subtle `.baro-tag` (`#baroPressureVal`, muted `1013 hPa`) sits in `.card-alt` header when flat (hidden when `#gradeBadge` shows slope) and `#altTrendSub` shows `Baro · 1013.2 hPa` / `Presión bajando · 1013.2 hPa` (turns `--warn` on `>= 1.8 hPa` drop in `>= 12 min` without climbing). QNH seeds from Open-Meteo `pressure_msl` and blends slowly from accurate GPS fixes (`<= 25 m`). Controlled via `#bleBaroToggle` in `/03 Moto y TFT`.
 - **Modern Web CSS, A11y & Lifecycle (v38):** Official YAML front matter synced with `styles.css` (57/57 WCAG AA/AAA pairs `>= 4.5:1`), zero-blur top specular hairlines (`--chrome-shadow`, `--modal-shadow`), `@media (prefers-contrast: more)`, `@media (prefers-reduced-motion: reduce)`, `100dvw`/`100dvh`, `touch-action: none` on `.map-container`/`.bl2-canvas`, `container-type: inline-size` (`mapzone`/`cluster`) + fluid `dvh`/`cqi` `.speed-num` clamp, `@starting-style` entrance transitions, `content-visibility: auto`, `runWithViewTransition()` (theme/layout/Beeline II), `syncModalInertState()` (`inert` on `#cockpitMain`), zero-idle-RAF `syncWindAnimLoop()`, flattened `.dz-settings-box`, `role="radio"`/`aria-checked`/`aria-label` on accent swatches, and Glove Mode `48×46px` FABs / `44×44px` media & modal-close / `42×42px` popover / `42px` `#polyDrawBar` buttons (`right: 62px`).
 - **Zero API Keys & MapLibre 5 Engine (v37):** MapLibre GL JS `5.24.2` + `protomaps/PMTiles` (`pmtiles.min.js` `4.5.0`, local `.pmtiles` file picker + HTTP Range URL, theme-aware OpenMapTiles/Protomaps/raster styling) + Valhalla (`POST /route` heading-aware for all profiles, `alternates: 1`, `heading_tolerance: 55`, OSRM `bearings=` fallback) + Open-Meteo + Overpass (`maps.mail.ru` first) + RainViewer (`maxzoom: 7`, `tileSize: 256`, Universal Blue scheme `2`).
