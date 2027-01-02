@@ -34,6 +34,9 @@ BBOXES = [
     ("Corredor Norte (Panamericana / RN9 / RN8 / Rosario)", (-34.25, -61.20, -32.70, -58.20)),
     ("Corredor Sur / Costa Atlántica (RP2 / RP11 / RN3)", (-38.60, -60.50, -35.15, -56.50)),
     ("Corredor Oeste (Acceso Oeste / RN7 / RN5)", (-35.40, -61.60, -34.25, -59.10)),
+    ("San Luis / Villa Mercedes / Sierras / Merlo (RN7 / RN146 / RN188)", (-35.50, -67.35, -31.85, -61.60)),
+    ("Mendoza / Valle de Uco / San Rafael / Alta Montaña (RN7 / RN40 / RN143)", (-36.20, -70.10, -32.10, -67.35)),
+    ("Chile CH-60 / Los Libertadores / Caracoles / Los Andes / Concón", (-33.55, -71.80, -32.45, -70.05)),
 ]
 
 AR_BRANDS = [
@@ -45,6 +48,9 @@ AR_BRANDS = [
     (re.compile(r"\bvoy\b", re.I), "Voy"),
     (re.compile(r"\brefinor\b", re.I), "Refinor"),
     (re.compile(r"\bdapsa\b", re.I), "Dapsa"),
+    (re.compile(r"\bcopec\b", re.I), "Copec"),
+    (re.compile(r"\baramco\b", re.I), "Aramco"),
+    (re.compile(r"\bpetrobras\b", re.I), "Petrobras"),
 ]
 
 VET_EXCLUDE_RE = re.compile(r"\b(veterinar|mascota|animal|canin|felin|pet\s*shop)\b", re.I)
@@ -404,8 +410,8 @@ def main():
     parser.add_argument("--overture-s3", action="store_true", help="Fetch Overture Maps Places directly from S3 Parquet via DuckDB")
     parser.add_argument("--merge-overture", action="store_true", help="Fetch & merge both Overture Maps S3 Parquet and OSM Overpass")
     parser.add_argument("--release", default=DEFAULT_OVERTURE_RELEASE, help="Overture S3 release version")
-    parser.add_argument("--max-repair", type=int, default=900, help="Maximum deduplicated moto/tire repair POIs")
-    parser.add_argument("--max-hospital", type=int, default=1200, help="Maximum deduplicated hospital POIs")
+    parser.add_argument("--max-repair", type=int, default=1250, help="Maximum deduplicated moto/tire repair POIs")
+    parser.add_argument("--max-hospital", type=int, default=1550, help="Maximum deduplicated hospital POIs")
     args = parser.parse_args()
 
     raw = []

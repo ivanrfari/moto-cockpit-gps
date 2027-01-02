@@ -14,23 +14,31 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="./styles.css?v=40" />
+  <link rel="stylesheet" href="./styles.css?v=41" />
 </head>
 <body class="theme-night" data-accent="cyan" data-layout="balanced" data-skin="voge">
-  <!-- MOTOCOCKPIT PRO TFT v40 — SPATIAL CORRIDOR, OVERTURE POIS, OFFLINE GLYPHS, 3D BUILDINGS, CIRCLE DRAW & ROUTE GRADIENT -->
+  <!-- MOTOCOCKPIT PRO TFT v41 — CORDILLERA EDITION (SAN LUIS · MENDOZA · SAN RAFAEL · CHILE CH-60 -> CONCÓN) -->
 
-  <!-- CRASH DETECTION 30s SOS COUNTDOWN MODAL -->
+  <!-- CRASH DETECTION 30s SOS / MANUAL MOUNTAIN SOS CARD -->
   <div id="crashModal" class="crash-modal hidden" role="alertdialog" aria-modal="true" aria-labelledby="crashTitle">
     <div class="crash-card">
-      <div class="crash-badge">
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-        <span>IMPACTO DETECTADO</span>
+      <div class="crash-head-row">
+        <div class="crash-badge">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span id="crashBadgeText">IMPACTO DETECTADO</span>
+        </div>
+        <div id="crashCountdown" class="crash-countdown">30</div>
       </div>
       <h2 id="crashTitle" class="crash-title">¿ESTÁS BIEN?</h2>
-      <div id="crashCountdown" class="crash-countdown">30</div>
       <p id="crashSub" class="crash-sub">Enviando ubicación SOS automáticamente al llegar a 0</p>
+      <div id="crashMountainBox" class="crash-mountain-box">
+        <div id="crashCountryBadge" class="crash-country-badge">ARGENTINA · 911 / SAME 107</div>
+        <div id="crashCoordsLine" class="crash-coords-line">Sin GPS · -- m</div>
+        <div id="crashRefLine" class="crash-ref-line">Referencia offline lista para VHF / emergencia</div>
+      </div>
       <div class="crash-actions">
         <button id="btnCrashCancel" class="crash-btn-ok" type="button">ESTOY BIEN · CANCELAR</button>
+        <button id="btnCrashCopyCoords" class="crash-btn-copy" type="button">COPIAR COORDS</button>
         <button id="btnCrashSendNow" class="crash-btn-sos" type="button">ENVIAR SOS AHORA</button>
       </div>
     </div>
@@ -117,6 +125,10 @@
           <div id="rpbFill" class="rpb-fill"></div>
           <div id="rpbTicks" class="rpb-ticks" aria-hidden="true"></div>
           <div id="rpbBikePip" class="rpb-bike-pip" aria-hidden="true"></div>
+          <div id="liveElevStrip" class="live-elev-strip hidden" aria-label="Perfil de elevación en vivo">
+            <svg id="liveElevSvg" class="live-elev-svg" viewBox="0 0 180 18" preserveAspectRatio="none"></svg>
+            <span id="liveElevMeta" class="live-elev-meta">--</span>
+          </div>
         </div>
       </div>
 
@@ -647,7 +659,7 @@
 
   <!-- POST-TRIP SUMMARY MODAL -->
   <div id="tripSummaryModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="tripSummaryTitle" aria-hidden="true">
-    <div class="modal-card modal-card-sm">
+    <div class="modal-card modal-card-summary">
       <div class="modal-head">
         <div>
           <h2 id="tripSummaryTitle">Resumen del viaje</h2>
@@ -665,9 +677,12 @@
           <div class="summary-tile"><span class="micro-lbl">PROMEDIO</span><b id="sumAvgSpd">0 km/h</b></div>
           <div class="summary-tile"><span class="micro-lbl">INCLINACIÓN</span><b id="sumLean">0°I · 0°D</b></div>
           <div class="summary-tile"><span class="micro-lbl">FRENADA / ACEL</span><b id="sumG">0.0G / 0.0G</b></div>
+          <div class="summary-tile"><span class="micro-lbl">ALT. MÁX</span><b id="sumMaxAlt">-- m</b></div>
+          <div class="summary-tile"><span class="micro-lbl">DESNIVEL</span><b id="sumElevGain">+0 / -0 m</b></div>
         </div>
       </div>
       <div class="modal-foot">
+        <button id="btnExportGpx" class="btn-glass-secondary" type="button">Exportar GPX</button>
         <button id="btnSumResetTrip" class="btn-glass-secondary" type="button">Reiniciar Trip A</button>
         <button id="btnSumOk" class="btn-primary" type="button">Listo</button>
       </div>
@@ -788,7 +803,7 @@
       <div class="modal-head">
         <div>
           <h2 id="settingsTitle">Configuración</h2>
-          <p class="modal-subtitle">MotoCockpit v40 · Voge 300DS</p>
+          <p class="modal-subtitle">MotoCockpit v41 · Voge 300DS</p>
         </div>
         <button id="btnCloseSettings" class="modal-close-btn" type="button" aria-label="Cerrar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
@@ -860,6 +875,14 @@
               <small>Extrusión discreta a zoom alto en modo 3D</small>
             </div>
             <input id="buildings3dToggle" type="checkbox" class="ios-switch" />
+          </label>
+
+          <label class="ios-toggle-row">
+            <div class="ios-toggle-copy">
+              <span>Modo Sin Roaming / Offline</span>
+              <small>Corta todo tráfico de datos (ideal Chile / cordillera)</small>
+            </div>
+            <input id="noRoamingToggle" type="checkbox" class="ios-switch" />
           </label>
 
           <label class="ios-toggle-row">
@@ -1030,6 +1053,28 @@
             </div>
             <input id="bleBaroToggle" type="checkbox" class="ios-switch" checked />
           </label>
+
+          <div id="baroCalibBox" class="baro-calib-box">
+            <span class="setting-lbl">Calibrar cota barométrica (QNH offline)</span>
+            <div class="baro-calib-row">
+              <input id="baroCalibAltInput" type="number" class="float-input baro-calib-input" placeholder="Cota msnm" min="-100" max="6000" aria-label="Altura actual en metros" />
+              <button id="btnBaroCalibApply" class="btn-glass-secondary btn-sm" type="button">Calibrar</button>
+              <button id="btnBaroCalibAuto" class="btn-glass-secondary btn-sm" type="button">Usar hito</button>
+            </div>
+          </div>
+
+          <label class="ios-toggle-row">
+            <div class="ios-toggle-copy">
+              <span>Grabar track GPX offline</span>
+              <small>Guarda ruta + altura barométrica para exportar</small>
+            </div>
+            <input id="gpxTrackToggle" type="checkbox" class="ios-switch" checked />
+          </label>
+
+          <div class="gpx-row">
+            <span id="gpxTrackStats">0 pts grabados</span>
+            <button id="btnSettingsExportGpx" class="btn-glass-secondary btn-sm" type="button">Exportar GPX</button>
+          </div>
         </section>
 
         <!-- GROUP 4: SEGURIDAD Y SISTEMA -->
@@ -1162,10 +1207,11 @@
   </div>
 
   <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
-  <script src="./pmtiles.min.js?v=40"></script>
-  <script src="./danger-zones-amba.js?v=40"></script>
-  <script src="./radars-ar.js?v=40"></script>
-  <script src="./pois-ar.js?v=40"></script>
-  <script src="./app.js?v=40"></script>
+  <script src="./pmtiles.min.js?v=41"></script>
+  <script src="./danger-zones-amba.js?v=41"></script>
+  <script src="./radars-ar.js?v=41"></script>
+  <script src="./pois-ar.js?v=41"></script>
+  <script src="./mountain-passes-cuyo.js?v=41"></script>
+  <script src="./app.js?v=41"></script>
 </body>
 </html>

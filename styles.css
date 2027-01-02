@@ -1,6 +1,6 @@
 /* ==========================================================================
-   MotoCockpit Pro TFT v40.0 — OEM Instrument Design System
-   Spatial Corridor · Offline Glyphs · 3D Bldgs · Circle Draw · Risk Gradient
+   MotoCockpit Pro TFT v41.0 — OEM Instrument Design System
+   Cordillera Edition · San Luis · Mendoza · San Rafael · Chile CH-60
    Zero backdrop-filter · Zero neon/aurora slop · Zero !important wars
    ========================================================================== */
 
@@ -4933,8 +4933,8 @@ body.theme-day .btn-primary {
 }
 
 .crash-card {
-  width: min(380px, 100%);
-  padding: 20px;
+  width: min(468px, 100%);
+  padding: 12px 16px;
   border-radius: var(--radius-lg);
   background: #140505;
   border: 2.5px solid #DC2626;
@@ -4942,58 +4942,110 @@ body.theme-day .btn-primary {
   color: #FFFFFF;
 }
 
+.crash-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
 .crash-badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 10px;
+  padding: 3px 9px;
   border-radius: var(--radius-sm);
   background: #DC2626;
   color: #FFFFFF;
   font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.06em;
-  margin-bottom: 8px;
 }
 
 .crash-title {
   font-family: var(--font-display);
-  font-size: 2rem;
+  font-size: 1.55rem;
   font-weight: 800;
+  line-height: 1.05;
 }
 
 .crash-countdown {
   font-family: var(--font-display);
-  font-size: 4.5rem;
+  font-size: 2.4rem;
   font-weight: 800;
   line-height: 1;
   color: #F87171;
-  margin: 6px 0;
   font-variant-numeric: tabular-nums;
 }
 
 .crash-sub {
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   color: #FECACA;
-  margin-bottom: 14px;
+  margin: 2px 0 8px;
+}
+
+.crash-mountain-box {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: #220A0A;
+  border: 1px solid #991B1B;
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+
+.crash-country-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #FDE68A;
+}
+
+.crash-coords-line {
+  font-family: var(--font-display);
+  font-size: 1.18rem;
+  font-weight: 800;
+  color: #FFFFFF;
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum" 1, "zero" 1;
+  line-height: 1.15;
+}
+
+.crash-ref-line {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #FECACA;
+  line-height: 1.2;
 }
 
 .crash-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: 1.15fr 0.9fr 1fr;
+  gap: 6px;
 }
 
 .crash-btn-ok,
+.crash-btn-copy,
 .crash-btn-sos {
-  height: 44px;
+  height: 40px;
+  padding: 0 8px;
   border-radius: var(--radius-sm);
-  font-size: 0.88rem;
+  font-size: 0.76rem;
   font-weight: 800;
+  letter-spacing: 0.02em;
 }
 
 .crash-btn-ok {
   background: #16A34A;
+  color: #FFFFFF;
+}
+
+.crash-btn-copy {
+  background: #334155;
+  border: 1px solid #64748B;
   color: #FFFFFF;
 }
 
@@ -5390,5 +5442,119 @@ body.glove-mode .pdb-actions {
   }
   .skin-grid {
     grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* ==========================================================================
+   v41.0: CORDILLERA EDITION (SAN LUIS · MENDOZA · SAN RAFAEL · CHILE CH-60)
+   ========================================================================== */
+.modal-card.modal-card-summary {
+  width: min(636px, 100%);
+}
+
+.modal-card-summary .summary-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.modal-card-summary .summary-tile {
+  padding: 7px 8px;
+}
+
+.modal-card-summary .summary-tile b {
+  font-size: 1rem;
+  white-space: nowrap;
+}
+
+.modal-card-summary .modal-foot {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.crash-modal.manual-sos .crash-countdown {
+  display: none;
+}
+
+.live-elev-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px 3px;
+  border-top: 1px solid var(--hairline);
+  background: var(--surface-1);
+}
+
+.live-elev-svg {
+  flex: 1;
+  height: 16px;
+  min-width: 0;
+  display: block;
+}
+
+.live-elev-meta {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum" 1, "zero" 1;
+}
+
+.fuel-plan-chip.fuel-plan-urgent {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.baro-calib-box {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.baro-calib-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.baro-calib-input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 2px 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.gpx-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--hairline);
+}
+
+.gpx-row span {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum" 1, "zero" 1;
+}
+
+@media (max-width: 520px) {
+  .modal-card-summary .summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .crash-actions {
+    grid-template-columns: 1fr;
   }
 }

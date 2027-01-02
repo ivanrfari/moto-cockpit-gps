@@ -1,4 +1,5 @@
-// MotoCockpit Pro TFT v40.0 — Spatial Corridor, Overture POIs, Offline Glyphs, 3D Bldgs, Circle Draw & Risk Gradient
+// MotoCockpit Pro TFT v41.0 — Cordillera Edition (San Luis · Mendoza · San Rafael · Chile CH-60 -> Concon)
+// - v40.0: Spatial Corridor, Overture POIs, Offline Glyphs, 3D Bldgs, Circle Draw & Risk Gradient
 // - v39.0: BLE Barometer Bridge (S24 FE -> Moto G05), Subtle hPa & Barometric Altitude
 // - Beeline Moto II Overhaul (B1-B8): Day/Night/Red-Night, 2-col layout, peripheral turn-soon ring,
 //   dynamic zoom & real junction angles, hazard bar, auto-reroute in Route mode, voice/stop controls, compass w/o dest
@@ -70,7 +71,10 @@
     PMTILES_URL: 'moto_pmtiles_url_v37',
     BLE_BARO: 'moto_ble_baro_v39',
     BUILDINGS_3D: 'moto_buildings_3d_v40',
-    MAP_POIS_LAYER: 'moto_map_pois_layer_v40'
+    MAP_POIS_LAYER: 'moto_map_pois_layer_v40',
+    NO_ROAMING: 'moto_no_roaming_v41',
+    GPX_TRACK: 'moto_gpx_track_v41',
+    GPX_RECORDING: 'moto_gpx_rec_v41'
   };
 
   const ICONS = {
@@ -408,17 +412,343 @@
     paceWindowStartSec: 0,
 
     activeRoute: null,
-    wakeLock: null
+    wakeLock: null,
+
+    // v41.0 Cordillera Edition state (San Luis · Mendoza · San Rafael · Chile CH-60 -> Concón)
+    noRoamingMode: localStorage.getItem(STORAGE_KEYS.NO_ROAMING) === 'true',
+    gpxRecordingEnabled: localStorage.getItem(STORAGE_KEYS.GPX_RECORDING) !== 'false',
+    gpxPoints: loadJson(STORAGE_KEYS.GPX_TRACK, []),
+    gpxLastSavedAt: 0,
+    gpxLastPtTime: 0,
+    weatherRefAltM: null,
+    climbFuelMult: 1.0,
+    downhillAccumM: 0,
+    downhillAlert: null,
+    lastDownhillSpokenAt: 0,
+    lastZondaSpokenAt: 0,
+    lastLastFuelSpokenId: '',
+    landmarkAnnouncedAt: {},
+    baroLastLandmarkCalibId: '',
+    crashCountdownActive: false,
+    manualSosOpen: false
   };
 
   function loadTrip(key) {
-    return loadJson(key, { distKm: 0, movingSec: 0 });
+    const t = loadJson(key, { distKm: 0, movingSec: 0 });
+    return {
+      distKm: Number(t?.distKm || 0),
+      movingSec: Number(t?.movingSec || 0),
+      maxSpeedKmh: Number(t?.maxSpeedKmh || 0),
+      maxAltM: typeof t?.maxAltM === 'number' ? t.maxAltM : null,
+      elevGainM: Number(t?.elevGainM || 0),
+      elevLossM: Number(t?.elevLossM || 0),
+      lastTrackedAltM: typeof t?.lastTrackedAltM === 'number' ? t.lastTrackedAltM : null
+    };
   }
 
   function saveTrips() {
     localStorage.setItem(STORAGE_KEYS.ODO, state.odoKm.toFixed(3));
     localStorage.setItem(STORAGE_KEYS.TRIP_A, JSON.stringify(state.tripA));
     localStorage.setItem(STORAGE_KEYS.TRIP_B, JSON.stringify(state.tripB));
+  }
+
+  // ---------------- v41.0 CORDILLERA ENGINE (ITEMS #2–#16) ----------------
+  function syncOfflineMode(notify = false) {
+    const netOffline = typeof navigator !== 'undefined' ? !navigator.onLine : false;
+    state.isOffline = Boolean(state.noRoamingMode || netOffline);
+    if ($('noRoamingToggle')) $('noRoamingToggle').checked = state.noRoamingMode;
+    updateDynamicIsland();
+    if (notify) {
+      showFeedback(
+        state.noRoamingMode ? 'Modo Sin Roaming activo' : (netOffline ? 'Sin señal móvil' : 'Modo online activo'),
+        state.noRoamingMode ? '100% offline · packs locales y GPS' : 'Tráfico de datos permitido',
+        state.noRoamingMode ? 'warn' : 'ok',
+        state.noRoamingMode ? 'lock' : 'check'
+      );
+    }
+  }
+
+  function stripAccents(str) {
+    return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
+
+  function getMountainPasses() {
+    return window.CUYO_MOUNTAIN_PASSES && Array.isArray(window.CUYO_MOUNTAIN_PASSES.items)
+      ? window.CUYO_MOUNTAIN_PASSES.items
+      : [];
+  }
+
+  function findNearestMountainPass(lat, lng) {
+    const list = getMountainPasses();
+    if (!list.length || typeof lat !== 'number' || typeof lng !== 'number') return null;
+    let best = null;
+    let bestKm = Infinity;
+    for (const p of list) {
+      const d = haversineKm(lat, lng, p.lat, p.lng);
+      if (d < bestKm) {
+        bestKm = d;
+        best = p;
+      }
+    }
+    if (!best) return null;
+    const brg = bearingDeg(best.lat, best.lng, lat, lng);
+    return { pass: best, distKm: bestKm, bearingFromPass: brg, cardinalFromPass: degToCardinal(brg) };
+  }
+
+  function searchOfflineMountainPasses(query) {
+    const q = stripAccents(query).trim();
+    if (q.length < 2) return [];
+    const hits = [];
+    for (const p of getMountainPasses()) {
+      const hay = stripAccents(`${p.name} ${p.route} ${p.note} ${p.country === 'CL' ? 'chile' : 'argentina'}`);
+      if (!hay.includes(q)) continue;
+      hits.push({
+        name: p.name,
+        address: `${p.altM} m · ${p.route} · ${p.country === 'CL' ? 'CL' : 'AR'} · Offline`,
+        lat: p.lat,
+        lng: p.lng,
+        altM: p.altM,
+        passOffline: true
+      });
+    }
+    return hits.slice(0, 6);
+  }
+
+  function getBinationalCountry(lat, lng) {
+    if (typeof lat !== 'number' || typeof lng !== 'number') return 'AR';
+    if (lat < -37.5 || lat > -30.5) return 'AR';
+    // Approximate Andean watershed divide AR/CL (San Juan -> Mendoza -> Neuquén)
+    const pts = [
+      [-30.5, -70.40],
+      [-31.5, -70.55],
+      [-32.5, -70.12],
+      [-32.825, -70.072],
+      [-33.5, -69.85],
+      [-34.5, -70.05],
+      [-35.9, -70.40],
+      [-37.5, -71.10]
+    ];
+    let borderLng = -70.072;
+    for (let i = 1; i < pts.length; i++) {
+      const [lat0, lng0] = pts[i - 1];
+      const [lat1, lng1] = pts[i];
+      if (lat <= lat0 && lat >= lat1) {
+        const t = (lat0 - lat) / Math.max(1e-6, lat0 - lat1);
+        borderLng = lng0 + t * (lng1 - lng0);
+        break;
+      }
+    }
+    return lng < borderLng ? 'CL' : 'AR';
+  }
+
+  function buildOfflineMountainSosInfo(lat, lng, altM = state.altitudeM) {
+    const hasFix = typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng);
+    const country = hasFix ? getBinationalCountry(lat, lng) : 'AR';
+    const emergencyLine = country === 'CL'
+      ? 'CHILE · Carabineros 133 · SAMU 131 · Bomberos 132'
+      : 'ARGENTINA · 911 · SAME 107 · Gendarmería';
+    const coordsStr = hasFix ? `${lat.toFixed(5)}, ${lng.toFixed(5)}` : 'Sin GPS';
+    const altStr = typeof altM === 'number' && Number.isFinite(altM) ? `${Math.round(altM)} msnm` : '-- m';
+    let refStr = 'Sin referencia cercana';
+    if (hasFix) {
+      const near = findNearestMountainPass(lat, lng);
+      if (near && near.distKm <= 160) {
+        refStr = near.distKm < 0.8
+          ? `${near.pass.route} · En ${near.pass.name} (${near.pass.altM} m)`
+          : `${near.pass.route} · ${near.distKm.toFixed(1)} km al ${near.cardinalFromPass} de ${near.pass.name}`;
+      }
+    }
+    const mapLink = hasFix
+      ? `https://www.openstreetmap.org/?mlat=${lat.toFixed(6)}&mlon=${lng.toFixed(6)}#map=16/${lat.toFixed(6)}/${lng.toFixed(6)}`
+      : '';
+    const shareBody = `SOS MotoCockpit (${country}): ${coordsStr} · ${altStr}. Ref: ${refStr}.${mapLink ? ' ' + mapLink : ''}`;
+    return { country, emergencyLine, coordsStr, altStr, refStr, shareBody, mapLink };
+  }
+
+  function renderCrashMountainCard() {
+    const c = state.lat !== null && state.lng !== null ? { lat: state.lat, lng: state.lng } : getActiveCenter();
+    const info = buildOfflineMountainSosInfo(state.lat !== null ? state.lat : c.lat, state.lng !== null ? state.lng : c.lng, state.altitudeM);
+    if ($('crashCountryBadge')) $('crashCountryBadge').textContent = info.emergencyLine;
+    if ($('crashCoordsLine')) $('crashCoordsLine').textContent = `${info.coordsStr} · ${info.altStr}`;
+    if ($('crashRefLine')) $('crashRefLine').textContent = info.refStr;
+    return info;
+  }
+
+  function calibrateBaroToAltitude(targetAltM, label = '') {
+    const alt = Number(targetAltM);
+    if (!Number.isFinite(alt) || alt < -100 || alt > 6000) {
+      showFeedback('Cota inválida', 'Ingresá una altura entre -100 y 6000 m', 'warn', 'warn');
+      return false;
+    }
+    if (isBaroFresh() && state.baroPressureHpa !== null) {
+      const denom = Math.pow(1 - alt / 44330, 5.255);
+      if (denom > 0.3) {
+        const qnh = state.baroPressureHpa / denom;
+        if (qnh >= 940 && qnh <= 1065) {
+          state.baroQnhHpa = qnh;
+          state.baroQnhCalibratedByGps = true;
+          state.altitudeM = Math.round(alt);
+          state.prevAltM = Math.round(alt);
+          renderBarometerUI();
+          renderTelemetry();
+          showFeedback('Barómetro calibrado', `${Math.round(alt)} m${label ? ' · ' + label : ''} (QNH ${qnh.toFixed(1)})`, 'ok', 'check');
+          return true;
+        }
+      }
+    }
+    state.altitudeM = Math.round(alt);
+    state.prevAltM = Math.round(alt);
+    renderTelemetry();
+    showFeedback('Cota fijada', `${Math.round(alt)} m${label ? ' · ' + label : ''}`, 'ok', 'check');
+    return true;
+  }
+
+  function evaluateMountainLandmarks(lat, lng) {
+    const near = findNearestMountainPass(lat, lng);
+    if (!near || near.distKm > 0.38) return;
+    const p = near.pass;
+    const now = Date.now();
+    const last = state.landmarkAnnouncedAt[p.id] || 0;
+    if (now - last > 600000) {
+      state.landmarkAnnouncedAt[p.id] = now;
+      if (p.kind === 'caracoles') {
+        showFeedback(p.name, `${p.altM} m · ${p.note}`, 'warn', 'warn');
+        if (canSpeakCategory('freeride')) {
+          speakSpanish(`Atención, ${p.name}, ${p.altM} metros. ${p.note}.`, 'freeride');
+        }
+      } else {
+        showFeedback(`${p.name} · ${p.altM} m`, `${p.route} · ${p.note}`, 'ok', 'nav');
+        if (p.kind === 'pass' && canSpeakCategory('freeride')) {
+          speakSpanish(`${p.name}, ${p.altM} metros sobre el nivel del mar.`, 'freeride');
+        }
+      }
+    }
+    if (near.distKm <= 0.25 && isBaroFresh() && state.isOffline && state.baroLastLandmarkCalibId !== p.id) {
+      state.baroLastLandmarkCalibId = p.id;
+      calibrateBaroToAltitude(p.altM, p.name);
+    }
+  }
+
+  function getEffectiveMountainTempC() {
+    const w = state.weather;
+    if (!w || typeof w.temperature_2m !== 'number') return null;
+    const staleOrOffline = state.isOffline || (Date.now() - state.weatherCachedAt > 600000);
+    if (
+      staleOrOffline &&
+      typeof state.altitudeM === 'number' &&
+      typeof state.weatherRefAltM === 'number' &&
+      state.altitudeM - state.weatherRefAltM >= 250
+    ) {
+      const dropC = ((state.altitudeM - state.weatherRefAltM) / 1000) * 6.5;
+      return { tempC: w.temperature_2m - dropC, estimated: true };
+    }
+    return { tempC: w.temperature_2m, estimated: false };
+  }
+
+  function getEffectiveSunsetInfo(destAltM = null) {
+    let sunriseMs = state.sunriseIso ? new Date(state.sunriseIso).getTime() : 0;
+    let sunsetMs = state.sunsetIso ? new Date(state.sunsetIso).getTime() : 0;
+    if (!sunsetMs) {
+      const c = getActiveCenter();
+      const now = new Date();
+      const rad = Math.PI / 180;
+      const dayOfYear = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000);
+      const decl = -23.44 * Math.cos(rad * (360 / 365) * (dayOfYear + 10));
+      const cosH = Math.max(-1, Math.min(1, -Math.tan(c.lat * rad) * Math.tan(decl * rad)));
+      const halfDayHrs = (Math.acos(cosH) / rad) / 15;
+      const noonUtcHrs = 12 - c.lng / 15;
+      const dayStartUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+      sunriseMs = dayStartUtc + (noonUtcHrs - halfDayHrs) * 3600000;
+      sunsetMs = dayStartUtc + (noonUtcHrs + halfDayHrs) * 3600000;
+    }
+    const isMountain =
+      (typeof state.altitudeM === 'number' && state.altitudeM >= 1400) ||
+      (typeof destAltM === 'number' && destAltM >= 1500);
+    const effectiveSunsetMs = isMountain ? sunsetMs - 45 * 60000 : sunsetMs;
+    return { sunriseMs, sunsetMs: effectiveSunsetMs, rawSunsetMs: sunsetMs, isMountain };
+  }
+
+  function getEffectiveFuelMult() {
+    const base = getLoadProfileMult();
+    const climb = Number.isFinite(state.climbFuelMult) ? state.climbFuelMult : 1.0;
+    return Math.min(1.45, Math.max(base, base * Math.min(1.32, climb)));
+  }
+
+  function syncGpxStatsUI() {
+    const el = $('gpxTrackStats');
+    if (!el) return;
+    const count = Array.isArray(state.gpxPoints) ? state.gpxPoints.length : 0;
+    const kb = ((count * 38) / 1024).toFixed(1);
+    el.textContent = count > 0 ? `${count} pts · ~${kb} KB` : '0 pts grabados';
+  }
+
+  function recordGpxPoint(lat, lng, altM, speedKmh) {
+    if (!state.gpxRecordingEnabled || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    const nowSec = Math.floor(Date.now() / 1000);
+    const pts = Array.isArray(state.gpxPoints) ? state.gpxPoints : (state.gpxPoints = []);
+    if (pts.length) {
+      const prev = pts[pts.length - 1];
+      const movedM = haversineKm(prev[0], prev[1], lat, lng) * 1000;
+      if (movedM < 35 && nowSec - (prev[3] || 0) < 15) return;
+    }
+    pts.push([
+      Number(lat.toFixed(5)),
+      Number(lng.toFixed(5)),
+      typeof altM === 'number' && Number.isFinite(altM) ? Math.round(altM) : null,
+      nowSec,
+      Math.round(speedKmh || 0)
+    ]);
+    if (pts.length > 3000) {
+      const asLngLat = pts.map((p) => [p[1], p[0], p]);
+      const simp = simplifyPolylineMeters(asLngLat, 12);
+      state.gpxPoints = simp.map((c) => c[2]);
+    }
+    const nowMs = Date.now();
+    if (nowMs - state.gpxLastSavedAt > 20000) {
+      state.gpxLastSavedAt = nowMs;
+      try {
+        localStorage.setItem(STORAGE_KEYS.GPX_TRACK, JSON.stringify(state.gpxPoints));
+      } catch (_) {}
+      syncGpxStatsUI();
+    }
+  }
+
+  function exportGpxTrack() {
+    const pts = Array.isArray(state.gpxPoints) ? state.gpxPoints : [];
+    if (!pts.length) {
+      showFeedback('Track vacío', 'Rodá unos metros para grabar puntos GPX', 'warn', 'warn');
+      return;
+    }
+    const dStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const trkpts = pts
+      .map((p) => {
+        const ele = p[2] !== null && p[2] !== undefined ? `<ele>${p[2]}</ele>` : '';
+        const tIso = p[3] ? new Date(p[3] * 1000).toISOString() : '';
+        const tm = tIso ? `<time>${tIso}</time>` : '';
+        return `    <trkpt lat="${p[0]}" lon="${p[1]}">${ele}${tm}</trkpt>`;
+      })
+      .join('\n');
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="MotoCockpit Pro TFT v41.0" xmlns="http://www.topografix.com/GPX/1/1">\n  <trk>\n    <name>Voge 300DS · ${dStr}</name>\n    <trkseg>\n${trkpts}\n    </trkseg>\n  </trk>\n</gpx>\n`;
+    const fileName = `MotoCockpit-Voge300DS-${dStr}.gpx`;
+    if (window.AndroidCockpit && typeof window.AndroidCockpit.share === 'function') {
+      window.AndroidCockpit.share(fileName, xml);
+      showFeedback('GPX enviado', `${pts.length} puntos exportados`, 'ok', 'check');
+      return;
+    }
+    try {
+      const blob = new Blob([xml], { type: 'application/gpx+xml' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      showFeedback('GPX descargado', `${fileName} (${pts.length} pts)`, 'ok', 'check');
+    } catch (_) {
+      showFeedback('Error al exportar GPX', 'No se pudo generar el archivo', 'danger', 'warn');
+    }
   }
 
   const $ = (id) => document.getElementById(id);
@@ -504,7 +834,7 @@
     $('btnRouteOverview')?.classList.toggle('hidden', !navActive);
     renderCurrentRoadPill();
 
-    const activeRoadAlert = state.activeDangerZoneAlert || state.activeRadarAlert || state.sharpCurveAlert || state.offRouteReturnHint;
+    const activeRoadAlert = state.activeDangerZoneAlert || state.activeRadarAlert || state.sharpCurveAlert || state.downhillAlert || state.offRouteReturnHint;
 
     let alertInfo = null;
     if (state.speedKmh > state.speedLimit) {
@@ -515,6 +845,8 @@
       alertInfo = { text: activeRoadAlert.text, level: activeRoadAlert.level };
     } else if (state.restReminded && state.restReminderEnabled) {
       alertInfo = { text: 'PAUSA · 1h30 rodando', level: 'warn' };
+    } else if (state.noRoamingMode) {
+      alertInfo = { text: 'SIN DATOS', level: 'warn' };
     } else if (state.isOffline && navActive) {
       alertInfo = { text: 'SIN SEÑAL · CACHÉ', level: 'warn' };
     } else if (state.hazardState) {
@@ -1080,10 +1412,16 @@
       if (results.length) saveSearchCache(qKey, results);
     }
 
-    // 4. Local offline/cache fallback
+    // 4. Offline mountain passes pack (San Luis · Mendoza · San Rafael · Chile CH-60) + local fallback
+    const passHits = searchOfflineMountainPasses(clean);
     if (!results.length) {
-      results = lookupLocalSearchFallback(clean);
-      if (results.length) sourceLabel = 'Guardados y caché local';
+      const localHits = lookupLocalSearchFallback(clean);
+      results = [...passHits, ...localHits].slice(0, 6);
+      if (passHits.length) sourceLabel = localHits.length ? 'Hitos Cordillera y guardados' : 'Hitos Cordillera (offline)';
+      else if (localHits.length) sourceLabel = 'Guardados y caché local';
+    } else if (passHits.length) {
+      const seenPass = new Set(passHits.map((p) => p.name.toLowerCase()));
+      results = [...passHits, ...results.filter((r) => !seenPass.has(String(r.name || '').toLowerCase()))].slice(0, 6);
     }
 
     if (seq !== state.searchReqSeq) return; // Stale response
@@ -1221,29 +1559,15 @@
     const el = $('sunsetDisplay');
     if (!el) return;
     const nowMs = Date.now();
-    let sunriseMs = state.sunriseIso ? new Date(state.sunriseIso).getTime() : 0;
-    let sunsetMs = state.sunsetIso ? new Date(state.sunsetIso).getTime() : 0;
-
-    if (!sunsetMs) {
-      const c = getActiveCenter();
-      const now = new Date();
-      const rad = Math.PI / 180;
-      const dayOfYear = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000);
-      const decl = -23.44 * Math.cos(rad * (360 / 365) * (dayOfYear + 10));
-      const cosH = Math.max(-1, Math.min(1, -Math.tan(c.lat * rad) * Math.tan(decl * rad)));
-      const halfDayHrs = (Math.acos(cosH) / rad) / 15;
-      const noonUtcHrs = 12 - c.lng / 15;
-      const dayStartUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-      sunriseMs = dayStartUtc + (noonUtcHrs - halfDayHrs) * 3600000;
-      sunsetMs = dayStartUtc + (noonUtcHrs + halfDayHrs) * 3600000;
-    }
+    const { sunriseMs, sunsetMs, isMountain } = getEffectiveSunsetInfo();
 
     const diffMin = Math.round((sunsetMs - nowMs) / 60000);
     el.classList.remove('hidden');
     if (nowMs >= sunriseMs && diffMin > 0 && diffMin <= 960) {
       const h = Math.floor(diffMin / 60);
       const m = diffMin % 60;
-      el.textContent = h > 0 ? `SOL ${h}h ${String(m).padStart(2, '0')}m` : `SOL ${m}m`;
+      const prefix = isMountain ? 'LUZ MT ' : 'SOL ';
+      el.textContent = h > 0 ? `${prefix}${h}h ${String(m).padStart(2, '0')}m` : `${prefix}${m}m`;
       el.classList.toggle('soon', diffMin <= 45);
     } else {
       el.textContent = 'NOCHE';
@@ -1571,9 +1895,57 @@
       fetchFallbackElevation(latitude, longitude);
     }
 
+    if (typeof state.altitudeM === 'number' && Number.isFinite(state.altitudeM)) {
+      if (state.tripA.maxAltM === null || state.altitudeM > state.tripA.maxAltM) {
+        state.tripA.maxAltM = state.altitudeM;
+      }
+      if (state.tripA.lastTrackedAltM === null) {
+        state.tripA.lastTrackedAltM = state.altitudeM;
+      } else {
+        const dAlt = state.altitudeM - state.tripA.lastTrackedAltM;
+        if (Math.abs(dAlt) >= 8) {
+          if (dAlt > 0) state.tripA.elevGainM = (state.tripA.elevGainM || 0) + dAlt;
+          else state.tripA.elevLossM = (state.tripA.elevLossM || 0) + Math.abs(dAlt);
+          state.tripA.lastTrackedAltM = state.altitudeM;
+        }
+      }
+    }
+
+    // Climb & headwind fuel consumption correction (#2)
+    let targetFuelMult = state.gradePct >= 7 ? 1.26 : state.gradePct >= 4 ? 1.18 : 1.0;
+    if (state.weather && typeof state.weather.wind_speed_10m === 'number') {
+      const wRel = normalizeDeg((state.weather.wind_direction_10m || 0) - state.displayHeadingDeg);
+      const headW = state.weather.wind_speed_10m * Math.cos((wRel * Math.PI) / 180);
+      if (headW >= 30) targetFuelMult = Math.min(1.35, targetFuelMult + 0.08);
+    }
+    state.climbFuelMult = state.climbFuelMult + 0.08 * (targetFuelMult - state.climbFuelMult);
+
+    // Sustained downhill engine-brake alert (#6)
+    if (state.gradePct <= -6 && deltaKm > 0) {
+      state.downhillAccumM = Math.min(5000, (state.downhillAccumM || 0) + deltaKm * 1000);
+    } else if (state.gradePct > -3) {
+      state.downhillAccumM = Math.max(0, (state.downhillAccumM || 0) - Math.max(80, deltaKm * 1000));
+    }
+    if (state.downhillAccumM >= 550 && state.gradePct <= -6 && kmh >= 20) {
+      state.downhillAlert = {
+        text: `BAJADA ${state.gradePct}% · FRENO MOTOR`,
+        bannerText: `BAJADA PROLONGADA ${state.gradePct}% · USAR FRENO MOTOR`,
+        level: state.gradePct <= -9 ? 'danger' : 'warn',
+        maxspeed: 0
+      };
+      if (now - state.lastDownhillSpokenAt > 480000) {
+        state.lastDownhillSpokenAt = now;
+        speakSpanish('Bajada prolongada. Usá freno motor para cuidar los frenos.', 'freeride');
+      }
+    } else if (state.downhillAlert) {
+      state.downhillAlert = null;
+    }
+
     state.lastPos = { lat: latitude, lng: longitude };
     state.lastPosTime = now;
 
+    recordGpxPoint(latitude, longitude, state.altitudeM, kmh);
+    evaluateMountainLandmarks(latitude, longitude);
     saveTrips();
     renderTelemetry();
     updateMapPosition();
@@ -1968,8 +2340,7 @@
     if (!state.autoTheme || state.manualThemeOverride || state.theme === 'rednight') return;
     if (!state.sunriseIso || !state.sunsetIso) return;
     const nowMs = Date.now();
-    const riseMs = new Date(state.sunriseIso).getTime();
-    const setMs = new Date(state.sunsetIso).getTime();
+    const { sunriseMs: riseMs, sunsetMs: setMs } = getEffectiveSunsetInfo();
     if (Number.isNaN(riseMs) || Number.isNaN(setMs)) return;
     const shouldBeDay = nowMs >= riseMs && nowMs < setMs;
     const target = shouldBeDay ? 'day' : 'night';
@@ -1989,6 +2360,7 @@
         return;
       }
       state.weather = cached.current;
+      state.weatherRefAltM = typeof cached.refAltM === 'number' ? cached.refAltM : null;
       state.sunriseIso = cached.sunriseIso || null;
       state.sunsetIso = cached.sunsetIso || null;
       state.rain2hChip = cached.rain2hChip || '';
@@ -2006,6 +2378,7 @@
   }
 
   async function fetchWeather(lat, lng) {
+    if (state.isOffline) return;
     const now = Date.now();
     if (now < state.weatherBackoffUntil) return;
     state.lastWeatherFetch = now;
@@ -2021,6 +2394,9 @@
       const data = await res.json();
       if (data && data.current) {
         state.weather = data.current;
+        state.weatherRefAltM = typeof data.elevation === 'number'
+          ? data.elevation
+          : (typeof state.altitudeM === 'number' ? state.altitudeM : null);
         if (Number.isFinite(data.current.pressure_msl) && data.current.pressure_msl >= 940 && data.current.pressure_msl <= 1065 && !state.baroQnhCalibratedByGps) {
           state.baroQnhHpa = data.current.pressure_msl;
         }
@@ -2060,6 +2436,7 @@
             lat,
             lng,
             ts: now,
+            refAltM: state.weatherRefAltM,
             current: state.weather,
             sunriseIso: state.sunriseIso,
             sunsetIso: state.sunsetIso,
@@ -2123,10 +2500,13 @@
   function renderWeather() {
     const w = state.weather;
     if (!w) return;
-    $('tempValue').textContent = `${Math.round(w.temperature_2m)}°C`;
+    const eff = getEffectiveMountainTempC();
+    const effTempC = eff ? eff.tempC : w.temperature_2m;
+    $('tempValue').textContent = eff?.estimated ? `~${Math.round(effTempC)}°C` : `${Math.round(effTempC)}°C`;
     $('windSpeedValue').textContent = `${Math.round(w.wind_speed_10m)} km/h`;
     const staleSuffix = state.weatherFromCache && Date.now() - state.weatherCachedAt > 900000 ? ' · caché' : '';
-    $('windFromSub').textContent = `Desde ${degToCardinal(w.wind_direction_10m)} (${Math.round(w.wind_direction_10m)}°)${staleSuffix}`;
+    const altEstSuffix = eff?.estimated && typeof state.altitudeM === 'number' ? ` · est. ${Math.round(state.altitudeM)}m` : '';
+    $('windFromSub').textContent = `Desde ${degToCardinal(w.wind_direction_10m)} (${Math.round(w.wind_direction_10m)}°)${staleSuffix}${altEstSuffix}`;
     renderCompassAndWind();
   }
 
@@ -2143,6 +2523,8 @@
       return;
     }
 
+    const eff = getEffectiveMountainTempC();
+    const effTempC = eff ? eff.tempC : w.temperature_2m;
     const rel = normalizeDeg(w.wind_direction_10m - state.displayHeadingDeg);
     const rad = (rel * Math.PI) / 180;
     const spd = w.wind_speed_10m || 0;
@@ -2157,14 +2539,14 @@
 
     const apparentAir = Math.max(spd, state.speedKmh + headwind);
     const feelsLike = computeThermalSensation(
-      w.temperature_2m,
+      effTempC,
       w.relative_humidity_2m,
       apparentAir,
-      w.apparent_temperature
+      eff?.estimated ? effTempC : w.apparent_temperature
     );
     const chillEl = $('windChillVal');
     if (chillEl) {
-      chillEl.textContent = Math.abs(feelsLike - Math.round(w.temperature_2m)) >= 1 ? `ST ${feelsLike}°` : '';
+      chillEl.textContent = Math.abs(feelsLike - Math.round(effTempC)) >= 1 ? `ST ${feelsLike}°` : '';
       chillEl.classList.toggle('chill-cold', feelsLike <= 8);
       chillEl.classList.toggle('chill-hot', feelsLike >= 36);
     }
@@ -2210,17 +2592,32 @@
     const nowMs = Date.now();
     const visM = typeof w.visibility === 'number' ? w.visibility : 10000;
     const isDenseFog = visM < 1000 || w.weather_code === 45 || w.weather_code === 48;
-    const isFrostRisk = w.temperature_2m <= 3 || feelsLike <= -2;
+    const isMountainFrost = Boolean(eff?.estimated && typeof state.altitudeM === 'number' && state.altitudeM >= 1400 && effTempC <= 4);
+    const isFrostRisk = effTempC <= 3 || feelsLike <= -2 || isMountainFrost;
+    const cNow = getActiveCenter();
+    const isCuyo = cNow.lat >= -36.5 && cNow.lat <= -31.0 && cNow.lng >= -70.6 && cNow.lng <= -65.5;
+    const wDir = normalizeDeg(w.wind_direction_10m || 0);
+    const isWestWind = wDir >= 225 && wDir <= 335;
+    const rh = typeof w.relative_humidity_2m === 'number' ? w.relative_humidity_2m : 50;
+    const isZonda = isCuyo && isWestWind && (gusts >= 42 || spd >= 32) && (rh <= 28 || state.baroDropWarn);
     const isCrossAngle = (rel >= 50 && rel <= 130) || (rel >= 230 && rel <= 310);
     const peakCross = Math.round(Math.max(crosswind, crossGust));
     const isStrongCrosswind = isCrossAngle && (crossGust >= 35 || crosswind >= 28);
     const sunGlare = checkLowSunGlare();
 
     if (isFrostRisk) {
-      state.hazardState = { text: `ESCARCHA ${Math.round(w.temperature_2m)}°C`, level: 'danger' };
+      state.hazardState = {
+        text: isMountainFrost ? `ESCARCHA ALTURA ${Math.round(effTempC)}°C` : `ESCARCHA ${Math.round(effTempC)}°C`,
+        level: 'danger'
+      };
       if (state.speedKmh >= 18 && nowMs - state.lastIceSpokenAt > 600000) {
         state.lastIceSpokenAt = nowMs;
-        speakSpanish('Atención, temperatura muy baja. Posible escarcha o hielo en la calzada.', 'freeride');
+        speakSpanish(
+          isMountainFrost
+            ? 'Atención, temperatura baja estimada en altura. Posible escarcha o hielo en la calzada.'
+            : 'Atención, temperatura muy baja. Posible escarcha o hielo en la calzada.',
+          'freeride'
+        );
       }
     } else if (isDenseFog) {
       const visLbl = visM < 1000 ? ` ${Math.round(visM)}m` : '';
@@ -2228,6 +2625,16 @@
       if (state.speedKmh >= 15 && nowMs - state.lastFogSpokenAt > 600000) {
         state.lastFogSpokenAt = nowMs;
         speakSpanish('Precaución, niebla densa y visibilidad reducida.', 'freeride');
+      }
+    } else if (isZonda) {
+      state.hazardState = {
+        text: `ALERTA ZONDA ${Math.round(gusts)} km/h`,
+        bannerText: `VIENTO ZONDA · RÁFAGAS ${Math.round(gusts)} km/h`,
+        level: 'danger'
+      };
+      if (state.speedKmh >= 15 && nowMs - state.lastZondaSpokenAt > 600000) {
+        state.lastZondaSpokenAt = nowMs;
+        speakSpanish(`Alerta viento Zonda del oeste con ráfagas de ${Math.round(gusts)} kilómetros por hora.`, 'freeride');
       }
     } else if (isStrongCrosswind) {
       const sideShort = rel <= 180 ? 'DER' : 'IZQ';
@@ -2727,7 +3134,7 @@
     if (state.speedKmh >= 20) state.lastMovingTime = Date.now();
     updateAutoVolumeBySpeed(state.speedKmh);
 
-    const loadMult = getLoadProfileMult();
+    const loadMult = getEffectiveFuelMult();
     const effectiveRangeKm = Math.max(40, state.fuelRangeKm / loadMult);
     const remainKm = Math.max(0, effectiveRangeKm - state.tripA.distKm);
     const fuelPct = Math.max(0, Math.min(100, (remainKm / Math.max(1, effectiveRangeKm)) * 100));
@@ -2830,6 +3237,7 @@
 
   // ---------------- OPENSTREETMAP + MAPLIBRE GL JS ENGINE (ZERO API KEYS) ----------------
   async function queryOverpass(ql, timeoutMs = 9500) {
+    if (state.isOffline) return null;
     for (const mirror of OVERPASS_MIRRORS) {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -4238,19 +4646,36 @@
       if (pt[0] > maxLng) maxLng = pt[0];
     }
     const pad = 0.015;
-    let best = null;
+    const hits = [];
     for (const item of pool) {
       if (item.type !== 'gas_station') continue;
       if (item.lat < minLat - pad || item.lat > maxLat + pad || item.lng < minLng - pad || item.lng > maxLng + pad) continue;
       const proj = projectPointToPolyline(item.lat, item.lng, ar.pathLngLat, ar.cumDistM, -1);
-      if (proj.distM > 650 || proj.alongM < 400) continue;
-      if (!best || proj.alongM < best.alongM) {
-        best = { name: item.displayName, lat: item.lat, lng: item.lng, alongM: proj.alongM };
-      }
+      if (proj.distM > 800 || proj.alongM < 400) continue;
+      hits.push({
+        name: item.displayName,
+        lat: item.lat,
+        lng: item.lng,
+        alongM: proj.alongM,
+        isLastFuel: false,
+        gapAfterKm: 0
+      });
     }
-    if (best) {
-      ar.nextFuelStation = best;
+    hits.sort((a, b) => a.alongM - b.alongM);
+    const list = [];
+    for (const st of hits) {
+      if (list.length && st.alongM - list[list.length - 1].alongM < 300) continue;
+      list.push(st);
     }
+    const totalM = ar.cumDistM[ar.cumDistM.length - 1] || ar.totalMeters || 0;
+    for (let i = 0; i < list.length; i++) {
+      const nextAlongM = i + 1 < list.length ? list[i + 1].alongM : totalM;
+      const gapKm = Math.max(0, (nextAlongM - list[i].alongM) / 1000);
+      list[i].gapAfterKm = Math.round(gapKm);
+      list[i].isLastFuel = gapKm >= 80 || (i === list.length - 1 && (totalM - list[i].alongM) / 1000 >= 45);
+    }
+    ar.routeFuelStations = list;
+    ar.nextFuelStation = list[0] || null;
   }
 
   // ---------------- OFFLINE AR FUEL, HOSPITALS & MOTO/TIRE REPAIR PACK (v37/v40) ----------------
@@ -5726,9 +6151,9 @@
     return { idx: bestIdx, distM: bestDistM };
   }
 
-  // #9 Sharp Curve Ahead Detector (analyzes polyline geometry 90m–320m ahead at riding speed)
+  // #9 Sharp Curve / Hairpin / Caracoles Ahead Detector (scans 50m–1200m ahead at >= 22 km/h)
   function evaluateSharpCurveAhead(ar, nearestIdx) {
-    if (!ar || !ar.pathLngLat || ar.pathLngLat.length < 6 || state.speedKmh < 32 || nearestIdx < 0) {
+    if (!ar || !ar.pathLngLat || ar.pathLngLat.length < 6 || state.speedKmh < 22 || nearestIdx < 0) {
       if (state.sharpCurveAlert) {
         state.sharpCurveAlert = null;
         updateDynamicIsland();
@@ -5739,11 +6164,13 @@
     const coords = ar.pathLngLat;
     let accumM = 0;
     let curveFound = null;
+    let caracolesCount = 0;
+    let lastTurnDistM = -999;
 
-    for (let i = nearestIdx; i < coords.length - 3 && accumM <= 320; i++) {
+    for (let i = nearestIdx; i < coords.length - 3 && accumM <= 1200; i++) {
       const segM = haversineKm(coords[i][1], coords[i][0], coords[i + 1][1], coords[i + 1][0]) * 1000;
       accumM += segM;
-      if (accumM < 75) continue;
+      if (accumM < 50) continue;
 
       const b1 = bearingDeg(coords[i][1], coords[i][0], coords[i + 1][1], coords[i + 1][0]);
       const b2 = bearingDeg(coords[i + 1][1], coords[i + 1][0], coords[i + 2][1], coords[i + 2][0]);
@@ -5751,20 +6178,48 @@
       const turn = shortestAngleDelta(b1, b2) + shortestAngleDelta(b2, b3);
       const absTurn = Math.abs(turn);
 
-      if (absTurn >= 68) {
+      if (absTurn >= 65 && accumM - lastTurnDistM >= 60) {
+        caracolesCount += 1;
+        lastTurnDistM = accumM;
+      }
+
+      if (!curveFound && accumM <= 420 && absTurn >= 68) {
         const dir = turn > 0 ? 'DER' : 'IZQ';
         const rounded = Math.max(50, Math.round(accumM / 10) * 10);
+        const isHairpin = absTurn >= 115;
+        let vSug = absTurn >= 135 ? 25 : absTurn >= 115 ? 30 : absTurn >= 95 ? 40 : 50;
+        if (typeof state.gradePct === 'number' && state.gradePct <= -6) {
+          vSug = Math.round((vSug * 0.85) / 5) * 5;
+        }
+        vSug = Math.max(20, Math.min(65, vSug));
         curveFound = {
-          id: `curve_${Math.floor(i / 4)}`,
+          id: `${isHairpin ? 'hairpin' : 'curve'}_${Math.floor(i / 4)}`,
           distM: rounded,
           dir,
-          level: absTurn >= 100 ? 'danger' : 'warn',
-          text: `CURVA ${dir} ${rounded}m`,
-          bannerText: `CURVA CERRADA ${dir === 'DER' ? 'DER' : 'IZQ'} · ${rounded}m`,
+          isHairpin,
+          vSug,
+          level: isHairpin || absTurn >= 100 ? 'danger' : 'warn',
+          text: isHairpin ? `HORQUILLA ${dir} ${rounded}m · ${vSug}` : `CURVA ${dir} ${rounded}m · ${vSug}`,
+          bannerText: isHairpin
+            ? `HORQUILLA ${dir} · ${rounded}m · ${vSug} km/h`
+            : `CURVA CERRADA ${dir} · ${rounded}m · ${vSug} km/h`,
           maxspeed: 0
         };
-        break;
       }
+    }
+
+    if (!curveFound && caracolesCount >= 3) {
+      curveFound = {
+        id: `caracoles_${Math.floor(nearestIdx / 12)}`,
+        distM: 1200,
+        dir: '',
+        isCaracoles: true,
+        caracolesCount,
+        level: 'warn',
+        text: `CARACOLES · ${caracolesCount} curvas`,
+        bannerText: `ZONA CARACOLES · ${caracolesCount} curvas cerradas`,
+        maxspeed: 0
+      };
     }
 
     if (curveFound) {
@@ -5776,7 +6231,19 @@
         const now = Date.now();
         if (now - (state.radarSpokenAt[curveFound.id] || 0) > 45000) {
           state.radarSpokenAt[curveFound.id] = now;
-          speakSpanish(`Precaución, curva cerrada a la ${curveFound.dir === 'DER' ? 'derecha' : 'izquierda'} en ${curveFound.distM} metros`, 'freeride');
+          if (curveFound.isCaracoles) {
+            speakSpanish(`Atención, zona de caracoles con ${curveFound.caracolesCount} curvas cerradas adelante.`, 'freeride');
+          } else if (curveFound.isHairpin) {
+            speakSpanish(
+              `Atención, horquilla cerrada a la ${curveFound.dir === 'DER' ? 'derecha' : 'izquierda'} en ${curveFound.distM} metros, sugerida ${curveFound.vSug} kilómetros por hora.`,
+              'freeride'
+            );
+          } else {
+            speakSpanish(
+              `Precaución, curva cerrada a la ${curveFound.dir === 'DER' ? 'derecha' : 'izquierda'} en ${curveFound.distM} metros, sugerida ${curveFound.vSug} kilómetros por hora.`,
+              'freeride'
+            );
+          }
         }
       }
     } else if (state.sharpCurveAlert) {
@@ -6441,13 +6908,19 @@
         });
       }
     }
-    // #14 Night Arrival vs Sunset
-    if (state.sunsetIso) {
-      const sunsetMs = new Date(state.sunsetIso).getTime();
+    // #14 Night Arrival vs Sunset (incl. v41 early mountain sunset offset)
+    const nearDestPass = findNearestMountainPass(destLat, destLng);
+    const destAltM = nearDestPass && nearDestPass.distKm <= 15 ? nearDestPass.pass.altM : null;
+    const sunInfo = getEffectiveSunsetInfo(destAltM);
+    if (sunInfo.sunsetMs) {
+      const sunsetMs = sunInfo.sunsetMs;
       const arrivalMs = Date.now() + totalMs;
       if (Date.now() < sunsetMs && arrivalMs > sunsetMs) {
         const sunStr = new Date(sunsetMs).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
-        alerts.push({ text: `Llegás de noche (sol ${sunStr})`, tone: 'tone-night' });
+        alerts.push({
+          text: sunInfo.isMountain ? `Ocaso montaña ~${sunStr}` : `Llegás de noche (sol ${sunStr})`,
+          tone: 'tone-night'
+        });
       }
     }
     state.routeMetaAlerts = alerts;
@@ -6581,13 +7054,82 @@
     }
   }
 
+  function renderLiveElevationStrip(ar, alongM = 0) {
+    const strip = $('liveElevStrip');
+    const svg = $('liveElevSvg');
+    const meta = $('liveElevMeta');
+    if (!strip || !svg || !meta) return;
+    if (!ar?.navStarted || !Array.isArray(ar.elevSamples) || ar.elevSamples.length < 2) {
+      strip.classList.add('hidden');
+      return;
+    }
+    const samples = ar.elevSamples;
+    let minE = Infinity;
+    let maxE = -Infinity;
+    for (const s of samples) {
+      if (s.elevM < minE) minE = s.elevM;
+      if (s.elevM > maxE) maxE = s.elevM;
+    }
+    if (maxE - minE < 80) {
+      strip.classList.add('hidden');
+      return;
+    }
+    const totalM = Math.max(1, ar.cumDistM?.[ar.cumDistM.length - 1] || ar.totalMeters || 1);
+    const frac = Math.min(1, Math.max(0, alongM / totalM));
+    const span = Math.max(12, maxE - minE);
+    const W = 180;
+    const H = 18;
+    const pts = samples.map((s) => {
+      const x = (s.alongFrac * W).toFixed(1);
+      const y = (H - 2 - ((s.elevM - minE) / span) * (H - 5)).toFixed(1);
+      return `${x},${y}`;
+    });
+    const areaPts = `0,${H} ${pts.join(' ')} ${W},${H}`;
+    let bikeElev = samples[samples.length - 1].elevM;
+    for (let i = 1; i < samples.length; i++) {
+      if (samples[i].alongFrac >= frac) {
+        const p0 = samples[i - 1];
+        const p1 = samples[i];
+        const denom = Math.max(1e-4, p1.alongFrac - p0.alongFrac);
+        const t = Math.min(1, Math.max(0, (frac - p0.alongFrac) / denom));
+        bikeElev = p0.elevM + (p1.elevM - p0.elevM) * t;
+        break;
+      }
+    }
+    const bx = (frac * W).toFixed(1);
+    const by = (H - 2 - ((bikeElev - minE) / span) * (H - 5)).toFixed(1);
+
+    let remClimb = 0;
+    let remDesc = 0;
+    let prevE = bikeElev;
+    for (const s of samples) {
+      if (s.alongFrac < frac) continue;
+      const d = s.elevM - prevE;
+      if (d > 0) remClimb += d;
+      else remDesc += -d;
+      prevE = s.elevM;
+    }
+
+    svg.innerHTML = `
+      <polygon points="${areaPts}" fill="rgba(0, 229, 255, 0.22)" />
+      <polyline points="${pts.join(' ')}" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" />
+      <line x1="${bx}" y1="1" x2="${bx}" y2="${H}" stroke="var(--text)" stroke-width="1" stroke-opacity="0.45" />
+      <circle cx="${bx}" cy="${by}" r="2.8" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.1" />`;
+    meta.textContent = remClimb >= remDesc
+      ? `▲ +${Math.round(remClimb)}m · Máx ${Math.round(maxE)}m`
+      : `▼ -${Math.round(remDesc)}m · Máx ${Math.round(maxE)}m`;
+    strip.classList.remove('hidden');
+  }
+
   function updateRouteProgressBar(ar, alongM = 0) {
     const bar = $('routeProgressBar');
     if (!bar) return;
     if (!ar || !ar.totalMeters || ar.totalMeters <= 0) {
       bar.classList.add('hidden');
+      $('liveElevStrip')?.classList.add('hidden');
       return;
     }
+    ar.lastAlongM = alongM;
     const totalM = Math.max(1, ar.cumDistM?.[ar.cumDistM.length - 1] || ar.totalMeters);
     const pct = Math.min(100, Math.max(0, (alongM / totalM) * 100));
     bar.classList.remove('hidden');
@@ -6600,6 +7142,7 @@
         node.classList.toggle('tick-passed', tp < pct - 1);
       });
     }
+    renderLiveElevationStrip(ar, alongM);
   }
 
   // #10 Intermediate Waypoint ETA Strip + 1-Tap Skip
@@ -7146,6 +7689,10 @@
         <polyline points="${pts.join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />`;
       meta.textContent = `▲ +${Math.round(climb)}m · Máx ${Math.round(maxE)}m`;
       wrap.classList.remove('hidden');
+      if (state.activeRoute) {
+        state.activeRoute.elevMeta = { minE, maxE, span, climb };
+        renderLiveElevationStrip(state.activeRoute, state.activeRoute.lastAlongM || 0);
+      }
     } catch (_) {
       wrap.classList.add('hidden');
     }
@@ -7199,6 +7746,8 @@
     state.selectedRouteIdx = 0;
     state.routeMetaAlerts = [];
     state.sharpCurveAlert = null;
+    state.downhillAlert = null;
+    $('liveElevStrip')?.classList.add('hidden');
     state.offRouteCount = 0;
     state.roundaboutZoomActive = false;
     state.routeOverviewActive = false;
@@ -9842,6 +10391,15 @@
     if ($('sumAvgSpd')) $('sumAvgSpd').textContent = `${Math.round(avgKmh * distFactor)} ${spdUnit}`;
     if ($('sumLean')) $('sumLean').textContent = `${Math.round(state.maxLeanLeft)}°I · ${Math.round(state.maxLeanRight)}°D`;
     if ($('sumG')) $('sumG').textContent = `${state.maxBrakeG.toFixed(1)}G / ${state.maxAccelG.toFixed(1)}G`;
+    if ($('sumMaxAlt')) {
+      $('sumMaxAlt').textContent =
+        state.tripA.maxAltM !== null && state.tripA.maxAltM !== undefined
+          ? `${Math.round(state.tripA.maxAltM)} m`
+          : '-- m';
+    }
+    if ($('sumElevGain')) {
+      $('sumElevGain').textContent = `+${Math.round(state.tripA.elevGainM || 0)} / -${Math.round(state.tripA.elevLossM || 0)} m`;
+    }
 
     modal.classList.add('open');
     modal.setAttribute('aria-hidden', 'false');
@@ -10026,13 +10584,18 @@
     }
   }
 
-  // #15 / #9 On-Route Fuel Stop Planner (next station on route with km & arrival tank %)
+  // #15 / #9 / v41 On-Route Fuel Stop Planner (last-fuel gap warnings + climb-adjusted autonomy)
   function renderNextOnRouteFuelBanner(ar, bikeAlongM = 0) {
     const banner = $('fuelPlanBanner');
     if (!banner || !ar) return;
-    const effectiveRangeKm = Math.max(40, state.fuelRangeKm / getLoadProfileMult());
+    const effectiveRangeKm = Math.max(40, state.fuelRangeKm / getEffectiveFuelMult());
     const remainKm = Math.max(0, effectiveRangeKm - state.tripA.distKm);
     const routeKm = (ar.totalMeters || 0) / 1000;
+
+    if (Array.isArray(ar.routeFuelStations) && ar.routeFuelStations.length) {
+      const upcoming = ar.routeFuelStations.find((s) => (s.alongM - bikeAlongM) >= 800);
+      ar.nextFuelStation = upcoming || null;
+    }
     const st = ar.nextFuelStation;
 
     if (st && typeof st.alongM === 'number') {
@@ -10040,12 +10603,24 @@
       if (aheadKm >= 0.8 && aheadKm <= Math.max(remainKm * 1.15, routeKm)) {
         const arrivePct = Math.max(0, Math.round(((remainKm - aheadKm) / effectiveRangeKm) * 100));
         const kmStr = aheadKm < 10 ? aheadKm.toFixed(1) : Math.round(aheadKm);
-        banner.innerHTML = `${ICONS.fuel}<span id="fuelPlanText">${escapeHtml(st.name)} en ${kmStr} km · llegás ${arrivePct}%</span>`;
+        const urgent = Boolean(st.isLastFuel);
+        banner.classList.toggle('fuel-plan-urgent', urgent);
+        if (urgent) {
+          banner.innerHTML = `${ICONS.fuel}<span id="fuelPlanText">ÚLTIMA NAFTA · ${escapeHtml(st.name)} en ${kmStr} km (${st.gapAfterKm} km sin surtidor)</span>`;
+          const stId = `${st.lat.toFixed(4)}_${st.lng.toFixed(4)}`;
+          if (aheadKm <= 15 && state.speedKmh >= 15 && state.lastLastFuelSpokenId !== stId) {
+            state.lastLastFuelSpokenId = stId;
+            speakSpanish(`Atención, última estación de servicio en ${kmStr} kilómetros. Próximo tramo de ${st.gapAfterKm} kilómetros sin surtidor.`, 'nav');
+          }
+        } else {
+          banner.innerHTML = `${ICONS.fuel}<span id="fuelPlanText">${escapeHtml(st.name)} en ${kmStr} km · llegás ${arrivePct}%</span>`;
+        }
         banner.classList.remove('hidden');
         return;
       }
     }
 
+    banner.classList.remove('fuel-plan-urgent');
     if (routeKm > remainKm * 0.9 && state.fuelPlanMidPt) {
       banner.innerHTML = `${ICONS.fuel}<span id="fuelPlanText">Autonomía justa · Nafta cerca del km ${state.fuelPlanMidPt.kmMark}</span>`;
       banner.classList.remove('hidden');
@@ -10061,7 +10636,7 @@
 
     const totalM = ar.cumDistM?.[ar.cumDistM.length - 1] || ar.totalMeters || 0;
     const routeKm = totalM / 1000;
-    const effectiveRangeKm = Math.max(40, state.fuelRangeKm / getLoadProfileMult());
+    const effectiveRangeKm = Math.max(40, state.fuelRangeKm / getEffectiveFuelMult());
     const remainKm = Math.max(0, effectiveRangeKm - state.tripA.distKm);
     const fuelPct = effectiveRangeKm > 0 ? Math.round((remainKm / effectiveRangeKm) * 100) : 100;
     if (routeKm < 25 && routeKm <= remainKm * 0.85 && fuelPct > 30) return;
@@ -10146,7 +10721,7 @@
     const banner = $('fuelPlanBanner');
     if (!banner) return;
     const routeKm = (totalMeters || 0) / 1000;
-    const effectiveRangeKm = Math.max(40, state.fuelRangeKm / getLoadProfileMult());
+    const effectiveRangeKm = Math.max(40, state.fuelRangeKm / getEffectiveFuelMult());
     const remainKm = Math.max(0, effectiveRangeKm - state.tripA.distKm);
     if (!Array.isArray(pathLngLat) || pathLngLat.length < 4 || routeKm <= remainKm * 0.9) {
       state.fuelPlanMidPt = null;
@@ -10154,6 +10729,7 @@
         renderNextOnRouteFuelBanner(state.activeRoute, 0);
         fetchNextOnRouteFuelStation(state.activeRoute, 0);
       } else {
+        banner.classList.remove('fuel-plan-urgent');
         banner.classList.add('hidden');
       }
       return;
@@ -10166,6 +10742,7 @@
       renderNextOnRouteFuelBanner(state.activeRoute, 0);
       fetchNextOnRouteFuelStation(state.activeRoute, 0);
     } else {
+      banner.classList.remove('fuel-plan-urgent');
       banner.innerHTML = `${ICONS.fuel}<span id="fuelPlanText">Autonomía justa · Nafta cerca del km ${state.fuelPlanMidPt.kmMark}</span>`;
       banner.classList.remove('hidden');
     }
@@ -10259,9 +10836,16 @@
     const modal = $('crashModal');
     if (!modal || state.crashModalOpen) return;
     state.crashModalOpen = true;
+    state.manualSosOpen = false;
+    state.crashCountdownActive = true;
+    modal.classList.remove('manual-sos');
     crashSecondsLeft = 30;
+    if ($('crashBadgeText')) $('crashBadgeText').textContent = 'IMPACTO DETECTADO';
+    if ($('crashTitle')) $('crashTitle').textContent = '¿ESTÁS BIEN?';
+    if ($('btnCrashCancel')) $('btnCrashCancel').textContent = 'ESTOY BIEN · CANCELAR';
     if ($('crashCountdown')) $('crashCountdown').textContent = String(crashSecondsLeft);
     if ($('crashSub')) $('crashSub').textContent = reason;
+    renderCrashMountainCard();
     modal.classList.remove('hidden');
     syncModalInertState();
     triggerHaptic('danger');
@@ -10282,25 +10866,57 @@
     }, 1000);
   }
 
+  function openManualSosCard() {
+    const modal = $('crashModal');
+    if (!modal) return;
+    clearInterval(crashCountdownTimer);
+    state.crashModalOpen = true;
+    state.manualSosOpen = true;
+    state.crashCountdownActive = false;
+    modal.classList.add('manual-sos');
+    if ($('crashBadgeText')) $('crashBadgeText').textContent = 'SOS MONTAÑA · OFFLINE';
+    if ($('crashTitle')) $('crashTitle').textContent = 'TARJETA DE EMERGENCIA';
+    if ($('crashSub')) $('crashSub').textContent = 'Coordenadas y referencia offline para radio VHF o SMS';
+    if ($('btnCrashCancel')) $('btnCrashCancel').textContent = 'CERRAR';
+    renderCrashMountainCard();
+    modal.classList.remove('hidden');
+    syncModalInertState();
+    triggerHaptic('warn');
+  }
+
   function cancelCrashCountdown() {
+    const wasManual = state.manualSosOpen;
     clearInterval(crashCountdownTimer);
     state.crashModalOpen = false;
+    state.crashCountdownActive = false;
+    state.manualSosOpen = false;
     state.crashImpactTime = 0;
-    $('crashModal')?.classList.add('hidden');
+    const modal = $('crashModal');
+    if (modal) {
+      modal.classList.remove('manual-sos');
+      modal.classList.add('hidden');
+    }
     syncModalInertState();
-    stopSpeech();
-    triggerHaptic('confirm');
-    showFeedback('Alerta SOS cancelada', 'Me alegro de que estés bien', 'ok', 'check');
+    if (!wasManual) {
+      stopSpeech();
+      triggerHaptic('confirm');
+      showFeedback('Alerta SOS cancelada', 'Me alegro de que estés bien', 'ok', 'check');
+    }
   }
 
   function sendCrashSosNow() {
     clearInterval(crashCountdownTimer);
     state.crashModalOpen = false;
-    $('crashModal')?.classList.add('hidden');
+    state.crashCountdownActive = false;
+    state.manualSosOpen = false;
+    const modal = $('crashModal');
+    if (modal) {
+      modal.classList.remove('manual-sos');
+      modal.classList.add('hidden');
+    }
     syncModalInertState();
-    const c = getActiveCenter();
-    const link = `https://www.openstreetmap.org/?mlat=${c.lat.toFixed(6)}&mlon=${c.lng.toFixed(6)}#map=17/${c.lat.toFixed(6)}/${c.lng.toFixed(6)}`;
-    const body = `SOS MotoCockpit: posible caída detectada en moto. Mi ubicación: ${link}`;
+    const info = renderCrashMountainCard();
+    const body = info.shareBody;
     if (window.AndroidCockpit && typeof window.AndroidCockpit.sendEmergencySms === 'function') {
       window.AndroidCockpit.sendEmergencySms(state.emergencyPhone || '', body);
       return;
@@ -10348,6 +10964,12 @@
     if ($('radarsToggle')) $('radarsToggle').checked = state.radarsEnabled;
     if ($('mapPoisToggle')) $('mapPoisToggle').checked = state.mapPoisLayerEnabled;
     if ($('buildings3dToggle')) $('buildings3dToggle').checked = state.buildings3dEnabled;
+    if ($('noRoamingToggle')) $('noRoamingToggle').checked = state.noRoamingMode;
+    if ($('gpxTrackToggle')) $('gpxTrackToggle').checked = state.gpxRecordingEnabled;
+    syncGpxStatsUI();
+    if ($('baroCalibAltInput')) {
+      $('baroCalibAltInput').value = typeof state.altitudeM === 'number' ? String(Math.round(state.altitudeM)) : '';
+    }
     if ($('dangerZonesToggle')) $('dangerZonesToggle').checked = state.dangerZonesEnabled;
     if ($('avoidDangerToggle')) $('avoidDangerToggle').checked = state.avoidDangerZones;
     if ($('freeRideVoiceToggle')) $('freeRideVoiceToggle').checked = state.freeRideVoice;
@@ -10699,7 +11321,7 @@
       if (e.target === $('tripSummaryModal')) closeTripSummaryModal();
     });
     $('btnSumResetTrip')?.addEventListener('click', () => {
-      state.tripA = { distKm: 0, movingSec: 0, maxSpeedKmh: 0 };
+      state.tripA = { distKm: 0, movingSec: 0, maxSpeedKmh: 0, maxAltM: null, elevGainM: 0, elevLossM: 0, lastTrackedAltM: null };
       state.maxSpeedKmh = 0;
       state.maxLeanLeft = 0;
       state.maxLeanRight = 0;
@@ -10768,16 +11390,16 @@
     $('btnRefuelJustReset')?.addEventListener('click', () => applyRefuelCalibration(false));
     $('btnRefuelConfirm')?.addEventListener('click', () => applyRefuelCalibration(true));
 
-    // Online / Offline status tracking (#6)
+    // Online / Offline status tracking (#6 / v41 No-Roaming safe)
     window.addEventListener('offline', () => {
-      state.isOffline = true;
-      updateDynamicIsland();
+      syncOfflineMode(false);
       showFeedback('Sin conexión móvil', 'Ruta en caché y Modo Flecha disponibles', 'warn', 'nav');
     });
     window.addEventListener('online', () => {
-      state.isOffline = false;
-      updateDynamicIsland();
-      showFeedback('Conexión restablecida', 'OpenStreetMap y clima en línea', 'ok', 'check');
+      syncOfflineMode(false);
+      if (!state.noRoamingMode) {
+        showFeedback('Conexión restablecida', 'OpenStreetMap y clima en línea', 'ok', 'check');
+      }
     });
 
     async function triggerSosShare() {
@@ -10804,7 +11426,7 @@
 
     attachLongPress(
       $('btnSos'),
-      () => { triggerSosShare(); },
+      () => { openManualSosCard(); },
       1000,
       () => {
         triggerHaptic('tap');
@@ -11005,9 +11627,39 @@
     // #15 On-Route Fuel Stop Planner button
     $('fuelPlanBanner')?.addEventListener('click', () => findFuelStopOnRoute());
 
-    // #8 Crash Detection Countdown Controls
+    // #8 / v41 Crash Detection Countdown, Mountain SOS Copy, GPX Export & Barometer Calibration Controls
     $('btnCrashCancel')?.addEventListener('click', cancelCrashCountdown);
+    $('btnCrashCopyCoords')?.addEventListener('click', () => {
+      const info = renderCrashMountainCard();
+      if (window.AndroidCockpit && typeof window.AndroidCockpit.share === 'function') {
+        window.AndroidCockpit.share('SOS MotoCockpit', info.shareBody);
+        showFeedback('Coords compartidas', info.coordsStr, 'ok', 'check');
+        return;
+      }
+      navigator.clipboard?.writeText(info.shareBody).catch(() => {});
+      showFeedback('Coords copiadas', info.coordsStr, 'ok', 'check');
+    });
     $('btnCrashSendNow')?.addEventListener('click', sendCrashSosNow);
+    $('btnExportGpx')?.addEventListener('click', exportGpxTrack);
+    $('btnSettingsExportGpx')?.addEventListener('click', exportGpxTrack);
+    $('btnBaroCalibApply')?.addEventListener('click', () => {
+      calibrateBaroToAltitude($('baroCalibAltInput')?.value, 'Manual');
+    });
+    $('btnBaroCalibAuto')?.addEventListener('click', () => {
+      const c = getActiveCenter();
+      const near = findNearestMountainPass(c.lat, c.lng);
+      if (near && near.distKm <= 15) {
+        if ($('baroCalibAltInput')) $('baroCalibAltInput').value = String(near.pass.altM);
+        calibrateBaroToAltitude(near.pass.altM, near.pass.name);
+        return;
+      }
+      if (typeof state.altitudeM === 'number' && Number.isFinite(state.altitudeM)) {
+        if ($('baroCalibAltInput')) $('baroCalibAltInput').value = String(Math.round(state.altitudeM));
+        calibrateBaroToAltitude(state.altitudeM, 'GPS');
+        return;
+      }
+      showFeedback('Sin cota disponible', 'Sin hito cercano ni GPS', 'warn', 'warn');
+    });
     $('btnTestCrash')?.addEventListener('click', () => {
       closeSettingsModal(false);
       triggerCrashCountdown('Simulacro de prueba · Podés cancelar ahora');
@@ -11230,6 +11882,14 @@
         if ($('lightSensorToggle')) state.lightSensorEnabled = $('lightSensorToggle').checked;
         if ($('bleBaroToggle')) state.bleBaroEnabled = $('bleBaroToggle').checked;
         state.buildings3dEnabled = nextBuildings3d;
+        if ($('noRoamingToggle')) {
+          state.noRoamingMode = Boolean($('noRoamingToggle').checked);
+          localStorage.setItem(STORAGE_KEYS.NO_ROAMING, String(state.noRoamingMode));
+        }
+        if ($('gpxTrackToggle')) {
+          state.gpxRecordingEnabled = Boolean($('gpxTrackToggle').checked);
+          localStorage.setItem(STORAGE_KEYS.GPX_RECORDING, String(state.gpxRecordingEnabled));
+        }
         if ($('restReminderToggle')) state.restReminderEnabled = $('restReminderToggle').checked;
         if ($('crashDetectToggle')) state.crashDetect = $('crashDetectToggle').checked;
         if ($('emergencyContactInput')) state.emergencyPhone = $('emergencyContactInput').value.trim();
@@ -11261,6 +11921,8 @@
         localStorage.setItem(STORAGE_KEYS.ACCENT, state.accent);
         localStorage.setItem(STORAGE_KEYS.REDUCED_MOTION, String(state.reducedMotion));
 
+        syncOfflineMode(false);
+        syncGpxStatsUI();
         syncBleBaroNative();
         sync3dBuildingsVisibility();
         if (nextMapPois !== state.mapPoisLayerEnabled) {
@@ -11364,6 +12026,13 @@
 
     // Immediately preload weather/wind & OpenStreetMap vector map (zero API keys)
     const initCenter = getActiveCenter();
+    try {
+      if (new URLSearchParams(window.location.search || '').get('qaNoRoaming') === '1') {
+        state.noRoamingMode = true;
+      }
+    } catch (_) {}
+    syncOfflineMode(false);
+    syncGpxStatsUI();
     hydrateCachedWeather();
     initPresetDangerPack();
     initOfflineRadarsPack();
@@ -11373,12 +12042,14 @@
     const savedPmUrl = localStorage.getItem(STORAGE_KEYS.PMTILES_URL);
     if (savedPmUrl) {
       if ($('pmtilesUrlInput')) $('pmtilesUrlInput').value = savedPmUrl;
-      setTimeout(() => loadPmtilesFromUrl(savedPmUrl, false), 800);
+      if (!state.isOffline) {
+        setTimeout(() => loadPmtilesFromUrl(savedPmUrl, false), 800);
+      }
     }
     fetchWeather(initCenter.lat, initCenter.lng);
     initOsmMap();
     attachMapLongPress();
-    if (state.rainRadarEnabled) {
+    if (state.rainRadarEnabled && !state.isOffline) {
       fetchRainViewerMeta(false);
     }
     setInterval(() => {
@@ -11392,6 +12063,10 @@
       }
       try {
         const params = new URLSearchParams(window.location.search || '');
+        if (params.get('qaNoRoaming') === '1') {
+          state.noRoamingMode = true;
+          syncOfflineMode(false);
+        }
         const qaBaro = params.get('qaBaro');
         if (qaBaro !== null && Number.isFinite(Number(qaBaro))) {
           handleBarometerReading(Number(qaBaro), 'ble', -58, 88);
@@ -11402,6 +12077,19 @@
         if (params.get('qaPolyCircle') === '1') {
           startPolyDraw({ lng: -58.3816, lat: -34.6037 });
           setPolyDrawMode('circle');
+        }
+        if (params.get('qaSosChile') === '1') {
+          state.lat = -32.8528;
+          state.lng = -70.1256;
+          state.altitudeM = 2800;
+          openManualSosCard();
+        }
+        if (params.get('qaTripSum') === '1') {
+          state.tripA = { distKm: 284.6, movingSec: 15840, maxSpeedKmh: 118, maxAltM: 3832, elevGainM: 3420, elevLossM: 2980, lastTrackedAltM: 12 };
+          state.maxSpeedKmh = 118;
+          state.maxLeanLeft = 29;
+          state.maxLeanRight = 31;
+          openTripSummaryModal('RN7 · Mendoza → Concón (QA)');
         }
         const destParam = params.get('dest');
         const qParam = params.get('q');
