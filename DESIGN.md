@@ -1,6 +1,6 @@
 ---
 name: "MotoCockpit Pro TFT"
-version: "38.0"
+version: "39.0"
 colors:
   night:
     bg: "#000000"
@@ -89,7 +89,7 @@ components:
 
 # MotoCockpit Pro TFT — Official Design System (`DESIGN.md`)
 
-> Single source of truth for visual architecture, color/elevation tokens, typography, component state matrices, riding ergonomics, and `802×360` visual QA on **MotoCockpit Pro TFT v38.0** (Motorola Moto G05 · `802×360` CSS landscape · left camera punch-hole cutout · metallic gray Voge 300DS).
+> Single source of truth for visual architecture, color/elevation tokens, typography, component state matrices, riding ergonomics, and `802×360` visual QA on **MotoCockpit Pro TFT v39.0** (Motorola Moto G05 · `802×360` CSS landscape · left camera punch-hole cutout · metallic gray Voge 300DS).
 
 ---
 
@@ -236,7 +236,8 @@ Every numeric readout enforces **tabular slashed zeros** (`font-variant-numeric:
 
 ## 9. Agent Prompt Guide, Technical Features & Visual QA Gate
 
-### Core Systems Preserved (v30–v38)
+### Core Systems Preserved (v30–v39)
+- **BLE Barometer Bridge & Subtle `hPa` Readout (v39):** Companion app `android/baro-bridge` (`MotoCockpit Baro`, S24 FE) broadcasts `TYPE_PRESSURE` via connectionless BLE (`0000F0C7-0000-1000-8000-00805F9B34FB`, 8-byte `'M','C'` + uint32 LE centi-hPa + seq + battery). `MainActivity.java` scans via hardware UUID filter (`SCAN_MODE_LOW_POWER`, `BLUETOOTH_SCAN` `neverForLocation`) with automatic local `TYPE_PRESSURE` fallback. Subtle `.baro-tag` (`#baroPressureVal`, muted `1013 hPa`) sits in `.card-alt` header when flat (hidden when `#gradeBadge` shows slope) and `#altTrendSub` shows `Baro · 1013.2 hPa` / `Presión bajando · 1013.2 hPa` (turns `--warn` on `>= 1.8 hPa` drop in `>= 12 min` without climbing). QNH seeds from Open-Meteo `pressure_msl` and blends slowly from accurate GPS fixes (`<= 25 m`). Controlled via `#bleBaroToggle` in `/03 Moto y TFT`.
 - **Modern Web CSS, A11y & Lifecycle (v38):** Official YAML front matter synced with `styles.css` (57/57 WCAG AA/AAA pairs `>= 4.5:1`), zero-blur top specular hairlines (`--chrome-shadow`, `--modal-shadow`), `@media (prefers-contrast: more)`, `@media (prefers-reduced-motion: reduce)`, `100dvw`/`100dvh`, `touch-action: none` on `.map-container`/`.bl2-canvas`, `container-type: inline-size` (`mapzone`/`cluster`) + fluid `dvh`/`cqi` `.speed-num` clamp, `@starting-style` entrance transitions, `content-visibility: auto`, `runWithViewTransition()` (theme/layout/Beeline II), `syncModalInertState()` (`inert` on `#cockpitMain`), zero-idle-RAF `syncWindAnimLoop()`, flattened `.dz-settings-box`, `role="radio"`/`aria-checked`/`aria-label` on accent swatches, and Glove Mode `48×46px` FABs / `44×44px` media & modal-close / `42×42px` popover / `42px` `#polyDrawBar` buttons (`right: 62px`).
 - **Zero API Keys & MapLibre 5 Engine (v37):** MapLibre GL JS `5.24.2` + `protomaps/PMTiles` (`pmtiles.min.js` `4.5.0`, local `.pmtiles` file picker + HTTP Range URL, theme-aware OpenMapTiles/Protomaps/raster styling) + Valhalla (`POST /route` heading-aware for all profiles, `alternates: 1`, `heading_tolerance: 55`, OSRM `bearings=` fallback) + Open-Meteo + Overpass (`maps.mail.ru` first) + RainViewer (`maxzoom: 7`, `tileSize: 256`, Universal Blue scheme `2`).
 - **Offline Argentina Packs (v37):** `danger-zones-amba.js` (263 neutral features, 2-pass Valhalla `exclude_polygons <= 9,000 m`, `#strictNightDangerToggle`, KML/GeoJSON importer), `radars-ar.js` (791 verified OSM items with native MapLibre **Supercluster** clustering at `z <= 12`, `clusterRadius: 42`, click-to-expand via v5 Promise `getClusterExpansionZoom`, route-corridor projection `<= 35 m`/`55 m`, tight free-ride heading cone), and `pois-ar.js` (2,051 fuel stations + 773 hospitals built via `scripts/build_ar_pois.py`, offline-first in `searchNearbyPOI`, `fetchNextOnRouteFuelStation`, `findFuelStopOnRoute`).

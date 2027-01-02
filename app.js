@@ -1,4 +1,4 @@
-// MotoCockpit Pro TFT v38.0 — DESIGN.md YAML, WCAG AA/AAA, Modern Web CSS, View Transitions, inert & Zero-Idle-RAF
+// MotoCockpit Pro TFT v39.0 — BLE Barometer Bridge (S24 FE -> Moto G05), Subtle hPa & Barometric Altitude
 // - Beeline Moto II Overhaul (B1-B8): Day/Night/Red-Night, 2-col layout, peripheral turn-soon ring,
 //   dynamic zoom & real junction angles, hazard bar, auto-reroute in Route mode, voice/stop controls, compass w/o dest
 // - Navigation Engine (#1-#6, #9, #11, #12, #15-#18): Look-Ahead camera padding, polyline projection & trimming,
@@ -66,7 +66,8 @@
     RAIN_RADAR: 'moto_rain_radar_v34',
     FREE_RIDE_VOICE: 'moto_free_ride_voice_v35',
     VOICE_ENABLED: 'moto_voice_enabled_v35',
-    PMTILES_URL: 'moto_pmtiles_url_v37'
+    PMTILES_URL: 'moto_pmtiles_url_v37',
+    BLE_BARO: 'moto_ble_baro_v39'
   };
 
   const ICONS = {
@@ -180,6 +181,17 @@
     routeProfile: localStorage.getItem(STORAGE_KEYS.ROUTE_PROFILE) || 'fast',
     volumeButtonsEnabled: localStorage.getItem(STORAGE_KEYS.VOLUME_BUTTONS) === 'true',
     lightSensorEnabled: localStorage.getItem(STORAGE_KEYS.LIGHT_SENSOR) !== 'false',
+    bleBaroEnabled: localStorage.getItem(STORAGE_KEYS.BLE_BARO) !== 'false',
+    baroPressureHpa: null,
+    baroSource: '',
+    baroRssi: null,
+    baroPeerBat: null,
+    baroUpdatedAt: 0,
+    baroQnhHpa: null,
+    baroQnhCalibratedByGps: false,
+    baroHistory: [],
+    baroDropWarn: false,
+    lastBaroAltPos: null,
     restReminderEnabled: localStorage.getItem(STORAGE_KEYS.REST_REMINDER) !== 'false',
     paceFactors: loadJson(STORAGE_KEYS.PACE_FACTORS, { city: 1.0, highway: 1.0 }),
     lastMovingTime: 0,
@@ -1524,14 +1536,30 @@
     }
 
     if (typeof altitude === 'number' && !Number.isNaN(altitude)) {
-      const newAlt = Math.round(altitude);
-      if (state.prevAltM !== null && deltaKm > 0.02) {
-        const rawGrade = ((newAlt - state.prevAltM) / (deltaKm * 1000)) * 100;
-        state.gradePct = Math.max(-25, Math.min(25, Math.round(rawGrade)));
+      if (isBaroFresh()) {
+        if ((accuracy === undefined || accuracy === null || accuracy <= 25) && altitude >= -100 && altitude <= 6000) {
+          const denom = Math.pow(1 - altitude / 44330, 5.255);
+          if (denom > 0.3) {
+            const impliedQnh = state.baroPressureHpa / denom;
+            if (impliedQnh >= 940 && impliedQnh <= 1065) {
+              state.baroQnhHpa =
+                state.baroQnhHpa === null || !state.baroQnhCalibratedByGps
+                  ? impliedQnh
+                  : state.baroQnhHpa + 0.05 * (impliedQnh - state.baroQnhHpa);
+              state.baroQnhCalibratedByGps = true;
+            }
+          }
+        }
+      } else {
+        const newAlt = Math.round(altitude);
+        if (state.prevAltM !== null && deltaKm > 0.02) {
+          const rawGrade = ((newAlt - state.prevAltM) / (deltaKm * 1000)) * 100;
+          state.gradePct = Math.max(-25, Math.min(25, Math.round(rawGrade)));
+        }
+        state.prevAltM = newAlt;
+        state.altitudeM = newAlt;
       }
-      state.prevAltM = newAlt;
-      state.altitudeM = newAlt;
-    } else if (now - state.lastElevFetch > 30000) {
+    } else if (!isBaroFresh() && now - state.lastElevFetch > 30000) {
       fetchFallbackElevation(latitude, longitude);
     }
 
@@ -1661,6 +1689,128 @@
     if (typeof peakTotalG === 'number' && !Number.isNaN(peakTotalG)) {
       evaluateCrashSensor(peakTotalG);
     }
+  };
+
+  // ---------------- BLE BAROMETER BRIDGE (v39: S24 FE -> Moto G05 + local fallback) ----------------
+  function isBaroFresh() {
+    return (
+      state.baroPressureHpa !== null &&
+      Number.isFinite(state.baroPressureHpa) &&
+      state.baroUpdatedAt > 0 &&
+      Date.now() - state.baroUpdatedAt < 25000
+    );
+  }
+
+  function syncBleBaroNative() {
+    if (window.AndroidCockpit && typeof window.AndroidCockpit.setBleBaroEnabled === 'function') {
+      try {
+        window.AndroidCockpit.setBleBaroEnabled(Boolean(state.bleBaroEnabled));
+      } catch (_) {}
+    }
+    renderBarometerUI();
+  }
+
+  function renderBarometerUI(gradeVisible = false) {
+    const live = isBaroFresh();
+    const tagEl = $('baroPressureVal');
+    if (tagEl) {
+      const showTag = live && !gradeVisible;
+      tagEl.classList.toggle('hidden', !showTag);
+      tagEl.classList.toggle('baro-drop-warn', live && state.baroDropWarn);
+      if (live) {
+        tagEl.textContent = `${Math.round(state.baroPressureHpa)} hPa`;
+        const srcTxt = state.baroSource === 'local' ? 'Barómetro interno' : 'S24 FE BLE';
+        tagEl.title = `${srcTxt} · ${state.baroPressureHpa.toFixed(1)} hPa`;
+      }
+    }
+
+    const altSub = $('altTrendSub');
+    if (altSub && !live && altSub.textContent.startsWith('Baro ·')) {
+      altSub.textContent = state.gpsAltIsMsl ? 'SNM geoidal' : 'Nivel de ruta';
+    } else if (altSub && !live && altSub.textContent.startsWith('Presión bajando')) {
+      altSub.textContent = state.gpsAltIsMsl ? 'SNM geoidal' : 'Nivel de ruta';
+    }
+
+    const statusSub = $('bleBaroStatusSub');
+    if (statusSub) {
+      if (!state.bleBaroEnabled) {
+        statusSub.textContent = 'Desactivado';
+      } else if (live) {
+        const srcLbl = state.baroSource === 'local' ? 'Barómetro interno' : 'S24 FE';
+        const rssiPart = state.baroSource === 'ble' && Number.isFinite(state.baroRssi) ? ` · ${state.baroRssi} dBm` : '';
+        statusSub.textContent = `${srcLbl} · ${state.baroPressureHpa.toFixed(1)} hPa${rssiPart}`;
+      } else if (window.AndroidCockpit && typeof window.AndroidCockpit.getBleBaroStatus === 'function') {
+        try {
+          const st = JSON.parse(window.AndroidCockpit.getBleBaroStatus() || '{}');
+          if (!st.btOn) statusSub.textContent = 'Activá Bluetooth para recibir del S24 FE';
+          else if (!st.permitted) statusSub.textContent = 'Falta permiso de escaneo Bluetooth';
+          else statusSub.textContent = 'Esperando MotoCockpit Baro por BLE';
+        } catch (_) {
+          statusSub.textContent = 'Esperando MotoCockpit Baro por BLE';
+        }
+      } else {
+        statusSub.textContent = 'Recibe presión en hPa y altura barométrica';
+      }
+    }
+  }
+
+  function handleBarometerReading(pressureHpa, source = 'ble', rssi = null, peerBat = null) {
+    if (!Number.isFinite(pressureHpa) || pressureHpa < 300 || pressureHpa > 1150) return;
+    if (source === 'ble' && !state.bleBaroEnabled) return;
+
+    const now = Date.now();
+    const freshBefore = isBaroFresh();
+    state.baroPressureHpa = freshBefore
+      ? state.baroPressureHpa + 0.35 * (pressureHpa - state.baroPressureHpa)
+      : pressureHpa;
+    state.baroSource = source === 'local' ? 'local' : 'ble';
+    state.baroRssi = typeof rssi === 'number' && Number.isFinite(rssi) ? Math.round(rssi) : null;
+    state.baroPeerBat = typeof peerBat === 'number' && peerBat >= 0 && peerBat <= 100 ? Math.round(peerBat) : null;
+    state.baroUpdatedAt = now;
+
+    // Seed baro history (every >= 30s, keep last 30 min) for storm-drop detection
+    const lastHist = state.baroHistory.length ? state.baroHistory[state.baroHistory.length - 1] : null;
+    if (!lastHist || now - lastHist.ts >= 30000) {
+      state.baroHistory.push({ ts: now, hPa: state.baroPressureHpa, altM: state.altitudeM });
+      const cutoff = now - 30 * 60 * 1000;
+      while (state.baroHistory.length && state.baroHistory[0].ts < cutoff) {
+        state.baroHistory.shift();
+      }
+      const refSample = state.baroHistory.find((s) => now - s.ts >= 12 * 60 * 1000);
+      if (refSample) {
+        const dropHpa = refSample.hPa - state.baroPressureHpa;
+        const climbedM =
+          state.altitudeM !== null && refSample.altM !== null ? state.altitudeM - refSample.altM : 0;
+        state.baroDropWarn = dropHpa >= 1.8 && climbedM < 12;
+      } else {
+        state.baroDropWarn = false;
+      }
+    }
+
+    if (state.baroQnhHpa !== null && Number.isFinite(state.baroQnhHpa)) {
+      const baroAlt = Math.round(44330 * (1 - Math.pow(state.baroPressureHpa / state.baroQnhHpa, 0.190295)));
+      if (Number.isFinite(baroAlt) && baroAlt >= -450 && baroAlt <= 9000) {
+        if (state.prevAltM !== null && state.lastBaroAltPos && state.lastPos) {
+          const dKm = haversineKm(state.lastBaroAltPos.lat, state.lastBaroAltPos.lng, state.lastPos.lat, state.lastPos.lng);
+          if (dKm > 0.025) {
+            const rawGrade = ((baroAlt - state.prevAltM) / (dKm * 1000)) * 100;
+            state.gradePct = Math.max(-25, Math.min(25, Math.round(rawGrade)));
+            state.prevAltM = baroAlt;
+            state.lastBaroAltPos = { lat: state.lastPos.lat, lng: state.lastPos.lng };
+          }
+        } else {
+          state.prevAltM = baroAlt;
+          if (state.lastPos) state.lastBaroAltPos = { lat: state.lastPos.lat, lng: state.lastPos.lng };
+        }
+        state.altitudeM = baroAlt;
+      }
+    }
+
+    renderTelemetry();
+  }
+
+  window.__onNativeBarometer = (hPa, source, rssi, peerBat) => {
+    handleBarometerReading(Number(hPa), source || 'ble', Number(rssi), Number(peerBat));
   };
 
   function computeWebTiltCompensatedHeading(alphaDeg, betaDeg, gammaDeg, screenAngle) {
@@ -1852,7 +2002,7 @@
     if (now < state.weatherBackoffUntil) return;
     state.lastWeatherFetch = now;
     try {
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,visibility&hourly=precipitation_probability&daily=sunrise,sunset&timezone=auto&forecast_days=1&wind_speed_unit=kmh`;
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,visibility,pressure_msl&hourly=precipitation_probability&daily=sunrise,sunset&timezone=auto&forecast_days=1&wind_speed_unit=kmh`;
       const res = await fetch(url);
       if (!res.ok) {
         if (res.status === 429 || res.status >= 500) {
@@ -1863,6 +2013,9 @@
       const data = await res.json();
       if (data && data.current) {
         state.weather = data.current;
+        if (Number.isFinite(data.current.pressure_msl) && data.current.pressure_msl >= 940 && data.current.pressure_msl <= 1065 && !state.baroQnhCalibratedByGps) {
+          state.baroQnhHpa = data.current.pressure_msl;
+        }
         state.sunriseIso = data.daily?.sunrise?.[0] || null;
         state.sunsetIso = data.daily?.sunset?.[0] || null;
         state.weatherFromCache = false;
@@ -2581,28 +2734,43 @@
     }
     checkLowFuelDetour(fuelPct, remainKm);
 
+    const baroLive = isBaroFresh();
     if (state.altitudeM !== null) {
       $('altitudeValue').textContent = state.altitudeM;
-      const gradeEl = $('gradeBadge');
-      const altSub = $('altTrendSub');
-      if (Math.abs(state.gradePct) >= 2 && state.speedKmh >= 10) {
+    }
+    const gradeEl = $('gradeBadge');
+    const altSub = $('altTrendSub');
+    const showGrade = state.altitudeM !== null && Math.abs(state.gradePct) >= 2 && state.speedKmh >= 10;
+    if (gradeEl) {
+      if (showGrade) {
         gradeEl.textContent = `${state.gradePct > 0 ? '+' : ''}${state.gradePct}%`;
         gradeEl.classList.remove('hidden');
-        if (altSub) {
-          altSub.textContent =
-            state.gradePct >= 6
-              ? 'Subida pronunciada'
-              : state.gradePct > 0
-              ? 'Ascenso suave'
-              : state.gradePct <= -6
-              ? 'Bajada pronunciada'
-              : 'Descenso suave';
-        }
       } else {
         gradeEl.classList.add('hidden');
-        if (altSub) altSub.textContent = state.gpsAltIsMsl ? 'SNM geoidal' : 'Nivel de ruta';
       }
     }
+    if (altSub) {
+      if (showGrade) {
+        const slopeLbl =
+          state.gradePct >= 6
+            ? 'Subida pronunciada'
+            : state.gradePct > 0
+            ? 'Ascenso suave'
+            : state.gradePct <= -6
+            ? 'Bajada pronunciada'
+            : 'Descenso suave';
+        const slopeShort =
+          state.gradePct >= 6 ? 'Subida' : state.gradePct > 0 ? 'Ascenso' : state.gradePct <= -6 ? 'Bajada' : 'Descenso';
+        altSub.textContent = baroLive ? `${slopeShort} · ${state.baroPressureHpa.toFixed(1)} hPa` : slopeLbl;
+      } else if (baroLive) {
+        altSub.textContent = state.baroDropWarn
+          ? `Presión bajando · ${state.baroPressureHpa.toFixed(1)} hPa`
+          : `Baro · ${state.baroPressureHpa.toFixed(1)} hPa`;
+      } else if (state.altitudeM !== null) {
+        altSub.textContent = state.gpsAltIsMsl ? 'SNM geoidal' : 'Nivel de ruta';
+      }
+    }
+    renderBarometerUI(showGrade);
 
     $('odoValue').textContent = (state.odoKm * factor).toFixed(1);
     $('tripADist').textContent = (state.tripA.distKm * factor).toFixed(1);
@@ -9507,6 +9675,8 @@
     if ($('gloveModeToggle')) $('gloveModeToggle').checked = state.gloveMode;
     if ($('volumeButtonsToggle')) $('volumeButtonsToggle').checked = state.volumeButtonsEnabled;
     if ($('lightSensorToggle')) $('lightSensorToggle').checked = state.lightSensorEnabled;
+    if ($('bleBaroToggle')) $('bleBaroToggle').checked = state.bleBaroEnabled;
+    renderBarometerUI();
     if ($('restReminderToggle')) $('restReminderToggle').checked = state.restReminderEnabled;
     if ($('crashDetectToggle')) $('crashDetectToggle').checked = state.crashDetect;
     if ($('emergencyContactInput')) $('emergencyContactInput').value = state.emergencyPhone || '';
@@ -10358,6 +10528,7 @@
         if ($('gloveModeToggle')) applyGloveMode($('gloveModeToggle').checked, true);
         if ($('volumeButtonsToggle')) state.volumeButtonsEnabled = $('volumeButtonsToggle').checked;
         if ($('lightSensorToggle')) state.lightSensorEnabled = $('lightSensorToggle').checked;
+        if ($('bleBaroToggle')) state.bleBaroEnabled = $('bleBaroToggle').checked;
         if ($('restReminderToggle')) state.restReminderEnabled = $('restReminderToggle').checked;
         if ($('crashDetectToggle')) state.crashDetect = $('crashDetectToggle').checked;
         if ($('emergencyContactInput')) state.emergencyPhone = $('emergencyContactInput').value.trim();
@@ -10379,6 +10550,7 @@
         localStorage.setItem(STORAGE_KEYS.AUTO_VOLUME, String(state.autoVolume));
         localStorage.setItem(STORAGE_KEYS.VOLUME_BUTTONS, String(state.volumeButtonsEnabled));
         localStorage.setItem(STORAGE_KEYS.LIGHT_SENSOR, String(state.lightSensorEnabled));
+        localStorage.setItem(STORAGE_KEYS.BLE_BARO, String(state.bleBaroEnabled));
         localStorage.setItem(STORAGE_KEYS.REST_REMINDER, String(state.restReminderEnabled));
         localStorage.setItem(STORAGE_KEYS.CRASH_DETECT, String(state.crashDetect));
         localStorage.setItem(STORAGE_KEYS.EMERGENCY_PHONE, state.emergencyPhone);
@@ -10386,6 +10558,7 @@
         localStorage.setItem(STORAGE_KEYS.ACCENT, state.accent);
         localStorage.setItem(STORAGE_KEYS.REDUCED_MOTION, String(state.reducedMotion));
 
+        syncBleBaroNative();
         if (!state.ecoThermalEnabled && state.ecoThermalActive) {
           setEcoThermalActive(false, false);
         }
@@ -10489,6 +10662,7 @@
     initOfflineRadarsPack();
     initOfflinePoisPack();
     syncPmtilesSettingsUI();
+    syncBleBaroNative();
     const savedPmUrl = localStorage.getItem(STORAGE_KEYS.PMTILES_URL);
     if (savedPmUrl) {
       if ($('pmtilesUrlInput')) $('pmtilesUrlInput').value = savedPmUrl;
@@ -10511,6 +10685,10 @@
       }
       try {
         const params = new URLSearchParams(window.location.search || '');
+        const qaBaro = params.get('qaBaro');
+        if (qaBaro !== null && Number.isFinite(Number(qaBaro))) {
+          handleBarometerReading(Number(qaBaro), 'ble', -58, 88);
+        }
         const destParam = params.get('dest');
         const qParam = params.get('q');
         const lblParam = params.get('label') || '';
@@ -10530,5 +10708,8 @@
     setInterval(() => {
       if (!document.hidden) updateCurrentRoadName();
     }, 4500);
+    setInterval(() => {
+      if (!document.hidden) renderBarometerUI();
+    }, 10000);
   });
 })();

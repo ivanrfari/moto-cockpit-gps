@@ -37,25 +37,33 @@ jobs:
         with:
           gradle-version: '8.8'
 
-      - name: Build release APK
+      - name: Build release APKs (MotoCockpit + Baro Bridge)
         working-directory: android
-        run: gradle assembleRelease
+        run: gradle :app:assembleRelease :baro-bridge:assembleRelease
 
-      - name: Prepare named APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk MotoCockpit-Pro-TFT-v38.apk
+      - name: Prepare named APKs
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk MotoCockpit-Pro-TFT-v39.apk
+          cp android/baro-bridge/build/outputs/apk/release/baro-bridge-release.apk MotoCockpit-Baro-Bridge-v1.apk
 
-      - name: Upload APK artifact
+      - name: Upload MotoCockpit APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MotoCockpit-Pro-TFT-v38-APK
-          path: MotoCockpit-Pro-TFT-v38.apk
+          name: MotoCockpit-Pro-TFT-v39-APK
+          path: MotoCockpit-Pro-TFT-v39.apk
 
-      - name: Attach APK to GitHub Release v38.0
+      - name: Upload Baro Bridge APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MotoCockpit-Baro-Bridge-v1-APK
+          path: MotoCockpit-Baro-Bridge-v1.apk
+
+      - name: Attach APKs to GitHub Release v39.0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v38.0 >/dev/null 2>&1; then
-            gh release upload v38.0 MotoCockpit-Pro-TFT-v38.apk --clobber
+          if gh release view v39.0 >/dev/null 2>&1; then
+            gh release upload v39.0 MotoCockpit-Pro-TFT-v39.apk MotoCockpit-Baro-Bridge-v1.apk --clobber
           else
-            gh release create v38.0 MotoCockpit-Pro-TFT-v38.apk --title "MotoCockpit Pro TFT v38.0 DESIGN.md YAML, WCAG AA/AAA, Modern Web CSS y A11y (Android APK)" --generate-notes
+            gh release create v39.0 MotoCockpit-Pro-TFT-v39.apk MotoCockpit-Baro-Bridge-v1.apk --title "MotoCockpit Pro TFT v39.0 Puente Barómetro BLE (S24 FE → Moto G05) y hPa (Android APKs)" --generate-notes
           fi

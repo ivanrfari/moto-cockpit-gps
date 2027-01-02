@@ -1,6 +1,6 @@
 /* ==========================================================================
-   MotoCockpit Pro TFT v38.0 — OEM Instrument Design System
-   DESIGN.md YAML · WCAG AA/AAA · Modern Web CSS · Zero-Blur Specular Edge
+   MotoCockpit Pro TFT v39.0 — OEM Instrument Design System
+   DESIGN.md YAML · WCAG AA/AAA · Modern Web CSS · BLE Barometer (hPa)
    Zero backdrop-filter · Zero neon/aurora slop · Zero !important wars
    ========================================================================== */
 
@@ -3442,6 +3442,27 @@ body.theme-rednight .sport-led-bar .sled.zone-red.lit { background: #FF2A3C; }
   white-space: nowrap;
   font-variant-numeric: tabular-nums slashed-zero;
   font-feature-settings: "tnum" 1, "zero" 1;
+}
+
+.alt-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.baro-tag {
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum" 1, "zero" 1;
+}
+
+.baro-tag.baro-drop-warn {
+  color: var(--warn);
 }
 
 .lean-readout,

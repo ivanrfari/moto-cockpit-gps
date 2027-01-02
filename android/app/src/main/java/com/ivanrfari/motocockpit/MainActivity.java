@@ -3,6 +3,14 @@ package com.ivanrfari.motocockpit;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.le.BluetoothLeScanner;
+import android.bluetooth.le.ScanCallback;
+import android.bluetooth.le.ScanFilter;
+import android.bluetooth.le.ScanRecord;
+import android.bluetooth.le.ScanResult;
+import android.bluetooth.le.ScanSettings;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -18,6 +26,7 @@ import android.location.LocationManager;
 import android.location.OnNmeaMessageListener;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelUuid;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
@@ -66,7 +75,10 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLDecoder;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -79,6 +91,9 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     private static final int REQ_LOCATION = 1001;
     private static final int REQ_FILE_PICK = 1002;
+    private static final int REQ_BLE_SCAN = 1003;
+    private static final ParcelUuid BARO_SERVICE_UUID =
+            ParcelUuid.fromString("0000F0C7-0000-1000-8000-00805F9B34FB");
     private static final String APP_ORIGIN = "https://appassets.androidplatform.net";
     private static final String ENTRY_URL = APP_ORIGIN + "/assets/www/index.html";
     private static final long SENSOR_PUSH_INTERVAL_MS = 65L;
@@ -121,11 +136,13 @@ public class MainActivity extends Activity implements SensorEventListener {
     private Sensor magSensor;
     private Sensor gyroSensor;
     private Sensor lightSensor;
+    private Sensor pressureSensor;
 
     private boolean hasCompass = false;
     private boolean hasGyro = false;
     private boolean hasAccel = false;
     private boolean hasLight = false;
+    private boolean hasLocalBaro = false;
     private boolean webPageReady = false;
 
     private final float[] gravity = new float[3];
@@ -140,8 +157,22 @@ public class MainActivity extends Activity implements SensorEventListener {
     private float latestLongG = 0f;
     private float latestPeakTotalG = 1f;
     private float latestLux = Float.NaN;
+    private float latestLocalBaroHpa = Float.NaN;
     private long lastSensorPushMs = 0L;
     private long lastLightPushMs = 0L;
+    private long lastLocalBaroPushMs = 0L;
+
+    // BLE Barometer Receiver (v39: S24 FE companion bridge -> Moto G05)
+    private BluetoothLeScanner bleScanner;
+    private volatile boolean bleBaroEnabled = true;
+    private volatile boolean bleBaroScanning = false;
+    private volatile float latestBaroHpa = Float.NaN;
+    private volatile String latestBaroSource = "";
+    private volatile int latestBaroRssi = 0;
+    private volatile long latestBaroAtMs = 0L;
+    private volatile int latestBaroPeerBat = -1;
+    private volatile long lastBleBaroPushMs = 0L;
+    private volatile boolean blePermRequestedOnce = false;
 
     // Native Android GNSS (#7): 1Hz GPS + satellite count + NMEA MSL altitude
     private LocationManager locationManager;
@@ -558,10 +589,12 @@ public class MainActivity extends Activity implements SensorEventListener {
         rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
         geoRotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR);
         lightSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT);
+        pressureSensor = sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE);
 
         hasAccel = accelSensor != null;
         hasGyro = gyroSensor != null;
         hasLight = lightSensor != null;
+        hasLocalBaro = pressureSensor != null;
         // True physical/geomagnetic compass check (Moto G05 has no magnetometer/gyro)
         hasCompass = (magSensor != null) || (rotationSensor != null) || (geoRotationSensor != null);
     }
@@ -573,6 +606,9 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
         if (hasLight) {
             sensorManager.registerListener(this, lightSensor, SensorManager.SENSOR_DELAY_NORMAL);
+        }
+        if (hasLocalBaro) {
+            sensorManager.registerListener(this, pressureSensor, SensorManager.SENSOR_DELAY_NORMAL);
         }
         if (hasCompass) {
             if (rotationSensor != null) {
@@ -728,6 +764,25 @@ public class MainActivity extends Activity implements SensorEventListener {
                         );
                     }
                 });
+            }
+            return;
+        } else if (type == Sensor.TYPE_PRESSURE && hasLocalBaro) {
+            float rawHpa = event.values[0];
+            if (Float.isFinite(rawHpa) && rawHpa >= 300f && rawHpa <= 1150f) {
+                latestLocalBaroHpa = Float.isNaN(latestLocalBaroHpa)
+                        ? rawHpa
+                        : latestLocalBaroHpa + 0.25f * (rawHpa - latestLocalBaroHpa);
+                long nowBaro = System.currentTimeMillis();
+                boolean bleFresh = "ble".equals(latestBaroSource) && (nowBaro - latestBaroAtMs) < 10000L;
+                if (!bleFresh && (nowBaro - lastLocalBaroPushMs) >= 1500L) {
+                    lastLocalBaroPushMs = nowBaro;
+                    latestBaroHpa = latestLocalBaroHpa;
+                    latestBaroSource = "local";
+                    latestBaroRssi = 0;
+                    latestBaroPeerBat = -1;
+                    latestBaroAtMs = nowBaro;
+                    pushBarometerToWeb(latestLocalBaroHpa, "local", 0, -1);
+                }
             }
             return;
         }
@@ -935,13 +990,138 @@ public class MainActivity extends Activity implements SensorEventListener {
         super.onResume();
         registerSensors();
         startNativeGps();
+        startBleBaroScan();
     }
 
     @Override
     protected void onPause() {
+        stopBleBaroScan();
         stopNativeGps();
         unregisterSensors();
         super.onPause();
+    }
+
+    private boolean hasBleScanPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            return checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED;
+        }
+        return hasLocationPermission();
+    }
+
+    private void requestBleScanPermissionIfNeeded() {
+        if (hasBleScanPermission()) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            requestPermissions(new String[]{Manifest.permission.BLUETOOTH_SCAN}, REQ_BLE_SCAN);
+        } else {
+            requestLocationPermissionsIfNeeded();
+        }
+    }
+
+    private final ScanCallback bleBaroScanCallback = new ScanCallback() {
+        @Override
+        public void onScanResult(int callbackType, ScanResult result) {
+            if (result == null) return;
+            ScanRecord rec = result.getScanRecord();
+            if (rec == null) return;
+            byte[] data = rec.getServiceData(BARO_SERVICE_UUID);
+            if (data == null || data.length < 8) return;
+            if (data[0] != 0x4D || data[1] != 0x43) return; // 'M','C'
+
+            long centi = (data[2] & 0xFFL)
+                    | ((data[3] & 0xFFL) << 8)
+                    | ((data[4] & 0xFFL) << 16)
+                    | ((data[5] & 0xFFL) << 24);
+            float hPa = centi / 100.0f;
+            if (!Float.isFinite(hPa) || hPa < 300f || hPa > 1150f) return;
+
+            int batByte = data[7] & 0xFF;
+            int peerBat = batByte <= 100 ? batByte : -1;
+            int rssi = result.getRssi();
+
+            latestBaroHpa = hPa;
+            latestBaroSource = "ble";
+            latestBaroRssi = rssi;
+            latestBaroPeerBat = peerBat;
+            latestBaroAtMs = System.currentTimeMillis();
+
+            if (latestBaroAtMs - lastBleBaroPushMs >= 1200L) {
+                lastBleBaroPushMs = latestBaroAtMs;
+                pushBarometerToWeb(hPa, "ble", rssi, peerBat);
+            }
+        }
+    };
+
+    @SuppressLint("MissingPermission")
+    private void startBleBaroScan() {
+        if (!bleBaroEnabled || bleBaroScanning || !hasBleScanPermission()) return;
+        try {
+            BluetoothManager bm = (BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE);
+            BluetoothAdapter adapter = bm != null ? bm.getAdapter() : null;
+            if (adapter == null || !adapter.isEnabled()) return;
+            bleScanner = adapter.getBluetoothLeScanner();
+            if (bleScanner == null) return;
+
+            ScanFilter filter = new ScanFilter.Builder()
+                    .setServiceUuid(BARO_SERVICE_UUID)
+                    .build();
+            ScanSettings settings = new ScanSettings.Builder()
+                    .setScanMode(ScanSettings.SCAN_MODE_LOW_POWER)
+                    .build();
+            bleScanner.startScan(Collections.singletonList(filter), settings, bleBaroScanCallback);
+            bleBaroScanning = true;
+        } catch (Exception ignored) {
+            bleBaroScanning = false;
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private void stopBleBaroScan() {
+        if (!bleBaroScanning) return;
+        try {
+            if (bleScanner != null && hasBleScanPermission()) {
+                bleScanner.stopScan(bleBaroScanCallback);
+            }
+        } catch (Exception ignored) {
+        }
+        bleBaroScanning = false;
+    }
+
+    private void pushBarometerToWeb(final float hPa, final String source, final int rssi, final int peerBat) {
+        if (!webPageReady || webView == null) return;
+        final String hpaArg = String.format(Locale.US, "%.2f", hPa);
+        webView.post(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript(
+                        "window.__onNativeBarometer && window.__onNativeBarometer("
+                                + hpaArg + ",'" + source + "'," + rssi + "," + peerBat + ");",
+                        null
+                );
+            }
+        });
+    }
+
+    private String getBleBaroStatusJson() {
+        try {
+            BluetoothManager bm = (BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE);
+            BluetoothAdapter adapter = bm != null ? bm.getAdapter() : null;
+            boolean btOn = adapter != null && adapter.isEnabled();
+            long ageMs = latestBaroAtMs > 0L ? (System.currentTimeMillis() - latestBaroAtMs) : -1L;
+
+            JSONObject obj = new JSONObject();
+            obj.put("enabled", bleBaroEnabled);
+            obj.put("scanning", bleBaroScanning);
+            obj.put("permitted", hasBleScanPermission());
+            obj.put("btOn", btOn);
+            obj.put("hasLocalBaro", hasLocalBaro);
+            obj.put("pressureHpa", Float.isNaN(latestBaroHpa) ? JSONObject.NULL : latestBaroHpa);
+            obj.put("source", latestBaroSource);
+            obj.put("rssi", latestBaroRssi);
+            obj.put("ageMs", ageMs);
+            obj.put("peerBat", latestBaroPeerBat);
+            return obj.toString();
+        } catch (Exception ignored) {
+            return "{}";
+        }
     }
 
     private void openExternalUri(Uri uri) {
@@ -959,14 +1139,17 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
 
     private void requestLocationPermissionsIfNeeded() {
+        List<String> perms = new ArrayList<>();
         if (!hasLocationPermission()) {
-            requestPermissions(
-                    new String[]{
-                            Manifest.permission.ACCESS_FINE_LOCATION,
-                            Manifest.permission.ACCESS_COARSE_LOCATION
-                    },
-                    REQ_LOCATION
-            );
+            perms.add(Manifest.permission.ACCESS_FINE_LOCATION);
+            perms.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !hasBleScanPermission() && !blePermRequestedOnce) {
+            blePermRequestedOnce = true;
+            perms.add(Manifest.permission.BLUETOOTH_SCAN);
+        }
+        if (!perms.isEmpty()) {
+            requestPermissions(perms.toArray(new String[0]), REQ_LOCATION);
         }
     }
 
@@ -979,10 +1162,17 @@ public class MainActivity extends Activity implements SensorEventListener {
                 startForegroundServiceIfPermitted();
                 startNativeGps();
             }
+            if (hasBleScanPermission() && bleBaroEnabled) {
+                startBleBaroScan();
+            }
             if (pendingGeoCallback != null) {
                 pendingGeoCallback.invoke(pendingGeoOrigin, granted, granted);
                 pendingGeoCallback = null;
                 pendingGeoOrigin = null;
+            }
+        } else if (requestCode == REQ_BLE_SCAN) {
+            if (hasBleScanPermission() && bleBaroEnabled) {
+                startBleBaroScan();
             }
         }
     }
@@ -1566,6 +1756,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         adjustAutoVolumeNative(0);
         stopForegroundServiceSafe();
         stopNativeGps();
+        stopBleBaroScan();
         unregisterSensors();
         stopNativeSpeech();
         tileExecutor.shutdownNow();
@@ -1584,12 +1775,34 @@ public class MainActivity extends Activity implements SensorEventListener {
         public String getSensorCaps() {
             return String.format(
                     Locale.US,
-                    "{\"native\":true,\"hasCompass\":%b,\"hasGyro\":%b,\"hasAccel\":%b,\"hasLight\":%b,\"hasTts\":true,\"hasMedia\":true,\"hasOfflineCache\":true,\"hasThermal\":true,\"hasBrightness\":true,\"hasBgService\":true,\"hasAutoVol\":true,\"hasVolKeys\":true,\"hasNativeGps\":true,\"hasIntents\":true}",
+                    "{\"native\":true,\"hasCompass\":%b,\"hasGyro\":%b,\"hasAccel\":%b,\"hasLight\":%b,\"hasLocalBaro\":%b,\"hasBleBaro\":true,\"hasTts\":true,\"hasMedia\":true,\"hasOfflineCache\":true,\"hasThermal\":true,\"hasBrightness\":true,\"hasBgService\":true,\"hasAutoVol\":true,\"hasVolKeys\":true,\"hasNativeGps\":true,\"hasIntents\":true}",
                     hasCompass,
                     hasGyro,
                     hasAccel,
-                    hasLight
+                    hasLight,
+                    hasLocalBaro
             );
+        }
+
+        @JavascriptInterface
+        public void setBleBaroEnabled(final boolean enabled) {
+            bleBaroEnabled = enabled;
+            runOnUiThread(() -> {
+                if (enabled) {
+                    if (!hasBleScanPermission()) {
+                        requestBleScanPermissionIfNeeded();
+                    } else {
+                        startBleBaroScan();
+                    }
+                } else {
+                    stopBleBaroScan();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String getBleBaroStatus() {
+            return getBleBaroStatusJson();
         }
 
         @JavascriptInterface
