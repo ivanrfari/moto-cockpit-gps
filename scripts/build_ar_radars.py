@@ -29,6 +29,9 @@ BBOXES = [
     ("Corredor Norte (Panamericana / RN9 / RN8)", (-34.25, -61.20, -32.70, -58.20)),
     ("Corredor Sur / Costa Atlántica (RP2 / RP11 / RN3)", (-38.60, -60.50, -35.15, -56.50)),
     ("Corredor Oeste (Acceso Oeste / RN7 / RN5)", (-35.40, -61.60, -34.25, -59.10)),
+    ("San Luis / Villa Mercedes / Sierras / Merlo (RN7 / RN146 / RN188)", (-35.50, -67.35, -31.85, -61.60)),
+    ("Mendoza / Valle de Uco / San Rafael / Alta Montaña (RN7 / RN40 / RN143)", (-36.20, -70.10, -32.10, -67.35)),
+    ("Chile CH-60 / Los Libertadores / Caracoles / Los Andes / Concón", (-33.55, -71.80, -32.45, -70.05)),
 ]
 
 OUTPUT_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "radars-ar.js")
@@ -114,7 +117,7 @@ def query_bbox(label, bbox):
     is_amba = "AMBA" in label
     radars_ql = f'[out:json][timeout:18];node["highway"="speed_camera"]({s},{w},{n},{e});out body;'
     tolls_ql = f'[out:json][timeout:18];node["barrier"="toll_booth"]({s},{w},{n},{e});out body;'
-    elems = query_ql(f"{label} [radars]", radars_ql, required=True)
+    elems = query_ql(f"{label} [radars]", radars_ql, required=is_amba)
     time.sleep(2.0)
     elems.extend(query_ql(f"{label} [tolls]", tolls_ql, required=is_amba))
     return elems

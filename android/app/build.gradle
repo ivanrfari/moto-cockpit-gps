@@ -11,8 +11,8 @@ android {
         applicationId 'com.ivanrfari.motocockpit'
         minSdk 26
         targetSdk 35
-        versionCode 40
-        versionName '40.0'
+        versionCode 41
+        versionName '41.0'
     }
 
     buildTypes {
@@ -41,7 +41,7 @@ dependencies {
 // Automatically sync single-source-of-truth web cockpit files into APK assets
 tasks.register('syncWebAssets', Copy) {
     from(rootProject.file('..')) {
-        include 'index.html', 'styles.css', 'app.js', 'danger-zones-amba.js', 'radars-ar.js', 'pois-ar.js', 'pmtiles.min.js', 'manifest.json', 'fonts/**'
+        include 'index.html', 'styles.css', 'app.js', 'danger-zones-amba.js', 'radars-ar.js', 'pois-ar.js', 'mountain-passes-cuyo.js', 'pmtiles.min.js', 'manifest.json', 'fonts/**'
     }
     into layout.projectDirectory.dir('src/main/assets/www')
 }
