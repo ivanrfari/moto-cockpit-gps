@@ -1,6 +1,6 @@
 /* ==========================================================================
-   MotoCockpit Pro TFT v39.0 — OEM Instrument Design System
-   DESIGN.md YAML · WCAG AA/AAA · Modern Web CSS · BLE Barometer (hPa)
+   MotoCockpit Pro TFT v40.0 — OEM Instrument Design System
+   Spatial Corridor · Offline Glyphs · 3D Bldgs · Circle Draw · Risk Gradient
    Zero backdrop-filter · Zero neon/aurora slop · Zero !important wars
    ========================================================================== */
 
@@ -5051,10 +5051,9 @@ body.theme-day .btn-primary {
   bottom: max(var(--space-2), env(safe-area-inset-bottom));
   z-index: 32;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 10px;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 8px;
   border-radius: var(--radius-md);
   background: var(--surface-1);
   border: var(--chrome-border);
@@ -5073,6 +5072,22 @@ body.theme-day .btn-primary {
   }
 }
 
+.pdb-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pdb-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  min-width: 0;
+}
+
 .pdb-copy {
   display: flex;
   flex-direction: column;
@@ -5081,7 +5096,7 @@ body.theme-day .btn-primary {
 }
 
 .pdb-copy b {
-  font-size: 0.82rem;
+  font-size: 0.80rem;
   font-weight: 800;
   line-height: 1.1;
   white-space: nowrap;
@@ -5098,21 +5113,54 @@ body.theme-day .btn-primary {
   font-feature-settings: "tnum" 1, "zero" 1;
 }
 
-.pdb-actions {
+.pdb-radius-row {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
   flex-shrink: 0;
 }
 
-.pdb-btn {
-  height: 32px;
-  padding: 0 9px;
+.pdb-rad-btn {
+  height: 30px;
+  padding: 0 7px;
   border-radius: var(--radius-sm);
   background: var(--surface-2);
   border: 1px solid var(--hairline-strong);
   color: var(--text);
-  font-size: 0.74rem;
+  font-size: 0.71rem;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  transition: transform 0.1s var(--ease-out), border-color 0.1s var(--ease-out);
+}
+
+.pdb-rad-btn:active {
+  transform: scale(0.96);
+  border-color: var(--accent);
+}
+
+.pdb-rad-btn.active {
+  background: var(--nav-signal-danger);
+  border-color: var(--nav-signal-danger);
+  color: var(--nav-signal-danger-ink);
+}
+
+.pdb-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.pdb-btn {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--hairline-strong);
+  color: var(--text);
+  font-size: 0.73rem;
   font-weight: 700;
   white-space: nowrap;
   transition: transform 0.1s var(--ease-out), border-color 0.1s var(--ease-out);
@@ -5126,6 +5174,16 @@ body.theme-day .btn-primary {
 .pdb-btn:disabled {
   opacity: 0.42;
   cursor: default;
+}
+
+.pdb-mode-btn {
+  flex-shrink: 0;
+}
+
+.pdb-mode-btn.active {
+  background: var(--surface-1);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .pdb-btn.pdb-primary {
@@ -5147,12 +5205,28 @@ body.poly-draw-active #mapContainer {
 
 body.glove-mode .poly-draw-bar {
   right: 62px;
+  gap: 5px;
+  padding: 6px 8px;
 }
 
 body.glove-mode .pdb-btn {
-  height: 42px;
-  padding: 0 10px;
-  font-size: 0.78rem;
+  height: 40px;
+  padding: 0 9px;
+  font-size: 0.76rem;
+}
+
+body.glove-mode .pdb-rad-btn {
+  height: 40px;
+  padding: 0 6px;
+  font-size: 0.71rem;
+}
+
+body.glove-mode .pdb-bottom {
+  gap: 4px;
+}
+
+body.glove-mode .pdb-actions {
+  gap: 3px;
 }
 
 .dz-poly-summary {

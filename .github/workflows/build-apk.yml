@@ -12,6 +12,7 @@ on:
       - 'radars-ar.js'
       - 'pois-ar.js'
       - 'pmtiles.min.js'
+      - 'fonts/**'
       - 'manifest.json'
       - 'android/**'
       - '.github/workflows/build-apk.yml'
@@ -43,14 +44,14 @@ jobs:
 
       - name: Prepare named APKs
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk MotoCockpit-Pro-TFT-v39.apk
+          cp android/app/build/outputs/apk/release/app-release.apk MotoCockpit-Pro-TFT-v40.apk
           cp android/baro-bridge/build/outputs/apk/release/baro-bridge-release.apk MotoCockpit-Baro-Bridge-v1.apk
 
       - name: Upload MotoCockpit APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MotoCockpit-Pro-TFT-v39-APK
-          path: MotoCockpit-Pro-TFT-v39.apk
+          name: MotoCockpit-Pro-TFT-v40-APK
+          path: MotoCockpit-Pro-TFT-v40.apk
 
       - name: Upload Baro Bridge APK artifact
         uses: actions/upload-artifact@v4
@@ -58,12 +59,12 @@ jobs:
           name: MotoCockpit-Baro-Bridge-v1-APK
           path: MotoCockpit-Baro-Bridge-v1.apk
 
-      - name: Attach APKs to GitHub Release v39.0
+      - name: Attach APKs to GitHub Release v40.0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v39.0 >/dev/null 2>&1; then
-            gh release upload v39.0 MotoCockpit-Pro-TFT-v39.apk MotoCockpit-Baro-Bridge-v1.apk --clobber
+          if gh release view v40.0 >/dev/null 2>&1; then
+            gh release upload v40.0 MotoCockpit-Pro-TFT-v40.apk MotoCockpit-Baro-Bridge-v1.apk --clobber
           else
-            gh release create v39.0 MotoCockpit-Pro-TFT-v39.apk MotoCockpit-Baro-Bridge-v1.apk --title "MotoCockpit Pro TFT v39.0 Puente Barómetro BLE (S24 FE → Moto G05) y hPa (Android APKs)" --generate-notes
+            gh release create v40.0 MotoCockpit-Pro-TFT-v40.apk MotoCockpit-Baro-Bridge-v1.apk --title "MotoCockpit Pro TFT v40.0 Corredor Espacial, Overture POIs, Glyphs Offline, Edificios 3D, Círculo y Gradiente (Android APKs)" --generate-notes
           fi
